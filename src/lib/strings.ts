@@ -245,6 +245,14 @@ export const en = {
   minutesShort: 'min',
   daysShort: 'd',
   saveShort: 'Save',
+  slideN: 'Slide {n}',
+  fromSlides: 'From the course slides',
+  fullSlides: 'Full slides',
+  fullSlidesText: 'The complete deck ({n} slides) is shared privately with your cohort.',
+  openSlides: 'Open the slides',
+  slidesNotSet: 'Your professor will add the link.',
+  settingsSlides: 'Slide folders (private links)',
+  settingsSlidesText: 'Paste the Google Drive link of each Part’s slides, shared only with the cohort. Participants see an “Open the slides” button on the Part page.',
 };
 
 export type Dict = typeof en;
@@ -479,4 +487,12 @@ export const fr: Partial<Dict> = {
   minutesShort: 'min',
   daysShort: 'j',
   saveShort: 'Enregistrer',
+  slideN: 'Diapo {n}',
+  fromSlides: 'Extraits des diapositives',
+  fullSlides: 'Diapositives complètes',
+  fullSlidesText: 'Le support complet ({n} diapositives) est partagé en privé avec votre promotion.',
+  openSlides: 'Ouvrir les diapositives',
+  slidesNotSet: 'Votre professeur ajoutera le lien.',
+  settingsSlides: 'Dossiers des diapositives (liens privés)',
+  settingsSlidesText: 'Collez le lien Google Drive des diapositives de chaque partie, partagé uniquement avec la promotion. Les participants voient un bouton « Ouvrir les diapositives » sur la page de la partie.',
 };

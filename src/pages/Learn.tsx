@@ -7,6 +7,9 @@ import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity } from '../data/types';
 import { ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, cx } from '../components/ui';
 import { toneOf } from '../lib/theme';
+import { gallery } from '../data/gallery';
+import { Gallery } from '../components/Gallery';
+import { ExternalLink, FolderLock } from 'lucide-react';
 import { Award, CheckCheck, Hourglass, Sparkles, Timer } from 'lucide-react';
 import { ContentRenderer, tocOf } from '../components/Content';
 import { moduleProgress, overallProgress } from '../lib/progress';
@@ -170,6 +173,7 @@ export function CoursePage() {
                 <PartTile id={id} />
                 <div className="min-w-0 flex-1"><div className="font-semibold">{pick(m.title)}</div><div className="line-clamp-1 text-sm text-muted">{pick(m.summary)}</div></div>
                 <div className="hidden w-32 sm:block"><ProgressBar value={moduleProgress(id, statuses)} /></div>
+                {gallery[id] && <img src={gallery[id][0].src} alt="" loading="lazy" className="hidden aspect-video w-28 shrink-0 rounded-lg border border-line bg-white object-cover md:block" />}
               </Link>);
           })}</div>
         </section>
@@ -226,6 +230,13 @@ export function ModulePage() {
             <Card className="p-5"><div className="mb-2 font-semibold">{t('moduleTopics')}</div>
               <div className="flex flex-wrap gap-2">{m.topics.map((o, i) => <Chip key={i} className={cx('border-transparent', toneOf(m.id).soft, toneOf(m.id).text)}>{pick(o)}</Chip>)}</div></Card>
           </div>
+          {gallery[m.id] && (
+            <section className="mt-8">
+              <h2 id="slides" className="mb-3 scroll-mt-24 text-[22px] font-semibold">{t('fromSlides')}</h2>
+              <Gallery items={gallery[m.id]} />
+            </section>
+          )}
+          <SlidesCard moduleId={m.id} total={m.slides} />
           {m.content && <ContentRenderer blocks={m.content} />}
           <h2 className="mb-3 mt-10 text-[22px] font-semibold">{t('moduleActivities')}</h2>
           <div className="stagger grid gap-3">{activitiesOf(m.id).map((a) => <ActivityRow key={a.id} a={a} courseId={courseId} />)}</div>
@@ -237,5 +248,20 @@ export function ModulePage() {
         )}
       </div>
     </>
+  );
+}
+
+function SlidesCard({ moduleId, total }: { moduleId: string; total: number }) {
+  const { t } = useI18n();
+  const { slideLinks } = useSession();
+  const raw = slideLinks[moduleId] ?? '';
+  const url = /^https:\/\//.test(raw) ? raw : '';
+  return (
+    <Card className="mt-4 flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+      <span className={cx('grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(moduleId).grad)}><FolderLock size={22} /></span>
+      <div className="min-w-0 flex-1"><div className="font-semibold">{t('fullSlides')}</div><div className="text-sm text-muted">{t('fullSlidesText', { n: total })}</div></div>
+      {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{t('openSlides')} <ExternalLink size={15} /></a>
+        : <span className="text-sm text-muted">{t('slidesNotSet')}</span>}
+    </Card>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
@@ -19,7 +20,7 @@ function submissionRate(a: Activity) {
 
 function Toast({ show }: { show: boolean }) {
   const { t } = useI18n();
-  return show ? <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm text-bg shadow-lg" role="status">{t('demoAction')}</div> : null;
+  return show ? createPortal(<div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm text-bg shadow-lg" role="status">{t('demoAction')}</div>, document.body) : null;
 }
 function useToast() {
   const [show, setShow] = useState(false);
@@ -239,7 +240,8 @@ export function AdminCohorts() {
 }
 
 export function AdminSettings() {
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
+  const { slideLinks, setSlideLink } = useSession();
   return (
     <>
       <PageHeader title={t('navAdminSettings')} />
@@ -247,6 +249,12 @@ export function AdminSettings() {
         <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO Academy</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">{t('langList')}</p></Card>
+        <Card className="p-5"><div className="font-semibold">{t('settingsSlides')}</div><p className="mt-1 text-sm text-muted">{t('settingsSlidesText')}</p>
+          <div className="mt-4 space-y-2">{modules.map((m) => (
+            <label key={m.id} className="flex items-center gap-3"><PartTile id={m.id} size="sm" /><span className="sr-only">{pick(m.title)}</span>
+              <input type="url" placeholder="https://drive.google.com/…" value={slideLinks[m.id] ?? ''} onChange={(e) => setSlideLink(m.id, e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" /></label>))}</div>
+          <p className="mt-3 text-xs text-muted">{t('demoAction')}</p>
+        </Card>
         <Callout tone="instructor">{t('settingsFirebase', { n: 4 })}</Callout>
       </div>
     </>

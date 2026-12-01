@@ -22,6 +22,9 @@ interface Session {
   setOpened: (ids: string[], open: boolean) => void;
   examAnswers: Record<string, number>;
   setExamAnswers: (a: Record<string, number>) => void;
+  /** Private Drive links to each Part's full slides (set by the professor). */
+  slideLinks: Record<string, string>;
+  setSlideLink: (part: string, url: string) => void;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -50,6 +53,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])),
   );
   const [examAnswers, setExamAnswers] = useState<Record<string, number>>({});
+  const [slideLinks, setSlideLinks] = useState<Record<string, string>>({});
+  const setSlideLink = useCallback((part: string, url: string) => setSlideLinks((p) => ({ ...p, [part]: url })), []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -76,8 +81,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     userName: role === 'professor' ? 'Chakir El Mostapha' : 'Salma Benali',
     signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, setStatus, opened, setOpened, examAnswers, setExamAnswers,
-  }), [role, signIn, signOut, theme, statuses, setStatus, opened, setOpened, examAnswers]);
+    statuses, setStatus, opened, setOpened, examAnswers, setExamAnswers, slideLinks, setSlideLink,
+  }), [role, signIn, signOut, theme, statuses, setStatus, opened, setOpened, examAnswers, slideLinks, setSlideLink]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

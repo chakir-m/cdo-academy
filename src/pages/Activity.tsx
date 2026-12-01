@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Download, EyeOff, FileText, Lock, Save, Send, Wrench } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -90,14 +91,14 @@ export default function ActivityPage() {
         </div>
       )}
 
-      {confirm && (
+      {confirm && createPortal(
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="sub-title">
           <Card className="w-full max-w-md p-6">
             <h2 id="sub-title" className="text-lg font-semibold">{t('submitConfirmTitle')}</h2>
             <p className="mt-2 text-sm text-muted">{t('submitConfirmText')}</p>
             <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setConfirm(false)}>{t('cancel')}</Button><Button onClick={submit}>{t('confirmSubmit')}</Button></div>
           </Card>
-        </div>
+        </div>, document.body,
       )}
     </>
   );
