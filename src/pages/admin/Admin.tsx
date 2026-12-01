@@ -78,6 +78,37 @@ export function AdminCourses() {
   );
 }
 
+function CohortSummary() {
+  const { pick } = useI18n();
+  const all = demoParticipants.flatMap((p) => activities.map((a) => p.statuses[a.id] ?? 'locked'));
+  const n = (f: (s: string) => boolean) => all.filter(f).length;
+  return (
+    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stat label={pick({ en: 'Submissions', fr: 'Rendus' })} value={n((s) => DONE.includes(s as never))} icon={<SendIcon size={16} />} />
+      <Stat label={pick({ en: 'To grade', fr: 'À noter' })} value={n((s) => s === 'submitted' || s === 'under-evaluation')} icon={<ClipboardList size={16} />} />
+      <Stat label={pick({ en: 'In progress', fr: 'En cours' })} value={n((s) => s === 'in-progress')} icon={<Gauge size={16} />} />
+      <Stat label={pick({ en: 'Not started', fr: 'Non commencés' })} value={n((s) => s === 'available' || s === 'locked')} icon={<Lock size={16} />} />
+    </div>
+  );
+}
+
+/** Per-activity counts for the cohort: submitted, in progress, not started, to grade. */
+function ActivityCounts({ a }: { a: Activity }) {
+  const { pick } = useI18n();
+  const n = (f: (s: string) => boolean) => demoParticipants.filter((p) => f(p.statuses[a.id] ?? 'locked')).length;
+  const items = [
+    { v: n((s) => DONE.includes(s as never)), l: { en: 'submitted', fr: 'rendus' }, c: 'text-ok' },
+    { v: n((s) => s === 'in-progress'), l: { en: 'in progress', fr: 'en cours' }, c: 'text-accent' },
+    { v: n((s) => s === 'available' || s === 'locked'), l: { en: 'not started', fr: 'non commencés' }, c: 'text-muted' },
+    { v: n((s) => s === 'submitted' || s === 'under-evaluation'), l: { en: 'to grade', fr: 'à noter' }, c: 'text-warn' },
+  ];
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
+      {items.map((x, i) => <span key={i}><b className={cx('tabular-nums', x.c)}>{x.v}</b> {pick(x.l)}</span>)}
+    </span>
+  );
+}
+
 const RULES = ['rule_manual', 'rule_immediate', 'rule_date', 'rule_all'] as const;
 
 export function AdminActivities() {
@@ -89,6 +120,7 @@ export function AdminActivities() {
   return (
     <>
       <PageHeader title={t('navAdminActivities')}>{demoCohort.name}</PageHeader>
+      <CohortSummary />
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-4">
         <Button variant="secondary" onClick={() => setOpened(ids(() => true), true)}><Unlock size={16} /> {t('openAll')}</Button>
         <Button variant="secondary" onClick={() => setOpened(ids(() => true), false)}><Lock size={16} /> {t('closeAll')}</Button>
@@ -113,7 +145,7 @@ export function AdminActivities() {
                 </label>
                 <span className="font-mono text-sm font-semibold text-muted">{a.id}</span>
                 <span className="min-w-[12rem] flex-1 text-sm">{pick(a.title)}</span>
-                <span className="text-xs text-muted">{submissionRate(a)}% {t('st_submitted').toLowerCase()}</span>
+                <ActivityCounts a={a} />
                 {a.hasKey && (
                   <select value={rules[a.id] ?? 'rule_manual'} onChange={(e) => setRules({ ...rules, [a.id]: e.target.value })} aria-label={t('releaseRule')} className="rounded-lg border border-line bg-bg px-2 py-1.5 text-sm">
                     {RULES.map((r) => <option key={r} value={r}>{t('releaseRule')}: {t(r)}</option>)}

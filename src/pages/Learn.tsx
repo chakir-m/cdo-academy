@@ -4,7 +4,7 @@ import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { courses, courseById, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
-import type { Activity } from '../data/types';
+import type { Activity, L10n } from '../data/types';
 import { ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, cx } from '../components/ui';
 import { toneOf } from '../lib/theme';
 import { gallery } from '../data/gallery';
@@ -15,7 +15,7 @@ import { ContentRenderer, tocOf } from '../components/Content';
 import { moduleProgress, overallProgress } from '../lib/progress';
 import { demoCertificate } from '../data/demo';
 
-export function ActivityRow({ a, courseId = 'cdo-5day' }: { a: Activity; courseId?: string }) {
+export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; courseId?: string; day?: L10n }) {
   const { pick, t } = useI18n();
   const { statuses } = useSession();
   const Icon = a.kind === 'lab' ? FlaskConical : a.kind === 'workshop' ? Wrench : a.kind === 'reference' ? BookOpen : Layers;
@@ -24,7 +24,7 @@ export function ActivityRow({ a, courseId = 'cdo-5day' }: { a: Activity; courseI
       <span className={cx('grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(a.moduleId).grad)}><Icon size={20} aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span className="font-mono font-semibold">{a.id}</span><span>·</span><span>{t(`k_${a.kind}` as never)}</span><span>·</span><span>{pick(a.time)}</span>
+          <span className="font-mono font-semibold">{a.id}</span><span>·</span><span>{t(`k_${a.kind}` as never)}</span><span>·</span><span>{pick(a.time)}</span>{day && <><span>·</span><span className="inline-flex items-center gap-1"><CalendarDays size={12} aria-hidden />{pick(day)}</span></>}
         </div>
         <div className="mt-0.5 font-semibold leading-snug">{pick(a.title)}</div>
         <div className="mt-1 line-clamp-2 text-sm text-muted">{pick(a.summary)}</div>

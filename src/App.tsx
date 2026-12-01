@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import Login from './pages/Login';
 import { CoursePage, Courses, Dashboard, ModulePage, Programme } from './pages/Learn';
 import ActivityPage from './pages/Activity';
+import ActivitiesPage from './pages/Activities';
 import { Exam, Results } from './pages/Exam';
 import Certificate from './pages/Certificate';
 import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
@@ -16,6 +17,7 @@ function Gate() {
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/courses" element={<Courses />} />
+        <Route path="/activities" element={<ActivitiesPage />} />
         <Route path="/course/:courseId" element={<CoursePage />} />
         <Route path="/course/:courseId/programme" element={<Programme />} />
         <Route path="/course/:courseId/module/:moduleId" element={<ModulePage />} />

@@ -5,6 +5,7 @@ export const en = {
   // navigation
   navDashboard: 'Dashboard',
   navCourses: 'My courses',
+  navActivities: 'Activities',
   navProgramme: 'Programme',
   navResults: 'Results',
   navCertificate: 'Certificate',
@@ -267,6 +268,7 @@ export const fr: Partial<Dict> = {
   demoBanner: 'Mode démo : données d’exemple, aucun vrai compte. Rien n’est enregistré sur un serveur.',
   navDashboard: 'Tableau de bord',
   navCourses: 'Mes formations',
+  navActivities: 'Activités',
   navProgramme: 'Programme',
   navResults: 'Résultats',
   navCertificate: 'Certificat',

@@ -7,6 +7,7 @@ import { modules } from '../data/courses';
 import { activitiesOf } from '../data/activities';
 import { PartTile, cx } from './ui';
 import type { Dict } from '../lib/strings';
+import { CreatorFooter } from './Footer';
 
 export function Logo() {
   return (
@@ -40,6 +41,7 @@ type NavItem = { to: string; key: keyof Dict; Icon: typeof BookOpen };
 const participantNav: NavItem[] = [
   { to: '/', key: 'navDashboard', Icon: LayoutDashboard },
   { to: '/courses', key: 'navCourses', Icon: BookOpen },
+  { to: '/activities', key: 'navActivities', Icon: ListChecks },
   { to: '/course/cdo-5day/programme', key: 'navProgramme', Icon: CalendarDays },
   { to: '/results', key: 'navResults', Icon: ClipboardCheck },
   { to: '/certificate', key: 'navCertificate', Icon: Award },
@@ -130,7 +132,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10"><div key={loc.pathname} className="mx-auto max-w-5xl animate-fade-up">{children}</div></main>
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10"><div key={loc.pathname} className="mx-auto max-w-5xl animate-fade-up">{children}</div><CreatorFooter className="mx-auto mt-16 max-w-5xl" /></main>
       </div>
     </div>
   );

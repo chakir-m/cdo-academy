@@ -3,6 +3,7 @@ import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { Logo, TopControls } from '../components/Layout';
 import { Button, Card, NetworkArt } from '../components/ui';
+import { CreatorFooter } from '../components/Footer';
 
 export default function Login() {
   const { t } = useI18n();
@@ -61,6 +62,7 @@ export default function Login() {
             </Card>
           </div>
         </main>
+        <CreatorFooter className="mx-4 mb-6 sm:mx-8" />
       </div>
     </div>
   );
