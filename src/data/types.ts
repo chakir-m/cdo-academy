@@ -74,6 +74,8 @@ export type Block =
   | { type: 'callout'; tone: 'tip' | 'warning' | 'checkpoint' | 'instructor'; title?: L10n; text: L10n }
   | { type: 'table'; head: L10n[]; rows: (string | L10n)[][] }
   | { type: 'img'; src: string; alt: L10n; caption?: L10n }
+  /** A message the participant reads as evidence: email, call report, chat log. */
+  | { type: 'message'; label: L10n; meta?: L10n; lines: L10n[] }
   | { type: 'step'; n: string; title: L10n; blocks: Block[] }
   | { type: 'question'; q: Question };
 

@@ -36,6 +36,15 @@ function BlockView({ b, answers, onAnswer, readOnly }: { b: Block; answers?: Ans
         {b.caption && <figcaption className="mt-2 text-sm text-muted">{pick(b.caption)}</figcaption>}
       </figure>
     );
+    case 'message': return (
+      <figure className="my-4 overflow-hidden rounded-xl border border-line bg-raised/60">
+        <figcaption className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line bg-raised px-4 py-2 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-accent">{pick(b.label)}</span>
+          {b.meta && <span className="text-muted">{pick(b.meta)}</span>}
+        </figcaption>
+        <div className="space-y-2 border-l-4 border-accent/60 px-4 py-3 text-[15px]">{b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap">{pick(l)}</p>)}</div>
+      </figure>
+    );
     case 'step': return (
       <section className="relative my-6 rounded-xl border border-line bg-surface p-4 sm:p-5">
         <div className="mb-2 flex items-baseline gap-3">

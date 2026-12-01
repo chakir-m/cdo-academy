@@ -1,6 +1,7 @@
 import type { Activity } from './types';
 import { lab2Content } from './content/lab2';
 import { p31Content } from './content/p31';
+import { p21Content } from './content/p21';
 import { p11Content } from './content/p11';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
@@ -21,7 +22,8 @@ export const activities: Activity[] = [
     title: { en: 'Real, AI-assisted, or attack on AI?' },
     summary: { en: 'Four short scenarios: classify each one, list the red flags, map it to ATT&CK or ATLAS and propose controls.' },
     time: { en: '20 min + 10 min debrief, teams of 3' },
-    tools: ['MITRE ATT&CK', 'MITRE ATLAS'], files: [], hasKey: true,
+    tools: ['MITRE ATT&CK', 'MITRE ATLAS', 'OWASP Top 10 for LLM'], files: [], hasKey: true,
+    content: p21Content,
   },
   {
     id: 'P3-1', moduleId: 'P3', kind: 'exercise', mode: 'interactive',
