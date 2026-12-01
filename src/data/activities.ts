@@ -9,6 +9,7 @@ import { p51Content } from './content/p51';
 import { p61Content } from './content/p61';
 import { p62Content } from './content/p62';
 import { p63Content } from './content/p63';
+import { p71Content } from './content/p71';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -94,8 +95,9 @@ export const activities: Activity[] = [
   {
     id: 'P7-1', moduleId: 'P7', kind: 'workshop', mode: 'interactive',
     title: { en: 'SOC playbook workshop: student workbook' },
-    summary: { en: 'In teams, write the phishing, ransomware and credential-theft playbooks, then work through the four real threat scenarios.' },
-    time: { en: '1–2 hours' }, level: { en: 'Intermediate (Tier 1 / Tier 2)' }, tools: ['MITRE ATT&CK'], files: [], hasKey: false,
+    summary: { en: 'Write three incident response playbooks (phishing, ransomware, lateral movement by pass-the-hash) with the 7-section MITRE ATT&CK template.', fr: 'Rédigez trois playbooks de réponse aux incidents (phishing, rançongiciel, mouvement latéral par pass-the-hash) avec le modèle MITRE ATT&CK en 7 sections.' },
+    time: { en: '1–2 hours' }, level: { en: 'Intermediate (Tier 1 / Tier 2)' }, tools: ['MITRE ATT&CK', 'SIEM', 'EDR'], files: [], hasKey: false,
+    content: p71Content,
   },
   {
     id: 'P7-2', moduleId: 'P7', kind: 'reference', mode: 'reading',
