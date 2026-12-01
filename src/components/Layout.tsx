@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Users, X } from 'lucide-react';
+import { CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
-import { useSession } from '../lib/session';
+import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
 import { activitiesOf } from '../data/activities';
 import { PartTile, cx } from './ui';
 import type { Dict } from '../lib/strings';
 import { CreatorFooter } from './Footer';
+import { usePendingCount } from '../pages/admin/Registrations';
 
 export function Logo() {
   return (
@@ -51,6 +52,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', key: 'navAdminCourses', Icon: BookOpen },
   { to: '/admin/activities', key: 'navAdminActivities', Icon: ListChecks },
   { to: '/admin/grading', key: 'navAdminGrading', Icon: GraduationCap },
+  { to: '/admin/registrations', key: 'navAdminRegistrations', Icon: UserCheck },
   { to: '/admin/participants', key: 'navAdminParticipants', Icon: Users },
   { to: '/admin/bank', key: 'navAdminBank', Icon: Database },
   { to: '/admin/analytics', key: 'navAdminAnalytics', Icon: BarChart3 },
@@ -62,6 +64,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t, pick } = useI18n();
   const { role, statuses } = useSession();
   const nav = role === 'professor' ? adminNav : participantNav;
+  const pending = usePendingCount(role === 'professor');
   return (
     <nav className="flex flex-col gap-6 p-4 text-[15px]" aria-label={t('menu')}>
       <ul className="space-y-0.5">
@@ -69,6 +72,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <li key={to}>
             <NavLink to={to} end onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-2', isActive ? 'bg-brand font-semibold text-white shadow-[0_8px_18px_-10px_rgb(var(--accent)/.9)]' : 'text-muted hover:bg-raised hover:text-ink')}>
               <Icon size={18} aria-hidden /> {t(key)}
+              {to === '/admin/registrations' && pending > 0 && <span className="ml-auto rounded-full bg-red-600 px-2 text-xs font-bold text-white tabular-nums">{pending}</span>}
             </NavLink>
           </li>
         ))}
@@ -108,7 +112,7 @@ export function Layout({ children }: { children: ReactNode }) {
   useEffect(() => { window.scrollTo(0, 0); setOpen(false); }, [loc.pathname]);
   return (
     <div className="min-h-screen">
-      <div className="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">{t('demoBanner')}</div>
+      <div className="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">{DEMO ? t('demoBanner') : t('previewBanner')}</div>
       <header className="glass sticky top-0 z-30 border-b border-line">
         <div className="flex h-14 items-center gap-3 px-4">
           <button className="rounded-lg p-2 hover:bg-raised lg:hidden" onClick={() => setOpen(true)} aria-label={t('menu')}><Menu size={20} /></button>

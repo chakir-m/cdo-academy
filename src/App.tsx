@@ -1,5 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { useSession } from './lib/session';
+import { DEMO, useSession } from './lib/session';
+import { AccountGate } from './pages/Account';
+import { AdminRegistrations } from './pages/admin/Registrations';
 import { Layout } from './components/Layout';
 import Login from './pages/Login';
 import { CoursePage, Courses, Dashboard, ModulePage, Programme } from './pages/Learn';
@@ -11,6 +13,8 @@ import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses,
 
 function Gate() {
   const { role } = useSession();
+  const block = AccountGate();
+  if (DEMO ? !role : block) return DEMO ? <Login /> : block;
   if (!role) return <Login />;
   return (
     <Layout>
@@ -30,6 +34,7 @@ function Gate() {
           <Route path="/admin/courses" element={<AdminCourses />} />
           <Route path="/admin/activities" element={<AdminActivities />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
+          <Route path="/admin/registrations" element={<AdminRegistrations />} />
           <Route path="/admin/participants" element={<AdminParticipants />} />
           <Route path="/admin/bank" element={<AdminBank />} />
           <Route path="/admin/analytics" element={<AdminAnalytics />} />

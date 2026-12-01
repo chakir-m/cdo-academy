@@ -1,9 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
+import { useAuth } from './auth';
 
-// Demo session. In phase 4 this is replaced by Firebase Authentication and Firestore;
-// the rest of the app only talks to this context, so the pages do not change.
+/** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
+export const DEMO = import.meta.env.VITE_DEMO === '1';
+
+// Session for the pages: the role comes from the real account (see auth.tsx). Activity statuses,
+// links and exam answers are still kept in memory here until they move to Firestore in the next steps.
 
 type Theme = 'light' | 'dark';
 
@@ -45,10 +49,15 @@ function initialTheme(): Theme {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<Role | null>(() => {
+  const authState = useAuth();
+  const [demoRole, setDemoRole] = useState<Role | null>(() => {
+    if (!DEMO) return null;
     const v = safeGet('cdo-demo-role');
     return v === 'participant' || v === 'professor' ? v : null;
   });
+  const role: Role | null = DEMO ? demoRole
+    : authState.isProfessor ? 'professor'
+    : authState.profile?.status === 'approved' ? 'participant' : null;
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [statuses, setStatuses] = useState<Record<string, ActivityStatus>>(demoStatuses);
   const [opened, setOpenedState] = useState<Record<string, boolean>>(() =>
@@ -65,8 +74,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem('cdo-theme', theme); } catch { /* ignore */ }
   }, [theme]);
 
-  const signIn = useCallback((r: Role) => { setRole(r); safeSet('cdo-demo-role', r); }, []);
-  const signOut = useCallback(() => { setRole(null); safeSet('cdo-demo-role', null); }, []);
+  const signIn = useCallback((r: Role) => { if (DEMO) { setDemoRole(r); safeSet('cdo-demo-role', r); } }, []);
+  const authSignOut = authState.signOut;
+  const signOut = useCallback(() => { if (DEMO) { setDemoRole(null); safeSet('cdo-demo-role', null); } else void authSignOut(); }, [authSignOut]);
+  const userName = DEMO ? (role === 'professor' ? 'Chakir El Mostapha' : 'Salma Benali')
+    : authState.profile?.name || authState.user?.displayName || authState.user?.email || '';
   const setStatus = useCallback((id: string, s: ActivityStatus) => setStatuses((p) => ({ ...p, [id]: s })), []);
   const setOpened = useCallback((ids: string[], open: boolean) => {
     setOpenedState((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, open])) }));
@@ -82,11 +94,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Session>(() => ({
     role,
-    userName: role === 'professor' ? 'Chakir El Mostapha' : 'Salma Benali',
+    userName,
     signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
     statuses, setStatus, opened, setOpened, examAnswers, setExamAnswers, slideLinks, setSlideLink, docLinks, setDocLink,
-  }), [role, signIn, signOut, theme, statuses, setStatus, opened, setOpened, examAnswers, slideLinks, setSlideLink, docLinks, setDocLink]);
+  }), [role, userName, signIn, signOut, theme, statuses, setStatus, opened, setOpened, examAnswers, slideLinks, setSlideLink, docLinks, setDocLink]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

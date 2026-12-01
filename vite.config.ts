@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (/node_modules[\\/](firebase|@firebase)/.test(id)) return 'firebase';
           if (id.includes('node_modules')) return 'vendor';
           if (/src[\\/]data[\\/]content[\\/]p[1-4]/.test(id)) return 'content-a';
           if (/src[\\/]data[\\/]content[\\/]p[5-6]/.test(id)) return 'content-b';

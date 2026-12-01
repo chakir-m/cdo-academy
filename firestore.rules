@@ -1,0 +1,51 @@
+rules_version = '2';
+
+// CDO Academy security rules. Paste into Firebase console → Firestore Database → Rules → Publish.
+// Step 1 (accounts): only the users collection exists. Everything else is closed until later steps add it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // The professor: this exact address, with a verified email.
+    function isProfessor() {
+      return signedIn()
+        && request.auth.token.email == 'chakirsmi@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function validName(v) { return v is string && v.size() >= 2 && v.size() <= 100; }
+    function validOrg(v) { return v is string && v.size() <= 120; }
+
+    // users/{uid}: one profile per account. A participant creates it once, as "pending".
+    // Only the professor can change the status (approve, reject, remove access).
+    match /users/{uid} {
+      allow read: if isProfessor() || (signedIn() && request.auth.uid == uid);
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'organisation', 'email', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'organisation', 'email', 'status', 'createdAt'])
+        && validName(request.resource.data.name)
+        && validOrg(request.resource.data.organisation)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if
+        (isProfessor()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+          && request.resource.data.status in ['pending', 'approved', 'rejected'])
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation'])
+          && validName(request.resource.data.name)
+          && validOrg(request.resource.data.organisation));
+
+      allow delete: if isProfessor();
+    }
+
+    // Anything not listed above is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

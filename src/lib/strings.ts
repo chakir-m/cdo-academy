@@ -2,6 +2,7 @@
 export const en = {
   appName: 'CDO Academy',
   demoBanner: 'Demo mode: sample data, no real accounts. Nothing you enter is saved on a server.',
+  previewBanner: 'Preview: accounts are real. Answers, progress and grading still use sample data and are not saved yet.',
   // navigation
   navDashboard: 'Dashboard',
   navCourses: 'My courses',
@@ -14,6 +15,7 @@ export const en = {
   navAdminCourses: 'Courses and modules',
   navAdminActivities: 'Activities',
   navAdminGrading: 'Grading',
+  navAdminRegistrations: 'Registrations',
   navAdminParticipants: 'Participants',
   navAdminBank: 'Question bank',
   navAdminAnalytics: 'Analytics and exports',
@@ -266,6 +268,7 @@ export type Dict = typeof en;
 
 export const fr: Partial<Dict> = {
   demoBanner: 'Mode démo : données d’exemple, aucun vrai compte. Rien n’est enregistré sur un serveur.',
+  previewBanner: 'Aperçu : les comptes sont réels. Les réponses, la progression et la notation utilisent encore des données d’exemple et ne sont pas encore enregistrées.',
   navDashboard: 'Tableau de bord',
   navCourses: 'Mes formations',
   navActivities: 'Activités',
@@ -277,6 +280,7 @@ export const fr: Partial<Dict> = {
   navAdminCourses: 'Formations et modules',
   navAdminActivities: 'Activités',
   navAdminGrading: 'Correction',
+  navAdminRegistrations: 'Inscriptions',
   navAdminParticipants: 'Participants',
   navAdminBank: 'Banque de questions',
   navAdminAnalytics: 'Statistiques et exports',
