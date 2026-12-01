@@ -13,6 +13,7 @@ import { p71Content } from './content/p71';
 import { p72Content } from './content/p72';
 import { p73Content } from './content/p73';
 import { p74Content } from './content/p74';
+import { p75Content } from './content/p75';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -126,7 +127,7 @@ export const activities: Activity[] = [
     title: { en: 'LAB3 add-on 2: Shuffle SOAR and OpenCTI' },
     summary: { en: 'Automate the response with Shuffle (Wazuh alert to DFIR-IRIS case) and feed OpenCTI from MISP.' },
     time: { en: '75 min Shuffle + 45 min OpenCTI (optional)' }, level: { en: 'Intermediate' }, tools: ['Shuffle', 'OpenCTI', 'Wazuh', 'DFIR-IRIS'],
-    files: [f('P7-5/sample_wazuh_alert.json', '2 KB'), f('P7-5/send_test_alert.sh', '1 KB')], hasKey: false,
+    files: [f('P7-5/sample_wazuh_alert.json', '2 KB'), f('P7-5/send_test_alert.sh', '1 KB')], hasKey: false, content: p75Content,
   },
 ];
 

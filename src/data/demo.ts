@@ -19,7 +19,7 @@ export const demoStatuses: Record<string, ActivityStatus> = {
   'P7-2': 'available',
   'P7-3': 'available',
   'P7-4': 'available',
-  'P7-5': 'locked',
+  'P7-5': 'available',
 };
 
 export const demoCohort = { id: '5day-2027-01', name: '5-Day Program · January 2027', courseId: 'cdo-5day' };
