@@ -43,7 +43,14 @@ export const p42Content: Block[] = [
     b('Wait for all nodes to report a green status (about 90 seconds for FortiGate).', 'Attendez que tous les nœuds soient au vert (environ 90 secondes pour le FortiGate).'),
     b('Connect to each node via the web console or SSH before proceeding.', 'Connectez-vous à chaque nœud par la console web ou SSH avant de continuer.'),
   ] },
-  { type: 'callout', tone: 'warning', title: b('Before you begin', 'Avant de commencer'), text: b('Complete every item below before Task A. A misconfigured baseline gives misleading results in Tasks B and C. ☐ FortiGate is booted and its GUI is reachable at https://10.0.10.1 · ☐ Kali can ping the FortiGate DMZ interface · ☐ Ubuntu is running with OpenSSH installed and active · ☐ No firewall policy exists yet between dmz_zone and lan_zone · ☐ You have console or SSH access to all three nodes.', 'Vérifiez chaque point ci-dessous avant la tâche A. Une base mal configurée donne des résultats trompeurs aux tâches B et C. ☐ Le FortiGate a démarré et son interface web répond sur https://10.0.10.1 · ☐ Kali peut pinger l’interface DMZ du FortiGate · ☐ Ubuntu tourne avec OpenSSH installé et actif · ☐ Aucune politique n’existe encore entre dmz_zone et lan_zone · ☐ Vous avez un accès console ou SSH aux trois nœuds.') },
+  { type: 'callout', tone: 'warning', title: b('Before you begin', 'Avant de commencer'), text: b('Complete every item below before Task A. A misconfigured baseline gives misleading results in Tasks B and C.', 'Vérifiez chaque point ci-dessous avant la tâche A. Une base mal configurée donne des résultats trompeurs aux tâches B et C.') },
+  { type: 'list', items: [
+    b('FortiGate is booted and its GUI is reachable at https://10.0.10.1', 'Le FortiGate a démarré et son interface web répond sur https://10.0.10.1'),
+    b('Kali can ping the FortiGate DMZ interface', 'Kali peut pinger l’interface DMZ du FortiGate'),
+    b('Ubuntu is running with OpenSSH installed and active', 'Ubuntu tourne avec OpenSSH installé et actif'),
+    b('No firewall policy exists yet between dmz_zone and lan_zone', 'Aucune politique n’existe encore entre dmz_zone et lan_zone'),
+    b('You have console or SSH access to all three nodes', 'Vous avez un accès console ou SSH aux trois nœuds'),
+  ] },
   { type: 'code', lang: 'bash', title: 'Kali · check the DMZ gateway', code: '$ ping -c 3 10.0.10.1' },
   { type: 'code', lang: 'bash', title: 'Ubuntu · install SSH if needed', code: '$ sudo apt update && sudo apt install -y openssh-server && sudo systemctl enable --now ssh' },
 
