@@ -49,7 +49,7 @@ export function CodeBlock({ code, lang = 'bash', title, copy = true }: { code: s
   const { t, pickS } = useI18n();
   const [done, setDone] = useState(false);
   const lines = code.split('\n');
-  const numbered = !!title && title.includes('/') && lines.length > 3;
+  const numbered = !!title && /\S\/\S/.test(title) && lines.length > 3;
 
   const onCopy = async () => {
     try {

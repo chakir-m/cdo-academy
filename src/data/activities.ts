@@ -10,6 +10,7 @@ import { p61Content } from './content/p61';
 import { p62Content } from './content/p62';
 import { p63Content } from './content/p63';
 import { p71Content } from './content/p71';
+import { p72Content } from './content/p72';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -103,7 +104,7 @@ export const activities: Activity[] = [
     id: 'P7-2', moduleId: 'P7', kind: 'reference', mode: 'reading',
     title: { en: 'SOC workshop: alert reference' },
     summary: { en: 'The sample alerts and reference values used during the playbook workshop.' },
-    time: { en: 'Reference' }, tools: [], files: [], hasKey: false,
+    time: { en: 'Reference' }, tools: ['SIEM', 'EDR', 'Sysmon'], files: [], hasKey: false, content: p72Content,
   },
   {
     id: 'P7-3', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
