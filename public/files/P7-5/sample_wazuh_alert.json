@@ -1,0 +1,23 @@
+{
+  "severity": 3,
+  "pretext": "WAZUH Alert",
+  "title": "sshd: brute force trying to get access to the system. Authentication failed.",
+  "text": "Nov 25 10:14:22 linux-endpoint sshd[2311]: Failed password for invalid user admin from 192.168.44.30 port 51544 ssh2",
+  "rule_id": "5763",
+  "timestamp": "2026-11-25T10:14:22.481+0000",
+  "id": "1764065662.4471",
+  "all_fields": {
+    "timestamp": "2026-11-25T10:14:22.481+0000",
+    "rule": {
+      "level": 10,
+      "description": "sshd: brute force trying to get access to the system. Authentication failed.",
+      "id": "5763",
+      "mitre": { "id": ["T1110"], "tactic": ["Credential Access"], "technique": ["Brute Force"] },
+      "groups": ["syslog", "sshd", "authentication_failures"]
+    },
+    "agent": { "id": "002", "name": "linux-endpoint", "ip": "192.168.44.50" },
+    "manager": { "name": "wazuh-server" },
+    "data": { "srcip": "192.168.44.30", "srcport": "51544", "srcuser": "admin" },
+    "location": "/var/log/auth.log"
+  }
+}

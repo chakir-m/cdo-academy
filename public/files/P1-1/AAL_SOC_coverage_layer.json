@@ -1,0 +1,507 @@
+{
+  "name": "AAL SOC - detection coverage (Nov 2026)",
+  "versions": {
+    "attack": "20",
+    "navigator": "5.1.0",
+    "layer": "4.5"
+  },
+  "domain": "enterprise-attack",
+  "description": "Self-assessed detection coverage of the AAL SOC. 0 = no visibility, 1 = logs collected only, 2 = rule exists but never tested, 3 = rule tested by purple-team exercise.",
+  "filters": {
+    "platforms": [
+      "Windows",
+      "Linux",
+      "macOS",
+      "Network Devices",
+      "ESXi",
+      "IaaS",
+      "SaaS",
+      "Office Suite",
+      "Identity Provider",
+      "Containers"
+    ]
+  },
+  "sorting": 0,
+  "layout": {
+    "layout": "side",
+    "aggregateFunction": "average",
+    "showID": true,
+    "showName": true,
+    "showAggregateScores": false,
+    "countUnscored": false,
+    "expandedSubtechniques": "annotated"
+  },
+  "hideDisabled": false,
+  "techniques": [
+    {
+      "techniqueID": "T1190",
+      "color": "",
+      "comment": "WAF alerts only on known signatures",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1505.003",
+      "color": "",
+      "comment": "No file-integrity monitoring on web roots",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 0
+    },
+    {
+      "techniqueID": "T1059.001",
+      "color": "",
+      "comment": "Sysmon EID 1 + Wazuh rule on -enc",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1071.001",
+      "color": "",
+      "comment": "Proxy logs collected, no beacon analytics",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1053.005",
+      "color": "",
+      "comment": "Windows EID 4698 forwarded to Wazuh",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1003.001",
+      "color": "",
+      "comment": "AV signature only, no Sysmon EID 10",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1087.002",
+      "color": "",
+      "comment": "Not logged (no command-line auditing on servers)",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 0
+    },
+    {
+      "techniqueID": "T1018",
+      "color": "",
+      "comment": "No detection",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 0
+    },
+    {
+      "techniqueID": "T1078.002",
+      "color": "",
+      "comment": "EID 4624 collected, no baseline for service accounts",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1021.001",
+      "color": "",
+      "comment": "EID 4624 type 10 + Wazuh correlation",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1021.002",
+      "color": "",
+      "comment": "EID 5140/5145 and 7045 not collected",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 0
+    },
+    {
+      "techniqueID": "T1685",
+      "color": "",
+      "comment": "Agent disconnect alert, low priority",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1560.001",
+      "color": "",
+      "comment": "No detection",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 0
+    },
+    {
+      "techniqueID": "T1567.002",
+      "color": "",
+      "comment": "Firewall volume alert at 50 GB/h",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1490",
+      "color": "",
+      "comment": "Wazuh rule on vssadmin delete",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1486",
+      "color": "",
+      "comment": "EDR ransomware behaviour + canary files",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 3
+    },
+    {
+      "techniqueID": "T1566.001",
+      "color": "",
+      "comment": "Mail gateway sandbox + Wazuh",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 3
+    },
+    {
+      "techniqueID": "T1566.002",
+      "color": "",
+      "comment": "URL rewriting + proxy",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1110",
+      "color": "",
+      "comment": "EID 4625 threshold rule",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": true,
+      "score": 3
+    },
+    {
+      "techniqueID": "T1110.003",
+      "color": "",
+      "comment": "Password spraying rule",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1059.003",
+      "color": "",
+      "comment": "Sysmon EID 1",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1547.001",
+      "color": "",
+      "comment": "Sysmon EID 13",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1204.002",
+      "color": "",
+      "comment": "EDR",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1046",
+      "color": "",
+      "comment": "Suricata scan signatures",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1048",
+      "color": "",
+      "comment": "DNS tunnelling rule",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1136.001",
+      "color": "",
+      "comment": "EID 4720",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 3
+    },
+    {
+      "techniqueID": "T1098",
+      "color": "",
+      "comment": "EID 4738/4728",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 2
+    },
+    {
+      "techniqueID": "T1543.003",
+      "color": "",
+      "comment": "EID 7045 on DCs only",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1027",
+      "color": "",
+      "comment": "EDR",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1105",
+      "color": "",
+      "comment": "Proxy category block",
+      "enabled": true,
+      "metadata": [],
+      "links": [],
+      "showSubtechniques": false,
+      "score": 1
+    },
+    {
+      "techniqueID": "T1003",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1021",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1053",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1059",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1071",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1078",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1087",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1136",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1204",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1505",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1543",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1547",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1560",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1566",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    },
+    {
+      "techniqueID": "T1567",
+      "enabled": true,
+      "showSubtechniques": true,
+      "metadata": [],
+      "links": [],
+      "color": "",
+      "comment": ""
+    }
+  ],
+  "gradient": {
+    "colors": [
+      "#F4CCCC",
+      "#FCE5CD",
+      "#D9EAD3",
+      "#6AA84F"
+    ],
+    "minValue": 0,
+    "maxValue": 3
+  },
+  "legendItems": [
+    {
+      "label": "0 - no visibility",
+      "color": "#F4CCCC"
+    },
+    {
+      "label": "1 - logs only",
+      "color": "#FCE5CD"
+    },
+    {
+      "label": "2 - rule, untested",
+      "color": "#D9EAD3"
+    },
+    {
+      "label": "3 - tested detection",
+      "color": "#6AA84F"
+    }
+  ],
+  "metadata": [],
+  "links": [],
+  "showTacticRowBackground": true,
+  "tacticRowBackground": "#1F3864",
+  "selectTechniquesAcrossTactics": true,
+  "selectSubtechniquesWithParent": false,
+  "selectVisibleTechniques": false
+}

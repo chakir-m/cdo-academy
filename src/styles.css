@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens (see the Phase 1 blueprint). Values are "R G B" so Tailwind can add opacity. */
+:root {
+  --bg: 248 250 252;        /* #F8FAFC */
+  --surface: 255 255 255;   /* #FFFFFF */
+  --raised: 241 245 249;    /* #F1F5F9 */
+  --ink: 15 23 42;          /* #0F172A */
+  --muted: 71 85 105;       /* #475569 */
+  --line: 226 232 240;      /* #E2E8F0 */
+  --accent: 8 145 178;      /* #0891B2 */
+  --accent-ink: 255 255 255;
+  --accent-soft: 236 254 255; /* #ECFEFF */
+  --ok: 22 163 74;  --ok-soft: 220 252 231;
+  --warn: 217 119 6; --warn-soft: 254 243 199;
+  --bad: 220 38 38;  --bad-soft: 254 226 226;
+  /* Code panels stay dark in both modes */
+  --code: 13 20 33;        /* #0D1421 */
+  --code-head: 22 32 51;   /* #162033 */
+  --code-ink: 230 237 243; /* #E6EDF3 */
+  --code-muted: 148 163 184;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: 11 18 32;          /* #0B1220 navy */
+  --surface: 19 28 46;     /* #131C2E */
+  --raised: 26 37 59;
+  --ink: 226 232 240;      /* #E2E8F0 */
+  --muted: 148 163 184;    /* #94A3B8 */
+  --line: 35 48 74;        /* #23304A */
+  --accent: 34 211 238;    /* #22D3EE */
+  --accent-ink: 8 47 73;
+  --accent-soft: 15 42 51; /* #0F2A33 */
+  --ok: 74 222 128;  --ok-soft: 20 46 32;
+  --warn: 251 191 36; --warn-soft: 51 38 12;
+  --bad: 248 113 113; --bad-soft: 56 22 26;
+  --code: 6 11 22;
+  --code-head: 22 32 51;
+  color-scheme: dark;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* Inline code inside text */
+.prose-cdo code:not(pre code) {
+  @apply font-mono text-[0.9em] px-1.5 py-0.5 rounded;
+  color: rgb(14 116 144);
+  background: rgb(236 254 255);
+}
+[data-theme='dark'] .prose-cdo code:not(pre code) { color: rgb(103 232 249); background: rgb(15 42 51); }
+
+/* Syntax colours inside code panels */
+.tok-prompt { color: #22D3EE; user-select: none; }
+.tok-comment { color: #8B949E; }
+.tok-string { color: #A5D6FF; }
+.tok-key { color: #7EE787; }
+.tok-ph { color: #FBBF24; background: rgba(251, 191, 36, 0.14); border-radius: 4px; padding: 0 2px; }

@@ -1,0 +1,45 @@
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useSession } from './lib/session';
+import { Layout } from './components/Layout';
+import Login from './pages/Login';
+import { CoursePage, Courses, Dashboard, ModulePage, Programme } from './pages/Learn';
+import ActivityPage from './pages/Activity';
+import { Exam, Results } from './pages/Exam';
+import Certificate from './pages/Certificate';
+import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
+
+function Gate() {
+  const { role } = useSession();
+  if (!role) return <Login />;
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/courses" element={<Courses />} />
+        <Route path="/course/:courseId" element={<CoursePage />} />
+        <Route path="/course/:courseId/programme" element={<Programme />} />
+        <Route path="/course/:courseId/module/:moduleId" element={<ModulePage />} />
+        <Route path="/course/:courseId/activity/:activityId" element={<ActivityPage />} />
+        <Route path="/exam" element={<Exam />} />
+        <Route path="/results" element={<Results />} />
+        <Route path="/certificate" element={<Certificate />} />
+        {role === 'professor' && <>
+          <Route path="/admin" element={<AdminOverview />} />
+          <Route path="/admin/courses" element={<AdminCourses />} />
+          <Route path="/admin/activities" element={<AdminActivities />} />
+          <Route path="/admin/grading" element={<AdminGrading />} />
+          <Route path="/admin/participants" element={<AdminParticipants />} />
+          <Route path="/admin/bank" element={<AdminBank />} />
+          <Route path="/admin/analytics" element={<AdminAnalytics />} />
+          <Route path="/admin/cohorts" element={<AdminCohorts />} />
+          <Route path="/admin/settings" element={<AdminSettings />} />
+        </>}
+        <Route path="*" element={<Navigate to={role === 'professor' ? '/admin' : '/'} replace />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+export default function App() {
+  return <HashRouter><Gate /></HashRouter>;
+}

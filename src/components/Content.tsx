@@ -1,0 +1,102 @@
+import type { Block, Question } from '../data/types';
+import { useI18n } from '../lib/i18n';
+import { Callout, RichText, cx } from './ui';
+import { CodeBlock, OutputBlock } from './CodeBlock';
+
+export type Answers = Record<string, unknown>;
+
+export function ContentRenderer({ blocks, answers, onAnswer, readOnly }: { blocks: Block[]; answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean }) {
+  return <div className="prose-cdo max-w-read">{blocks.map((b, i) => <BlockView key={i} b={b} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />)}</div>;
+}
+
+function BlockView({ b, answers, onAnswer, readOnly }: { b: Block; answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean }) {
+  const { pick } = useI18n();
+  switch (b.type) {
+    case 'h2': return <h2 id={b.id} className="mt-10 mb-3 scroll-mt-24 text-[22px] font-semibold tracking-tight">{pick(b.text)}</h2>;
+    case 'h3': return <h3 id={b.id} className="mt-6 mb-2 text-lg font-semibold">{pick(b.text)}</h3>;
+    case 'p': return <p className="my-3"><RichText text={pick(b.text)} /></p>;
+    case 'list': {
+      const L = b.ordered ? 'ol' : 'ul';
+      return <L className={cx('my-3 space-y-1.5 pl-6', b.ordered ? 'list-decimal' : 'list-disc')}>{b.items.map((it, i) => <li key={i}><RichText text={pick(it)} /></li>)}</L>;
+    }
+    case 'code': return <CodeBlock code={b.code} lang={b.lang} title={b.title} copy={b.copy} />;
+    case 'output': return <OutputBlock code={b.code} />;
+    case 'callout': return <Callout tone={b.tone} title={b.title && pick(b.title)}><RichText text={pick(b.text)} /></Callout>;
+    case 'table': return (
+      <div className="my-4 overflow-x-auto rounded-xl border border-line">
+        <table className="w-full text-left text-[15px]">
+          <thead className="bg-raised"><tr>{b.head.map((h, i) => <th key={i} className="px-3 py-2 font-semibold">{pick(h)}</th>)}</tr></thead>
+          <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className="px-3 py-2 align-top">{c}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    );
+    case 'img': return (
+      <figure className="my-5">
+        <img src={b.src} alt={pick(b.alt)} className="w-full rounded-xl border border-line bg-white" loading="lazy" />
+        {b.caption && <figcaption className="mt-2 text-sm text-muted">{pick(b.caption)}</figcaption>}
+      </figure>
+    );
+    case 'step': return (
+      <section className="relative my-6 rounded-xl border border-line bg-surface p-4 sm:p-5">
+        <div className="mb-2 flex items-baseline gap-3">
+          <span className="rounded-md bg-accent px-2 py-0.5 font-mono text-xs font-semibold text-accent-ink">{b.n}</span>
+          <h3 className="text-[17px] font-semibold leading-snug">{pick(b.title)}</h3>
+        </div>
+        {b.blocks.map((x, i) => <BlockView key={i} b={x} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />)}
+      </section>
+    );
+    case 'question': return <QuestionBlock q={b.q} value={answers?.[b.q.id]} onChange={(v) => onAnswer?.(b.q.id, v)} readOnly={readOnly} />;
+  }
+}
+
+const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none disabled:opacity-70';
+
+export function QuestionBlock({ q, value, onChange, readOnly }: { q: Question; value: unknown; onChange: (v: unknown) => void; readOnly?: boolean }) {
+  const { pick, t } = useI18n();
+  const label = <div className="mb-2 font-medium"><RichText text={pick(q.prompt)} /></div>;
+  const wrap = (c: React.ReactNode) => <div className="my-4 rounded-xl border border-accent/30 bg-accent-soft/50 p-4">{label}{c}</div>;
+  switch (q.kind) {
+    case 'single':
+    case 'multi': {
+      const sel = (q.kind === 'single' ? (value === undefined ? [] : [value]) : ((value as number[]) ?? [])) as number[];
+      return wrap(<div className="space-y-2">{q.options.map((o, i) => (
+        <label key={i} className={cx('flex cursor-pointer items-start gap-3 rounded-lg border bg-surface px-3 py-2', sel.includes(i) ? 'border-accent' : 'border-line')}>
+          <input type={q.kind === 'single' ? 'radio' : 'checkbox'} disabled={readOnly} name={q.id} checked={sel.includes(i)} className="mt-1 accent-[rgb(var(--accent))]"
+            onChange={() => onChange(q.kind === 'single' ? i : sel.includes(i) ? sel.filter((x) => x !== i) : [...sel, i])} />
+          <span>{pick(o)}</span>
+        </label>))}</div>);
+    }
+    case 'short': return wrap(<input className={field} disabled={readOnly} placeholder={q.placeholder} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} aria-label={pick(q.prompt)} />);
+    case 'long': return wrap(<>
+      {q.hint && <div className="mb-2 text-sm text-muted">{pick(q.hint)}</div>}
+      <textarea className={cx(field, 'min-h-[120px]')} disabled={readOnly} placeholder={t('yourAnswer')} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} aria-label={pick(q.prompt)} />
+    </>);
+    case 'evidence': return wrap(<>
+      <label className="mb-1 block text-sm">{t('evidenceLabel')}</label>
+      <input type="url" className={field} disabled={readOnly} placeholder="https://" value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />
+      <div className="mt-1 text-xs text-muted">{t('evidenceHelp')}</div>
+    </>);
+    case 'table': {
+      const grid = (value as string[][]) ?? [];
+      const set = (r: number, c: number, v: string) => {
+        const g = Array.from({ length: q.rows }, (_, i) => [...(grid[i] ?? Array(q.columns.length).fill(''))]);
+        g[r][c] = v; onChange(g);
+      };
+      return wrap(
+        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead className="bg-raised"><tr>{q.columns.map((c, i) => <th key={i} className="px-2 py-2 text-left font-semibold">{pick(c)}</th>)}</tr></thead>
+            <tbody>{Array.from({ length: q.rows }, (_, r) => (
+              <tr key={r} className="border-t border-line">{q.columns.map((c, ci) => (
+                <td key={ci} className="border-l border-line p-1 first:border-l-0"><input className="w-full rounded-md bg-transparent px-2 py-1.5 focus:bg-bg focus:outline-none focus:ring-1 focus:ring-accent" disabled={readOnly}
+                  aria-label={`${pick(c)} ${r + 1}`} value={grid[r]?.[ci] ?? ''} onChange={(e) => set(r, ci, e.target.value)} /></td>))}</tr>))}
+            </tbody>
+          </table>
+        </div>);
+    }
+  }
+}
+
+/** Headings of a page, for the "On this page" list. */
+type Heading = Extract<Block, { type: 'h2' | 'h3' }>;
+export const tocOf = (blocks: Block[]) => blocks.filter((b): b is Heading => b.type === 'h2' && !!b.id);

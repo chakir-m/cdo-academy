@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { Download, EyeOff, FileText, Lock, Save, Send, Wrench } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
+import { useSession } from '../lib/session';
+import { activityById } from '../data/activities';
+import { moduleById } from '../data/courses';
+import { Button, Callout, Card, Chip, EmptyState, PageHeader, StatusChip } from '../components/ui';
+import { ContentRenderer, tocOf, type Answers } from '../components/Content';
+
+// Draft answers live in memory only (never in browser storage). In phase 4 they autosave to Firestore.
+const drafts: Record<string, Answers> = {};
+
+export default function ActivityPage() {
+  const { courseId = 'cdo-5day', activityId = '' } = useParams();
+  const { t, pick } = useI18n();
+  const { statuses, setStatus } = useSession();
+  const a = activityById(activityId);
+  const [answers, setAnswers] = useState<Answers>(() => drafts[activityId] ?? {});
+  const [saved, setSaved] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
+  if (!a) return <Navigate to={`/course/${courseId}`} replace />;
+  const m = moduleById(a.moduleId)!;
+  const status = statuses[a.id] ?? 'locked';
+  const locked = status === 'locked';
+  const readOnly = ['submitted', 'under-evaluation', 'corrected', 'completed'].includes(status);
+  const hasQuestions = !!a.content?.some(function has(b): boolean { return b.type === 'question' || (b.type === 'step' && b.blocks.some(has)); });
+  const toc = a.content ? tocOf(a.content) : [];
+
+  const onAnswer = (id: string, v: unknown) => {
+    setAnswers((p) => { const n = { ...p, [id]: v }; drafts[a.id] = n; return n; });
+    setSaved(null);
+    if (status === 'available') setStatus(a.id, 'in-progress');
+  };
+  const save = () => setSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  const submit = () => {
+    setConfirm(false);
+    setStatus(a.id, 'submitted');
+    setSubmittedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  };
+
+  return (
+    <>
+      <PageHeader eyebrow={<Link to={`/course/${courseId}/module/${m.id}`} className="hover:text-accent">← {m.id} · {pick(m.title)}</Link>} title={pick(a.title)}>{pick(a.summary)}</PageHeader>
+      <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2">
+        <StatusChip status={status} />
+        <Chip className="font-mono">{a.id}</Chip>
+        <Chip>{t(`k_${a.kind}` as never)}</Chip>
+        <Chip>{t(`m_${a.mode}` as never)}</Chip>
+        <Chip>{pick(a.time)}</Chip>
+        {a.level && <Chip>{t('level')}: {pick(a.level)}</Chip>}
+      </div>
+
+      {locked ? (
+        <Card className="flex max-w-read items-start gap-4 p-6"><Lock className="mt-1 shrink-0 text-muted" /><div><div className="font-semibold">{t('locked')}</div><p className="text-sm text-muted">{t('lockedText')}</p></div></Card>
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[1fr_15rem]">
+          <div className="min-w-0">
+            {(a.tools.length > 0 || a.files.length > 0) && (
+              <div className="mb-6 grid max-w-read gap-4 sm:grid-cols-2">
+                {a.tools.length > 0 && <Card className="p-4"><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench size={16} /> Tools</div><div className="flex flex-wrap gap-1.5">{a.tools.map((x) => <Chip key={x}>{x}</Chip>)}</div></Card>}
+                {a.files.length > 0 && <Card className="p-4"><div className="mb-2 text-sm font-semibold">{t('downloads')}</div><ul className="space-y-1.5">{a.files.map((f) => (
+                  <li key={f.path}><a href={f.path} download className="flex items-center gap-2 text-sm hover:text-accent"><Download size={15} className="shrink-0 text-accent" /><span className="truncate font-mono text-[13px]">{f.name}</span><span className="ml-auto shrink-0 text-xs text-muted">{f.size}</span></a></li>))}</ul></Card>}
+              </div>
+            )}
+            {a.hasKey && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
+            {submittedAt && <Callout tone="checkpoint" title={t('submittedTitle')}>{t('submittedText', { time: submittedAt })}</Callout>}
+            {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />
+              : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('phaseNote', { n: 3 })}: online version of this {t(`k_${a.kind}` as never).toLowerCase()}.</EmptyState></div>}
+            {hasQuestions && !readOnly && (
+              <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">
+                <span className="mr-auto text-sm text-muted">{saved ? `${t('draftSaved')} · ${saved}` : t('draftNotSaved')}</span>
+                <Button variant="secondary" onClick={save}><Save size={16} /> {t('saveDraft')}</Button>
+                <Button onClick={() => setConfirm(true)}><Send size={16} /> {t('submit')}</Button>
+              </div>
+            )}
+          </div>
+          {toc.length > 0 && (
+            <aside className="hidden lg:block"><div className="sticky top-24"><div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{t('onThisPage')}</div>
+              <ul className="space-y-1 border-l border-line text-sm">{toc.map((h) => <li key={h.id}><a href={`#${h.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(h.id!)?.scrollIntoView({ behavior: 'smooth' }); }} className="-ml-px block border-l border-transparent pl-3 text-muted hover:border-accent hover:text-ink">{pick(h.text)}</a></li>)}</ul>
+            </div></aside>
+          )}
+        </div>
+      )}
+
+      {confirm && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="sub-title">
+          <Card className="w-full max-w-md p-6">
+            <h2 id="sub-title" className="text-lg font-semibold">{t('submitConfirmTitle')}</h2>
+            <p className="mt-2 text-sm text-muted">{t('submitConfirmText')}</p>
+            <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setConfirm(false)}>{t('cancel')}</Button><Button onClick={submit}>{t('confirmSubmit')}</Button></div>
+          </Card>
+        </div>
+      )}
+    </>
+  );
+}
