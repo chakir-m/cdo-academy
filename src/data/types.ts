@@ -85,7 +85,7 @@ export type Question =
   | { id: string; kind: 'short'; prompt: L10n; placeholder?: string }
   | { id: string; kind: 'long'; prompt: L10n; hint?: L10n }
   | { id: string; kind: 'evidence'; prompt: L10n }
-  | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number; rowLabels?: string[] };
+  | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number; /** With rowLabels, columns[0] is the heading of the label column. */ rowLabels?: (string | L10n)[] };
 
 /** Exam question as a participant receives it: no answer field. */
 export interface PaperQuestion { id: string; part: number; stem: L10n; options: L10n[] }

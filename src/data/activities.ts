@@ -5,6 +5,7 @@ import { p41Content } from './content/p41';
 import { p21Content } from './content/p21';
 import { p11Content } from './content/p11';
 import { p42Content } from './content/p42';
+import { p51Content } from './content/p51';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -55,7 +56,8 @@ export const activities: Activity[] = [
     id: 'P5-1', moduleId: 'P5', kind: 'usecase', mode: 'interactive',
     title: { en: 'Use case 2: Zero Trust migration plan' },
     summary: { en: '500 employees, 3 cloud apps, 20 servers, a VPN, no MFA and a flat network: identify the top 3 risks and plan a migration in 3 phases.' },
-    time: { en: 'Executive: 10 min + pitch · 5-day: 35 min + pitch' }, tools: [], files: [], hasKey: true,
+    time: { en: 'Executive: 10 min + pitch · 5-day: 35 min + pitch' }, tools: ['NIST SP 800-207', 'CISA ZTMM v2.0', 'MITRE ATT&CK'], files: [], hasKey: true,
+    content: p51Content,
   },
   {
     id: 'P5-2', moduleId: 'P5', kind: 'lab', mode: 'guided-lab',

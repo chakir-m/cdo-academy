@@ -94,9 +94,9 @@ export function QuestionBlock({ q, value, onChange, readOnly }: { q: Question; v
       return wrap(
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
           <table className="w-full min-w-[560px] text-sm">
-            <thead className="bg-raised"><tr>{q.rowLabels && <th className="w-10 px-2 py-2 text-left font-semibold">#</th>}{q.columns.map((c, i) => <th key={i} className="px-2 py-2 text-left font-semibold">{pick(c)}</th>)}</tr></thead>
+            <thead className="bg-raised"><tr>{q.columns.map((c, i) => <th key={i} className="px-2 py-2 text-left font-semibold">{pick(c)}</th>)}</tr></thead>
             <tbody>{Array.from({ length: q.rows }, (_, r) => (
-              <tr key={r} className="border-t border-line">{q.rowLabels && <td className="px-2 py-1.5 font-mono text-xs font-semibold text-muted">{q.rowLabels[r]}</td>}{q.columns.map((c, ci) => (
+              <tr key={r} className="border-t border-line">{q.rowLabels && <td className="min-w-[7rem] px-3 py-1.5 text-sm font-semibold text-muted">{(() => { const l = q.rowLabels[r]; return typeof l === 'string' ? l : pick(l); })()}</td>}{q.columns.map((c, ci) => (q.rowLabels && ci === 0) ? null : (
                 <td key={ci} className="border-l border-line p-1 first:border-l-0"><input className="w-full rounded-md bg-transparent px-2 py-1.5 focus:bg-bg focus:outline-none focus:ring-1 focus:ring-accent" disabled={readOnly}
                   aria-label={`${pick(c)} ${r + 1}`} value={grid[r]?.[ci] ?? ''} onChange={(e) => set(r, ci, e.target.value)} /></td>))}</tr>))}
             </tbody>
