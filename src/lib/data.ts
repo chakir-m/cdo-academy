@@ -64,3 +64,48 @@ export const setOpen = (ids: string[], open: boolean) =>
 
 export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
   setDoc(doc(db, 'config', 'links'), { [kind]: { [key]: url } }, { merge: true });
+
+// Grades and corrections (step 3):
+// - grades/{uid}__{activityId}  { grade /20, rubric [0-5 x4], feedback, released }  participants read their own only once released
+// - keys/{activityId}           { url }  Drive link to the answer key; readable by participants only when config/release allows
+// - config/release              { rule: { id: manual | immediate | date }, released: { id: true }, date: { id: Timestamp } }
+
+export interface Grade {
+  id: string; uid: string; activityId: string; grade: number; rubric: number[]; feedback: string; released: boolean; gradedAt?: Timestamp;
+}
+export type ReleaseRule = 'manual' | 'immediate' | 'date';
+export interface ReleaseCfg { rule?: Record<string, ReleaseRule>; released?: Record<string, boolean>; date?: Record<string, Timestamp> }
+
+/** My released grades (participant), or every grade (professor). */
+export function useGrades(uid: string | null, all: boolean): Grade[] {
+  const [v, setV] = useState<Grade[]>([]);
+  useEffect(() => {
+    if (!uid) { setV([]); return; }
+    const q = all ? collection(db, 'grades') : query(collection(db, 'grades'), where('uid', '==', uid), where('released', '==', true));
+    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Grade, 'id'>) }))), () => setV([]));
+  }, [uid, all]);
+  return v;
+}
+
+export const saveGrade = (uid: string, activityId: string, g: { grade: number; rubric: number[]; feedback: string; released: boolean }) =>
+  setDoc(doc(db, 'grades', `${uid}__${activityId}`), { uid, activityId, ...g, gradedAt: serverTimestamp() });
+
+export const releaseGrades = (ids: string[]) => Promise.all(ids.map((id) => setDoc(doc(db, 'grades', id), { released: true }, { merge: true })));
+
+export const reopenSubmission = (uid: string, activityId: string) =>
+  setDoc(doc(db, 'submissions', `${uid}__${activityId}`), { status: 'draft' }, { merge: true });
+
+export const setKeyUrl = (activityId: string, url: string) => setDoc(doc(db, 'keys', activityId), { url });
+
+export const setRelease = (patch: Partial<{ rule: Record<string, ReleaseRule>; released: Record<string, boolean>; date: Record<string, Date> }>) =>
+  setDoc(doc(db, 'config', 'release'), patch, { merge: true });
+
+/** The answer key link for one activity, or null if not released to me (the rules decide). */
+export function useKey(activityId: string, enabled: boolean, retrigger: unknown): string | null {
+  const [v, setV] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled) { setV(null); return; }
+    return onSnapshot(doc(db, 'keys', activityId), (s) => setV((s.get('url') as string) || null), () => setV(null));
+  }, [activityId, enabled, retrigger]);
+  return v;
+}

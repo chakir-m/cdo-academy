@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // CDO Academy security rules. Paste into Firebase console → Firestore Database → Rules → Publish.
-// Collections: users (accounts), config (activity opening and Drive links), submissions (participants' answers).
+// Collections: users (accounts), config (activity opening, Drive links, release rules), submissions (answers),
+// grades (professor's marks), keys (answer key links, readable only once released).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -59,7 +60,7 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links'];
+      allow write: if isProfessor() && id in ['activities', 'links', 'release'];
     }
 
     // submissions/{uid}__{activityId}: a participant's answers to one activity.
@@ -95,6 +96,43 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'draft');
 
+      allow delete: if isProfessor();
+    }
+
+    // grades/{uid}__{activityId}: written only by the professor. A participant reads their own grade once released.
+    match /grades/{gid} {
+      allow read: if isProfessor()
+        || (signedIn() && resource.data.uid == request.auth.uid && resource.data.released == true);
+      allow write: if isProfessor()
+        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'grade', 'rubric', 'feedback', 'released', 'gradedAt'])
+        && request.resource.data.keys().hasAll(['uid', 'activityId', 'grade', 'released'])
+        && gid == request.resource.data.uid + '__' + request.resource.data.activityId
+        && request.resource.data.grade is number && request.resource.data.grade >= 0 && request.resource.data.grade <= 20
+        && request.resource.data.released is bool
+        && (!('feedback' in request.resource.data) || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 5000))
+        && (!('rubric' in request.resource.data) || (request.resource.data.rubric is list && request.resource.data.rubric.size() <= 10));
+      allow delete: if isProfessor();
+    }
+
+    // The answer key of an activity is released to participants when config/release says so:
+    // manually (released[id] == true), right after the participant submitted (rule immediate), or after a date (rule date).
+    function keyReleased(aid) {
+      let r = get(/databases/$(database)/documents/config/release).data;
+      let rule = ('rule' in r && aid in r.rule) ? r.rule[aid] : 'manual';
+      return (rule == 'manual' && 'released' in r && aid in r.released && r.released[aid] == true)
+        || (rule == 'immediate'
+            && get(/databases/$(database)/documents/submissions/$(request.auth.uid + '__' + aid)).data.status == 'submitted')
+        || (rule == 'date' && 'date' in r && aid in r.date && request.time > r.date[aid]);
+    }
+
+    // keys/{activityId}: { url } link to the answer key (a private Drive file shared by link).
+    match /keys/{aid} {
+      allow read: if isProfessor() || (isApproved() && keyReleased(aid));
+      allow write: if isProfessor()
+        && request.resource.data.keys().hasOnly(['url'])
+        && request.resource.data.url is string
+        && request.resource.data.url.size() <= 500
+        && (request.resource.data.url == '' || request.resource.data.url.matches('https://.*'));
       allow delete: if isProfessor();
     }
 

@@ -7,7 +7,7 @@ import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { parseAnswers, statusOf, type Member, type Submission } from '../../lib/data';
+import { useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import type { Activity } from '../../data/types';
 import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
@@ -124,15 +124,45 @@ function ActivityCounts({ a }: { a: Activity }) {
   );
 }
 
-const RULES = ['rule_manual', 'rule_immediate', 'rule_date', 'rule_all'] as const;
+const RULES: ReleaseRule[] = ['manual', 'immediate', 'date'];
+
+/** Per activity: release grades, and for activities with an answer key, the key link and its release rule. */
+function ReleaseControls({ a }: { a: Activity }) {
+  const { t, pick } = useI18n();
+  const { grades, release } = useSession();
+  const key = useKey(a.id, a.hasKey, null);
+  const [msg, setMsg] = useState('');
+  const pendingGrades = grades.filter((g) => g.activityId === a.id && !g.released);
+  const rule = release.rule?.[a.id] ?? 'manual';
+  const released = !!release.released?.[a.id];
+  const date = release.date?.[a.id]?.toDate();
+  const local = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+  const run = (p: Promise<unknown>) => { setMsg('…'); p.then(() => setMsg(''), (e) => setMsg(String(e.code ?? e))); };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 pl-14 text-sm">
+      <Button variant="secondary" className="py-1" disabled={!pendingGrades.length} onClick={() => run(releaseGrades(pendingGrades.map((g) => g.id)))}>
+        {pick({ en: 'Release grades', fr: 'Publier les notes' })} ({pendingGrades.length})</Button>
+      {a.hasKey && <>
+        <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
+        <span className="text-muted">{pick({ en: 'Correction:', fr: 'Correction :' })}</span>
+        <LinkInput value={key ?? ''} save={(v) => setKeyUrl(a.id, v)} />
+        <select value={rule} onChange={(e) => run(setRelease({ rule: { [a.id]: e.target.value as ReleaseRule } }))} aria-label={t('releaseRule')} className="rounded-lg border border-line bg-bg px-2 py-1.5">
+          {RULES.map((r) => <option key={r} value={r}>{t('releaseRule')}: {t(`rule_${r}` as never)}</option>)}
+        </select>
+        {rule === 'date' && <input type="datetime-local" defaultValue={local} onBlur={(e) => e.target.value && run(setRelease({ date: { [a.id]: new Date(e.target.value) } }))} aria-label={t('rule_date')} className="rounded-lg border border-line bg-bg px-2 py-1" />}
+        {rule === 'manual' && <Button variant={released ? 'ghost' : 'primary'} className="py-1" disabled={!key} onClick={() => run(setRelease({ released: { [a.id]: !released } }))}>
+          {released ? pick({ en: 'Released · withdraw', fr: 'Publiée · retirer' }) : t('releaseCorrections')}</Button>}
+      </>}
+      {msg && <span className="text-xs text-muted" role="status">{msg}</span>}
+    </div>
+  );
+}
 
 export function AdminActivities() {
   const { t, pick } = useI18n();
   const { opened, setOpened: setOpenedRaw } = useSession();
   const [err, setErr] = useState('');
   const setOpened = (ids: string[], v: boolean) => { setErr(''); setOpenedRaw(ids, v).catch((e) => setErr(String(e.code ?? e))); };
-  const [rules, setRules] = useState<Record<string, string>>({});
-  const toast = useToast();
   const ids = (f: (a: Activity) => boolean) => activities.filter(f).map((a) => a.id);
   return (
     <>
@@ -164,15 +194,10 @@ export function AdminActivities() {
                 <span className="font-mono text-sm font-semibold text-muted">{a.id}</span>
                 <span className="min-w-[12rem] flex-1 text-sm">{pick(a.title)}</span>
                 <ActivityCounts a={a} />
-                {a.hasKey && (
-                  <select value={rules[a.id] ?? 'rule_manual'} onChange={(e) => setRules({ ...rules, [a.id]: e.target.value })} aria-label={t('releaseRule')} className="rounded-lg border border-line bg-bg px-2 py-1.5 text-sm">
-                    {RULES.map((r) => <option key={r} value={r}>{t('releaseRule')}: {t(r)}</option>)}
-                  </select>)}
-                {a.hasKey && <Button variant="secondary" className="py-1.5" onClick={toast.ping}>{t('releaseCorrections')}</Button>}
+                <ReleaseControls a={a} />
               </li>))}</ul>
           </Card>);
       })}</div>
-      <Toast show={toast.show} />
     </>
   );
 }
@@ -180,25 +205,83 @@ export function AdminActivities() {
 export function AdminGrading() {
   const { t, pick } = useI18n();
   const c = useCohort();
-  const [sel, setSel] = useState(0);
-  const item = c.queue[Math.min(sel, c.queue.length - 1)];
+  const { grades } = useSession();
+  const [tab, setTab] = useState<'todo' | 'done'>('todo');
+  const [selId, setSelId] = useState('');
+  const [msg, setMsg] = useState('');
+  const gradeOf = (id: string) => grades.find((g) => g.id === id);
+  const graded = c.submissions.filter((x) => gradeOf(x.id) && c.members.some((m) => m.id === x.uid));
+  const list = tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded;
+  const item = list.find((x) => x.id === selId) ?? list[0];
   const a = item ? activityById(item.activityId) : undefined;
   return (
     <>
-      <PageHeader title={t('navAdminGrading')}>{t('toGrade')}: {c.queue.length}</PageHeader>
-      {!item || !a ? <Card className="p-8 text-center text-muted">{pick({ en: 'No submission waiting. Submitted work appears here as soon as a participant clicks Submit.', fr: 'Aucun rendu en attente. Les travaux rendus apparaissent ici dès qu’un participant clique sur Soumettre.' })}</Card> : (
+      <PageHeader title={t('navAdminGrading')}>{pick({ en: 'Grade each submission with the rubric, add a comment, then release it. Participants see nothing until you release.', fr: 'Notez chaque rendu avec la grille, ajoutez un commentaire, puis publiez. Les participants ne voient rien avant la publication.' })}</PageHeader>
+      <div className="mb-4 flex rounded-lg border border-line bg-surface p-0.5 text-sm w-fit" role="tablist">
+        {([['todo', { en: 'To grade', fr: 'À noter' }, c.queue.filter((x) => !gradeOf(x.id)).length], ['done', { en: 'Graded', fr: 'Notés' }, graded.length]] as const).map(([id, l, n]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === id ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick(l)} <span className={cx('rounded-full px-1.5 text-xs tabular-nums', tab === id ? 'bg-white/25' : 'bg-raised')}>{n}</span></button>))}
+      </div>
+      {msg && <div className="mb-4 rounded-lg bg-ok-soft px-4 py-2 text-sm text-ok" role="status">{msg}</div>}
+      {!item || !a ? <Card className="p-8 text-center text-muted">{tab === 'todo' ? pick({ en: 'No submission waiting. Submitted work appears here as soon as a participant clicks Submit.', fr: 'Aucun rendu en attente. Les travaux rendus apparaissent ici dès qu’un participant clique sur Soumettre.' }) : pick({ en: 'Nothing graded yet.', fr: 'Rien de noté pour le moment.' })}</Card> : (
       <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line">{c.queue.map((q, i) => (
-          <li key={q.id}><button onClick={() => setSel(i)} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
-            <div className="font-semibold">{c.nameOf(q.uid)}</div><div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}</div></button></li>))}</ul></Card>
+        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line">{list.map((q) => { const g = gradeOf(q.id); return (
+          <li key={q.id}><button onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
+            <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
+            <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'released', fr: 'publié' }) : pick({ en: 'not released', fr: 'non publié' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 p-5">
-          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status="submitted" /></div>
+          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}</div>
-          <div className="mt-4 rounded-lg bg-raised px-3 py-2 text-sm text-muted">{pick({ en: 'The participant’s answers are shown below, read-only. Saving a grade and releasing corrections come in the next step.', fr: 'Les réponses du participant sont affichées ci-dessous, en lecture seule. L’enregistrement des notes et la publication des corrections arrivent à l’étape suivante.' })}</div>
-          <div className="mt-4">{a.content && <ContentRenderer key={item.id} blocks={a.content} answers={parseAnswers(item)} readOnly />}</div>
+          <GradeForm key={item.id} sub={item} existing={gradeOf(item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
+          <details className="mt-6 rounded-xl border border-line" open>
+            <summary className="cursor-pointer px-4 py-3 font-semibold">{pick({ en: 'Participant’s answers', fr: 'Réponses du participant' })}</summary>
+            <div className="border-t border-line p-4">{a.content && <ContentRenderer key={item.id} blocks={a.content} answers={parseAnswers(item)} readOnly />}</div>
+          </details>
         </Card>
       </div>)}
     </>
+  );
+}
+
+function GradeForm({ sub, existing, onSaved, setMsg }: { sub: Submission; existing?: Grade; onSaved: () => void; setMsg: (m: string) => void }) {
+  const { t, pick } = useI18n();
+  const rubric = [t('rub1'), t('rub2'), t('rub3'), t('rub4')];
+  const [r, setR] = useState<number[]>(existing?.rubric ?? [-1, -1, -1, -1]);
+  const sum = r.every((x) => x >= 0) ? r.reduce((a, b) => a + b, 0) : null;
+  const [grade, setGrade] = useState(existing ? String(existing.grade) : '');
+  const [touched, setTouched] = useState(!!existing);
+  const [feedback, setFeedback] = useState(existing?.feedback ?? '');
+  const shown = touched ? grade : sum !== null ? String(sum) : grade;
+  const value = Number(shown.replace(',', '.'));
+  const valid = shown.trim() !== '' && !Number.isNaN(value) && value >= 0 && value <= 20;
+  const save = async (released: boolean) => {
+    if (!valid) { setMsg(pick({ en: 'Enter a grade between 0 and 20.', fr: 'Saisissez une note entre 0 et 20.' })); return; }
+    setMsg('…');
+    onSaved(); // move to the Graded tab first, so this form stays on screen when the grade arrives
+    try {
+      await saveGrade(sub.uid, sub.activityId, { grade: Math.round(value * 10) / 10, rubric: r.map((x) => Math.max(0, x)), feedback: feedback.trim(), released });
+      setMsg(released ? pick({ en: 'Saved and released to the participant.', fr: 'Enregistré et publié au participant.' }) : pick({ en: 'Saved. Not visible to the participant yet.', fr: 'Enregistré. Pas encore visible par le participant.' }));
+    } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
+  };
+  const reopen = async () => {
+    try { await reopenSubmission(sub.uid, sub.activityId); setMsg(pick({ en: 'Reopened: the participant can edit and submit again.', fr: 'Rouvert : le participant peut modifier et soumettre à nouveau.' })); } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
+  };
+  return (
+    <div className="mt-5">
+      <div className="font-semibold">{t('rubric')} <span className="text-sm font-normal text-muted">(4 × 5 = 20)</span></div>
+      <div className="mt-2 space-y-2">{rubric.map((label, k) => (
+        <div key={label} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{label}</span>
+          <div className="flex gap-1" role="radiogroup" aria-label={label}>{[0, 1, 2, 3, 4, 5].map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={r[k] === n} onClick={() => setR(r.map((x, i) => (i === k ? n : x)))} className={cx('grid h-8 w-8 place-items-center rounded-md border', r[k] === n ? 'border-accent bg-accent text-accent-ink' : 'border-line hover:bg-raised')}>{n}</button>))}</div></div>))}</div>
+      <div className="mt-5 grid gap-3 sm:grid-cols-[8rem_1fr]">
+        <label className="text-sm font-medium">{t('grade')} / 20<input value={shown} onChange={(e) => { setGrade(e.target.value); setTouched(true); }} inputMode="decimal" className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
+        <label className="text-sm font-medium">{t('comment')}<textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} maxLength={5000} className="mt-1 min-h-[90px] w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button onClick={() => save(true)}>{pick({ en: 'Save and release', fr: 'Enregistrer et publier' })}</Button>
+        <Button variant="secondary" onClick={() => save(false)}>{pick({ en: 'Save without releasing', fr: 'Enregistrer sans publier' })}</Button>
+        <Button variant="ghost" onClick={reopen}>{pick({ en: 'Reopen for the participant', fr: 'Rouvrir pour le participant' })}</Button>
+      </div>
+    </div>
   );
 }
 

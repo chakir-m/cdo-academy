@@ -10,7 +10,7 @@ import { moduleById } from '../data/courses';
 import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip, cx } from '../components/ui';
 import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
-import { parseAnswers, saveSubmission } from '../lib/data';
+import { parseAnswers, saveSubmission, useKey } from '../lib/data';
 import { authMessage } from '../lib/auth';
 
 // Answers are saved in Firestore (submissions/{uid}__{activityId}), never in browser storage.
@@ -19,7 +19,7 @@ import { authMessage } from '../lib/auth';
 export default function ActivityPage() {
   const { courseId = 'cdo-5day', activityId = '' } = useParams();
   const { t, pick, pickS, lang } = useI18n();
-  const { statuses, submissions, uid, role } = useSession();
+  const { statuses, submissions, uid, role, grades, release } = useSession();
   const a = activityById(activityId);
   const mine = submissions.find((x) => x.activityId === activityId && x.uid === uid);
   const [answers, setAnswers] = useState<Answers>(() => (role === 'participant' ? parseAnswers(mine) : {}));
@@ -28,6 +28,8 @@ export default function ActivityPage() {
   const [saveErr, setSaveErr] = useState('');
   const [confirm, setConfirm] = useState(false);
   const loadedFor = useRef<string | null>(null);
+  const myGrade = role === 'participant' ? grades.find((g) => g.activityId === activityId && g.released) : undefined;
+  const keyUrl = useKey(activityId, role === 'participant' && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
   // Load my saved answers once they arrive from Firestore.
   useEffect(() => {
     if (role !== 'participant' || !mine || loadedFor.current === activityId) return;
@@ -91,6 +93,16 @@ export default function ActivityPage() {
             )}
             {a.hasKey && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
             {role === 'professor' && hasQuestions && <div className="mb-4 max-w-read rounded-lg bg-raised px-3 py-2 text-sm text-muted">{pick({ en: 'Professor preview: you see every activity, open or not. What you type here is not saved.', fr: 'Aperçu professeur : vous voyez toutes les activités, ouvertes ou non. Ce que vous saisissez ici n’est pas enregistré.' })}</div>}
+            {myGrade && (
+              <Card className="mb-4 max-w-read border-ok/40 p-5">
+                <div className="flex flex-wrap items-baseline gap-3"><span className="font-semibold">{pick({ en: 'Your grade', fr: 'Votre note' })}</span><span className="text-3xl font-semibold tabular-nums text-ok">{myGrade.grade}<span className="text-base text-muted"> / 20</span></span></div>
+                {myGrade.feedback && <p className="mt-2 whitespace-pre-line text-sm"><b>{pick({ en: 'Professor’s comment:', fr: 'Commentaire du professeur :' })}</b> {myGrade.feedback}</p>}
+              </Card>)}
+            {keyUrl && /^https:\/\//.test(keyUrl) && (
+              <Card className="mb-4 flex max-w-read flex-wrap items-center gap-3 p-5">
+                <div className="min-w-0 flex-1"><div className="font-semibold">{pick({ en: 'Correction available', fr: 'Correction disponible' })}</div><div className="text-sm text-muted">{pick({ en: 'The professor released the answer key for this activity.', fr: 'Le professeur a publié le corrigé de cette activité.' })}</div></div>
+                <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{pick({ en: 'Open the correction', fr: 'Ouvrir la correction' })} <ExternalLink size={15} /></a>
+              </Card>)}
             {submittedAt && <Callout tone="checkpoint" title={t('submittedTitle')}>{t('submittedText', { time: submittedAt })}</Callout>}
             {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}

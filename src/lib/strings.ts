@@ -2,7 +2,7 @@
 export const en = {
   appName: 'CDO Academy',
   demoBanner: 'Demo mode: sample data, no real accounts. Nothing you enter is saved on a server.',
-  previewBanner: 'Preview: accounts, activity opening and answers are saved for real. Grading, results and the exam come in the next steps.',
+  previewBanner: 'Preview: accounts, activities, answers, grades and corrections are live. The final exam comes next.',
   // navigation
   navDashboard: 'Dashboard',
   navCourses: 'My courses',
@@ -268,7 +268,7 @@ export type Dict = typeof en;
 
 export const fr: Partial<Dict> = {
   demoBanner: 'Mode démo : données d’exemple, aucun vrai compte. Rien n’est enregistré sur un serveur.',
-  previewBanner: 'Aperçu : les comptes, l’ouverture des activités et les réponses sont enregistrés pour de vrai. La notation, les résultats et l’examen arrivent aux prochaines étapes.',
+  previewBanner: 'Aperçu : comptes, activités, réponses, notes et corrections sont en service. L’examen final arrive ensuite.',
   navDashboard: 'Tableau de bord',
   navCourses: 'Mes formations',
   navActivities: 'Activités',

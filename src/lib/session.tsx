@@ -3,7 +3,7 @@ import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
-import { setLink, setOpen, statusOf, useDoc, useMembers, useSubmissions, type Member, type Submission } from './data';
+import { setLink, setOpen, statusOf, useDoc, useGrades, useMembers, useSubmissions, type Grade, type Member, type ReleaseCfg, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -27,6 +27,9 @@ interface Session {
   submissions: Submission[];
   /** Approved participants (professor only). */
   members: Member[];
+  /** My released grades (participant) or every grade (professor). */
+  grades: Grade[];
+  release: ReleaseCfg;
   /** Which activities the professor opened. */
   opened: Record<string, boolean>;
   setOpened: (ids: string[], open: boolean) => Promise<void>;
@@ -78,14 +81,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>('config/links', live);
   const submissions = useSubmissions(live ? uid : null, role === 'professor');
   const members = useMembers(live && role === 'professor');
+  const grades = useGrades(live ? uid : null, role === 'professor');
+  const release = useDoc<ReleaseCfg>('config/release', live) ?? {};
 
   const opened = DEMO ? demoOpened : cfgActs?.open ?? {};
   const statuses = useMemo<Record<string, ActivityStatus>>(() => {
     if (DEMO) return Object.fromEntries(activities.map((a) => [a.id, demoOpened[a.id] ? (demoStatuses[a.id] === 'locked' ? 'available' : demoStatuses[a.id]) : 'locked']));
     if (role === 'professor') return Object.fromEntries(activities.map((a) => [a.id, 'available' as ActivityStatus]));
     const mine = Object.fromEntries(submissions.map((s) => [s.activityId, s]));
-    return Object.fromEntries(activities.map((a) => [a.id, statusOf(!!opened[a.id], mine[a.id])]));
-  }, [role, submissions, opened, demoOpened]);
+    const graded = new Set(grades.filter((g) => g.released).map((g) => g.activityId));
+    return Object.fromEntries(activities.map((a) => [a.id, graded.has(a.id) ? 'corrected' : statusOf(!!opened[a.id], mine[a.id])]));
+  }, [role, submissions, opened, demoOpened, grades]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -114,11 +120,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, submissions, members, opened, setOpened, examAnswers, setExamAnswers,
+    statuses, submissions, members, grades, release, opened, setOpened, examAnswers, setExamAnswers,
     slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
     docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, opened, setOpened, examAnswers, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, examAnswers, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

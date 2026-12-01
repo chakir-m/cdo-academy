@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
+import { activityById } from '../data/activities';
 import { diagnosticCorrection, diagnosticPaper } from '../data/demo';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 
@@ -72,6 +73,23 @@ export function Exam() {
   );
 }
 
+function ActivityGrades() {
+  const { pick } = useI18n();
+  const { grades, role } = useSession();
+  if (role !== 'participant') return null;
+  const mine = grades.filter((g) => g.released).sort((a, b) => a.activityId.localeCompare(b.activityId));
+  const avg = mine.length ? Math.round((mine.reduce((s, g) => s + g.grade, 0) / mine.length) * 10) / 10 : null;
+  return (
+    <Card className="mb-6 max-w-read p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{pick({ en: 'Activity grades', fr: 'Notes des activités' })}</span>{avg !== null && <span className="text-sm text-muted">{pick({ en: 'Average', fr: 'Moyenne' })}: <b className="text-ink tabular-nums">{avg} / 20</b></span>}</div>
+      {mine.length === 0 ? <p className="mt-2 text-sm text-muted">{pick({ en: 'No grade released yet.', fr: 'Aucune note publiée pour le moment.' })}</p> : (
+        <ul className="mt-3 divide-y divide-line text-sm">{mine.map((g) => { const a = activityById(g.activityId); return (
+          <li key={g.id} className="py-2"><Link to={`/course/cdo-5day/activity/${g.activityId}`} className="flex items-center gap-3 hover:text-accent"><span className="font-mono font-semibold text-muted">{g.activityId}</span><span className="min-w-0 flex-1 truncate">{a ? pick(a.title) : ''}</span><b className="tabular-nums">{g.grade}/20</b></Link>
+            {g.feedback && <p className="mt-1 whitespace-pre-line pl-14 text-muted">{g.feedback}</p>}</li>); })}</ul>)}
+    </Card>
+  );
+}
+
 export function Results() {
   const { t, pick } = useI18n();
   const { examAnswers } = useSession();
@@ -81,7 +99,9 @@ export function Results() {
   const score = Math.round((correct / total) * 200) / 10;
   return (
     <>
-      <PageHeader title={t('resultsTitle')}>{t('examTitle')}</PageHeader>
+      <PageHeader title={t('resultsTitle')} />
+      <ActivityGrades />
+      <h2 className="mb-3 text-lg font-semibold">{t('examTitle')}</h2>
       {!has ? <Card className="max-w-read p-6"><p className="text-muted">{t('noneYet')}</p><ButtonLink to="/exam" className="mt-4">{t('examStart')}</ButtonLink></Card> : (
         <>
           <Card className="mb-6 flex max-w-read flex-wrap items-center gap-6 p-6">
