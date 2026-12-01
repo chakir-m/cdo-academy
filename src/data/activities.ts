@@ -12,6 +12,7 @@ import { p63Content } from './content/p63';
 import { p71Content } from './content/p71';
 import { p72Content } from './content/p72';
 import { p73Content } from './content/p73';
+import { p74Content } from './content/p74';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -118,7 +119,7 @@ export const activities: Activity[] = [
     title: { en: 'LAB3 add-on 1: Suricata IDS and MISP' },
     summary: { en: 'Add network detection with Suricata and threat-intelligence lookups with MISP to the Mini SOC.' },
     time: { en: '90–120 min (5-day) · instructor demo of task A (3-day)' }, level: { en: 'Intermediate' }, tools: ['Suricata', 'MISP', 'Wazuh'],
-    files: [f('P7-4/local.rules', '1 KB'), f('P7-4/custom-misp.py', '3 KB'), f('P7-4/lab3_suricata_rule_test.pcap', '10 KB')], hasKey: false,
+    files: [f('P7-4/local.rules', '1 KB'), f('P7-4/custom-misp.py', '3 KB'), f('P7-4/lab3_suricata_rule_test.pcap', '10 KB')], hasKey: false, content: p74Content,
   },
   {
     id: 'P7-5', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
