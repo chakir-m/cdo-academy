@@ -11,6 +11,7 @@ import { p62Content } from './content/p62';
 import { p63Content } from './content/p63';
 import { p71Content } from './content/p71';
 import { p72Content } from './content/p72';
+import { p73Content } from './content/p73';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -110,7 +111,7 @@ export const activities: Activity[] = [
     id: 'P7-3', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
     title: { en: 'LAB3: build a Mini SOC' },
     summary: { en: 'Build the minimum viable SOC with Wazuh, DFIR-IRIS and a Kali attacker, and follow an alert from detection to case.' },
-    time: { en: '2–4 hours (full build)' }, level: { en: 'Intermediate' }, tools: ['Wazuh', 'DFIR-IRIS', 'Kali Linux'], files: [], hasKey: false,
+    time: { en: '2–4 hours (full build)' }, level: { en: 'Intermediate' }, tools: ['Wazuh', 'DFIR-IRIS', 'Kali Linux', 'Sysmon', 'auditd', 'Docker'], files: [], hasKey: false, content: p73Content,
   },
   {
     id: 'P7-4', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
