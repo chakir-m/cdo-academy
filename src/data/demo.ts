@@ -8,7 +8,7 @@ export const demoStatuses: Record<string, ActivityStatus> = {
   'P1-1': 'in-progress',
   'P2-1': 'available',
   'P3-1': 'available',
-  'P4-1': 'submitted',
+  'P4-1': 'available',
   'P4-2': 'under-evaluation',
   'P5-1': 'corrected',
   'P5-2': 'available',

@@ -1,6 +1,7 @@
 import type { Activity } from './types';
 import { lab2Content } from './content/lab2';
 import { p31Content } from './content/p31';
+import { p41Content } from './content/p41';
 import { p21Content } from './content/p21';
 import { p11Content } from './content/p11';
 
@@ -39,6 +40,7 @@ export const activities: Activity[] = [
     title: { en: 'Use case 1: build your own defensible network' },
     summary: { en: 'Place every asset in the right zone, define the flows between zones and justify the controls at each boundary.' },
     time: { en: '45 min' }, tools: [], files: [], hasKey: false,
+    content: p41Content,
   },
   {
     id: 'P4-2', moduleId: 'P4', kind: 'lab', mode: 'guided-lab',
