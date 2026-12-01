@@ -6,6 +6,7 @@ import { p21Content } from './content/p21';
 import { p11Content } from './content/p11';
 import { p42Content } from './content/p42';
 import { p51Content } from './content/p51';
+import { p61Content } from './content/p61';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -71,7 +72,8 @@ export const activities: Activity[] = [
     id: 'P6-1', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
     title: { en: 'SOC exercise 1: build your SOC' },
     summary: { en: 'A 1,000-employee company, a budget of $500,000 a year: design the SOC component by component and defend your strategic choices.' },
-    time: { en: 'Team exercise, 30-min presentation' }, tools: [], files: [], hasKey: false,
+    time: { en: 'Team exercise, 30-min presentation' }, tools: ['MITRE ATT&CK'], files: [], hasKey: false,
+    content: p61Content,
   },
   {
     id: 'P6-2', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
