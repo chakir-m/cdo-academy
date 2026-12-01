@@ -14,7 +14,7 @@ export const demoStatuses: Record<string, ActivityStatus> = {
   'P5-2': 'available',
   'P6-1': 'available',
   'P6-2': 'available',
-  'P6-3': 'locked',
+  'P6-3': 'available',
   'P7-1': 'locked',
   'P7-2': 'locked',
   'P7-3': 'locked',

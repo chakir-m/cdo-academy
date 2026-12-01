@@ -8,6 +8,7 @@ import { p42Content } from './content/p42';
 import { p51Content } from './content/p51';
 import { p61Content } from './content/p61';
 import { p62Content } from './content/p62';
+import { p63Content } from './content/p63';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -87,7 +88,7 @@ export const activities: Activity[] = [
     id: 'P6-3', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
     title: { en: 'SOC exercise 3: incident response' },
     summary: { en: 'Work from packet capture and EDR evidence: identify the attack, extract the IOCs, apply the OODA loop, contain, and write a one-page incident summary.' },
-    time: { en: '20 min individual + 15 min group' }, tools: ['Wireshark', 'EDR logs'],
+    time: { en: '20 min individual + 15 min group' }, tools: ['Wireshark', 'EDR logs', 'VirusTotal'], content: p63Content,
     files: [f('P6-3/P6-3-SOC_Exercise3_IncidentResponse_EVIDENCE_FILES_20261125.01.zip', '23 KB')], hasKey: false,
   },
   {
