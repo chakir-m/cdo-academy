@@ -1,22 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Users as UsersIcon } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Unlock, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
-import { bankSummary, demoCohort, demoParticipants, demoQueue } from '../../data/demo';
+import { bankSummary } from '../../data/demo';
+import { parseAnswers, statusOf, type Member, type Submission } from '../../lib/data';
+import { ContentRenderer } from '../../components/Content';
 import type { Activity } from '../../data/types';
-import { Button, Callout, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
+import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : 0);
 
-function submissionRate(a: Activity) {
-  return pct(demoParticipants.filter((p) => DONE.includes(p.statuses[a.id])).length, demoParticipants.length);
+/** Real cohort data for the console: approved participants, their submissions and each one's status per activity. */
+function useCohort() {
+  const { members, submissions, opened } = useSession();
+  const byKey = new Map(submissions.map((x) => [`${x.uid}__${x.activityId}`, x]));
+  const st = (m: Member, aId: string) => statusOf(!!opened[aId], byKey.get(`${m.id}__${aId}`));
+  const rate = (a: Activity) => pct(members.filter((m) => DONE.includes(st(m, a.id))).length, members.length);
+  const queue = submissions.filter((x) => x.status === 'submitted' && members.some((m) => m.id === x.uid))
+    .sort((x, y) => (x.submittedAt?.toMillis() ?? 0) - (y.submittedAt?.toMillis() ?? 0));
+  const nameOf = (uid: string) => members.find((m) => m.id === uid)?.name ?? uid;
+  return { members, submissions, opened, st, rate, queue, nameOf };
 }
+const when = (x: Submission) => x.submittedAt?.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) ?? '';
+const COHORT = '5-Day Program in Cybersecurity: Cyber Defense Operations';
 
 function Toast({ show }: { show: boolean }) {
   const { t } = useI18n();
@@ -29,30 +41,31 @@ function useToast() {
 
 export function AdminOverview() {
   const { t, pick } = useI18n();
-  const opened = activities.filter((a) => demoParticipants.some((p) => p.statuses[a.id] !== 'locked'));
-  const rate = avg(opened.map(submissionRate));
-  const hardest = [...opened].sort((a, b) => submissionRate(a) - submissionRate(b)).slice(0, 4);
+  const c = useCohort();
+  const open = activities.filter((a) => c.opened[a.id]);
+  const rate = avg(open.map(c.rate));
+  const hardest = [...open].sort((a, b) => c.rate(a) - c.rate(b)).slice(0, 4);
   return (
     <>
       <Hero className="bg-gradient-to-br from-stone-800 via-red-800 to-orange-600">
-        <div className="text-sm font-medium text-white/80">{t('cohort')}: {demoCohort.name}</div>
+        <div className="text-sm font-medium text-white/80">{t('cohort')}: {COHORT}</div>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{t('adminTitle')}</h1>
-        <p className="mt-2 max-w-lg text-white/85">{t('toGrade')}: {demoQueue.length} · {t('submissionRate')}: {rate}%</p>
+        <p className="mt-2 max-w-lg text-white/85">{t('toGrade')}: {c.queue.length} · {t('submissionRate')}: {rate}%</p>
       </Hero>
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t('participants')} value={demoParticipants.length} icon={<UsersIcon size={16} />} />
+        <Stat label={t('participants')} value={c.members.length} icon={<UsersIcon size={16} />} />
         <Stat label={t('submissionRate')} value={`${rate}%`} icon={<SendIcon size={16} />} />
-        <Stat label={t('toGrade')} value={demoQueue.length} icon={<ClipboardList size={16} />} />
+        <Stat label={t('toGrade')} value={c.queue.length} icon={<ClipboardList size={16} />} />
         <Stat label={t('averageScore')} value="—" hint={t('notYetOpen')} icon={<Gauge size={16} />} />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between font-semibold">{t('toGrade')}<Link to="/admin/grading" className="text-sm text-accent">{t('viewAll')} →</Link></div>
-          <ul className="divide-y divide-line text-sm">{demoQueue.map((q, i) => <li key={i} className="flex items-center gap-3 py-2"><span className="font-mono font-semibold text-muted">{q.activity}</span><span className="flex-1 truncate">{q.participant}</span><span className="text-xs text-muted">{q.at}</span></li>)}</ul>
+          {c.queue.length === 0 ? <div className="text-sm text-muted">{t('noneYet')}</div> : <ul className="divide-y divide-line text-sm">{c.queue.slice(0, 8).map((q) => <li key={q.id} className="flex items-center gap-3 py-2"><span className="font-mono font-semibold text-muted">{q.activityId}</span><span className="flex-1 truncate">{c.nameOf(q.uid)}</span><span className="text-xs text-muted">{when(q)}</span></li>)}</ul>}
         </Card>
         <Card className="p-5">
           <div className="mb-3 font-semibold">{t('hardest')}</div>
-          <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex items-center gap-2 text-sm"><PartTile id={a.moduleId} size="sm" /><span className="font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={submissionRate(a)} /></div>)}</div>
+          <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex items-center gap-2 text-sm"><PartTile id={a.moduleId} size="sm" /><span className="font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={c.rate(a)} /></div>)}</div>
         </Card>
       </div>
     </>
@@ -80,14 +93,15 @@ export function AdminCourses() {
 
 function CohortSummary() {
   const { pick } = useI18n();
-  const all = demoParticipants.flatMap((p) => activities.map((a) => p.statuses[a.id] ?? 'locked'));
+  const c = useCohort();
+  const all = c.members.flatMap((m) => activities.map((a) => c.st(m, a.id)));
   const n = (f: (s: string) => boolean) => all.filter(f).length;
   return (
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Stat label={pick({ en: 'Submissions', fr: 'Rendus' })} value={n((s) => DONE.includes(s as never))} icon={<SendIcon size={16} />} />
-      <Stat label={pick({ en: 'To grade', fr: 'À noter' })} value={n((s) => s === 'submitted' || s === 'under-evaluation')} icon={<ClipboardList size={16} />} />
+      <Stat label={pick({ en: 'To grade', fr: 'À noter' })} value={n((s) => s === 'submitted')} icon={<ClipboardList size={16} />} />
       <Stat label={pick({ en: 'In progress', fr: 'En cours' })} value={n((s) => s === 'in-progress')} icon={<Gauge size={16} />} />
-      <Stat label={pick({ en: 'Not started', fr: 'Non commencés' })} value={n((s) => s === 'available' || s === 'locked')} icon={<Lock size={16} />} />
+      <Stat label={pick({ en: 'Not started (open)', fr: 'Non commencés (ouvertes)' })} value={n((s) => s === 'available')} icon={<Lock size={16} />} />
     </div>
   );
 }
@@ -95,12 +109,13 @@ function CohortSummary() {
 /** Per-activity counts for the cohort: submitted, in progress, not started, to grade. */
 function ActivityCounts({ a }: { a: Activity }) {
   const { pick } = useI18n();
-  const n = (f: (s: string) => boolean) => demoParticipants.filter((p) => f(p.statuses[a.id] ?? 'locked')).length;
+  const c = useCohort();
+  const n = (f: (s: string) => boolean) => c.members.filter((m) => f(c.st(m, a.id))).length;
   const items = [
     { v: n((s) => DONE.includes(s as never)), l: { en: 'submitted', fr: 'rendus' }, c: 'text-ok' },
     { v: n((s) => s === 'in-progress'), l: { en: 'in progress', fr: 'en cours' }, c: 'text-accent' },
     { v: n((s) => s === 'available' || s === 'locked'), l: { en: 'not started', fr: 'non commencés' }, c: 'text-muted' },
-    { v: n((s) => s === 'submitted' || s === 'under-evaluation'), l: { en: 'to grade', fr: 'à noter' }, c: 'text-warn' },
+    { v: n((s) => s === 'submitted'), l: { en: 'to grade', fr: 'à noter' }, c: 'text-warn' },
   ];
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
@@ -113,14 +128,17 @@ const RULES = ['rule_manual', 'rule_immediate', 'rule_date', 'rule_all'] as cons
 
 export function AdminActivities() {
   const { t, pick } = useI18n();
-  const { opened, setOpened } = useSession();
+  const { opened, setOpened: setOpenedRaw } = useSession();
+  const [err, setErr] = useState('');
+  const setOpened = (ids: string[], v: boolean) => { setErr(''); setOpenedRaw(ids, v).catch((e) => setErr(String(e.code ?? e))); };
   const [rules, setRules] = useState<Record<string, string>>({});
   const toast = useToast();
   const ids = (f: (a: Activity) => boolean) => activities.filter(f).map((a) => a.id);
   return (
     <>
-      <PageHeader title={t('navAdminActivities')}>{demoCohort.name}</PageHeader>
+      <PageHeader title={t('navAdminActivities')}>{pick({ en: 'Open an activity to let every approved participant see it and answer. Closed activities are hidden from them; work already submitted stays.', fr: 'Ouvrez une activité pour que chaque participant validé la voie et y réponde. Les activités fermées leur sont cachées ; le travail déjà rendu est conservé.' })}</PageHeader>
       <CohortSummary />
+      {err && <Card className="mb-4 p-4 text-sm text-red-600" ><span role="alert">{err}</span></Card>}
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-4">
         <Button variant="secondary" onClick={() => setOpened(ids(() => true), true)}><Unlock size={16} /> {t('openAll')}</Button>
         <Button variant="secondary" onClick={() => setOpened(ids(() => true), false)}><Lock size={16} /> {t('closeAll')}</Button>
@@ -161,62 +179,51 @@ export function AdminActivities() {
 
 export function AdminGrading() {
   const { t, pick } = useI18n();
+  const c = useCohort();
   const [sel, setSel] = useState(0);
-  const [grade, setGrade] = useState('');
-  const toast = useToast();
-  const item = demoQueue[sel];
-  const a = activityById(item.activity)!;
-  const rubric = [t('rub1'), t('rub2'), t('rub3'), t('rub4')];
+  const item = c.queue[Math.min(sel, c.queue.length - 1)];
+  const a = item ? activityById(item.activityId) : undefined;
   return (
     <>
-      <PageHeader title={t('navAdminGrading')}>{t('toGrade')}: {demoQueue.length}</PageHeader>
+      <PageHeader title={t('navAdminGrading')}>{t('toGrade')}: {c.queue.length}</PageHeader>
+      {!item || !a ? <Card className="p-8 text-center text-muted">{pick({ en: 'No submission waiting. Submitted work appears here as soon as a participant clicks Submit.', fr: 'Aucun rendu en attente. Les travaux rendus apparaissent ici dès qu’un participant clique sur Soumettre.' })}</Card> : (
       <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line">{demoQueue.map((q, i) => (
-          <li key={i}><button onClick={() => setSel(i)} className={cx('w-full px-4 py-3 text-left text-sm', i === sel ? 'bg-accent-soft' : 'hover:bg-raised')}>
-            <div className="font-semibold">{q.participant}</div><div className="text-xs text-muted"><span className="font-mono">{q.activity}</span> · {q.at}</div></button></li>))}</ul></Card>
-        <Card className="p-5">
-          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{item.participant}</span><StatusChip status="submitted" /></div>
-          <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)}</div>
-          <div className="mt-4 rounded-lg border border-dashed border-line p-4 text-sm text-muted">{t('gradingNote')}</div>
-          <div className="mt-5 font-semibold">{t('rubric')}</div>
-          <div className="mt-2 space-y-2">{rubric.map((r) => (
-            <div key={r} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{r}</span>
-              <div className="flex gap-1">{[0, 1, 2, 3, 4, 5].map((n) => <label key={n} className="cursor-pointer"><input type="radio" name={r} className="peer sr-only" /><span className="grid h-8 w-8 place-items-center rounded-md border border-line peer-checked:border-accent peer-checked:bg-accent peer-checked:text-accent-ink">{n}</span></label>)}</div></div>))}</div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-[8rem_1fr]">
-            <label className="text-sm font-medium">{t('grade')} / 20<input value={grade} onChange={(e) => setGrade(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
-            <label className="text-sm font-medium">{t('comment')}<textarea className="mt-1 min-h-[80px] w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-3"><Button onClick={toast.ping}>{t('saveGrade')}</Button><Button variant="secondary" disabled><Sparkles size={16} /> {t('aiSuggest')}</Button></div>
+        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line">{c.queue.map((q, i) => (
+          <li key={q.id}><button onClick={() => setSel(i)} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
+            <div className="font-semibold">{c.nameOf(q.uid)}</div><div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}</div></button></li>))}</ul></Card>
+        <Card className="min-w-0 p-5">
+          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status="submitted" /></div>
+          <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}</div>
+          <div className="mt-4 rounded-lg bg-raised px-3 py-2 text-sm text-muted">{pick({ en: 'The participant’s answers are shown below, read-only. Saving a grade and releasing corrections come in the next step.', fr: 'Les réponses du participant sont affichées ci-dessous, en lecture seule. L’enregistrement des notes et la publication des corrections arrivent à l’étape suivante.' })}</div>
+          <div className="mt-4">{a.content && <ContentRenderer key={item.id} blocks={a.content} answers={parseAnswers(item)} readOnly />}</div>
         </Card>
-      </div>
-      <Toast show={toast.show} />
+      </div>)}
     </>
   );
 }
 
 export function AdminParticipants() {
-  const { t } = useI18n();
-  const toast = useToast();
+  const { t, pick } = useI18n();
+  const c = useCohort();
   const [q, setQ] = useState('');
-  const rows = demoParticipants.filter((p) => (p.name + p.organisation).toLowerCase().includes(q.toLowerCase()));
+  const rows = c.members.filter((p) => (p.name + ' ' + p.organisation + ' ' + p.email).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <PageHeader title={t('navAdminParticipants')}>{demoCohort.name} · {t('fictional')}</PageHeader>
-      <div className="mb-4 flex flex-wrap gap-3"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-full max-w-xs rounded-lg border border-line bg-surface px-3 py-2 text-sm" /><Button variant="secondary" onClick={toast.ping}><Download size={16} /> {t('export')} CSV</Button></div>
+      <PageHeader title={t('navAdminParticipants')}>{pick({ en: 'Approved participants. New registrations are approved on the Registrations page.', fr: 'Participants validés. Les nouvelles inscriptions se valident dans la page Inscriptions.' })}</PageHeader>
+      <div className="mb-4 flex flex-wrap gap-3"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-full max-w-xs rounded-lg border border-line bg-surface px-3 py-2 text-sm" /></div>
+      {rows.length === 0 ? <Card className="p-8 text-center text-muted">{pick({ en: 'No approved participant yet.', fr: 'Aucun participant validé pour le moment.' })}</Card> : (
       <Card className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm">
-        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('progress')}</th><th className="px-4 py-2">{t('status')}</th><th className="px-4 py-2">{t('actions')}</th></tr></thead>
-        <tbody>{rows.map((p) => {
-          const prog = Math.round(Object.values(p.progress).reduce((s, x) => s + x, 0) / 7);
+        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('email')}</th><th className="px-4 py-2">{pick({ en: 'Submitted', fr: 'Rendus' })}</th><th className="px-4 py-2">{t('progress')}</th></tr></thead>
+        <tbody>{rows.map((m) => {
+          const done = activities.filter((a) => DONE.includes(c.st(m, a.id))).length;
           return (
-            <tr key={p.id} className="border-t border-line">
-              <td className="px-4 py-2 font-medium">{p.name}</td><td className="px-4 py-2 text-muted">{p.organisation}</td>
-              <td className="w-48 px-4 py-2"><ProgressBar value={prog} /></td>
-              <td className="px-4 py-2"><Chip className={p.active ? 'text-ok' : ''}>{p.active ? t('active') : t('inactive')}</Chip></td>
-              <td className="px-4 py-2"><Button variant="ghost" className="px-2 py-1" onClick={toast.ping}>{t('grantAttempt')}</Button></td>
+            <tr key={m.id} className="border-t border-line">
+              <td className="px-4 py-2 font-medium">{m.name}</td><td className="px-4 py-2 text-muted">{m.organisation}</td><td className="px-4 py-2 text-muted">{m.email}</td>
+              <td className="px-4 py-2 tabular-nums">{done} / {activities.length}</td>
+              <td className="w-48 px-4 py-2"><ProgressBar value={pct(done, activities.length)} /></td>
             </tr>);
         })}</tbody>
-      </table></Card>
-      <Toast show={toast.show} />
+      </table></Card>)}
     </>
   );
 }
@@ -239,11 +246,12 @@ export function AdminBank() {
 
 export function AdminAnalytics() {
   const { t, pick } = useI18n();
+  const c = useCohort();
   return (
     <>
       <PageHeader title={t('navAdminAnalytics')} />
       <Card className="mb-4 p-5"><div className="mb-4 font-semibold">{t('submissionRate')}</div>
-        <div className="space-y-3">{activities.map((a) => <div key={a.id} className="grid grid-cols-[3.5rem_1fr] items-center gap-3 sm:grid-cols-[3.5rem_16rem_1fr]"><span className="font-mono text-sm font-semibold text-muted">{a.id}</span><span className="hidden truncate text-sm sm:block">{pick(a.title)}</span><ProgressBar value={submissionRate(a)} /></div>)}</div>
+        <div className="space-y-3">{activities.map((a) => <div key={a.id} className="grid grid-cols-[3.5rem_1fr] items-center gap-3 sm:grid-cols-[3.5rem_16rem_1fr]"><span className="font-mono text-sm font-semibold text-muted">{a.id}</span><span className="hidden truncate text-sm sm:block">{pick(a.title)}</span><ProgressBar value={c.rate(a)} /></div>)}</div>
       </Card>
       <Card className="flex flex-wrap items-center gap-3 p-5"><span className="mr-auto font-semibold">{t('export')}</span>{[t('exportCsv'), t('exportXlsx'), t('exportPdf')].map((x) => <Button key={x} variant="secondary" disabled title={t('phaseNote', { n: 5 })}><Download size={16} /> {x}</Button>)}<span className="w-full text-xs text-muted">{t('phaseNote', { n: 5 })}</span></Card>
     </>
@@ -252,22 +260,45 @@ export function AdminAnalytics() {
 
 export function AdminCohorts() {
   const { t } = useI18n();
+  const c = useCohort();
   const [typed, setTyped] = useState('');
   const toast = useToast();
   return (
     <>
       <PageHeader title={t('navAdminCohorts')} />
-      <Card className="mb-4 p-5"><div className="text-sm text-muted">{t('cohort')}</div><div className="text-lg font-semibold">{demoCohort.name}</div><div className="text-sm text-muted">{demoParticipants.length} {t('participants').toLowerCase()}</div></Card>
+      <Card className="mb-4 p-5"><div className="text-sm text-muted">{t('cohort')}</div><div className="text-lg font-semibold">{COHORT}</div><div className="text-sm text-muted">{c.members.length} {t('participants').toLowerCase()}</div></Card>
       <Card className="max-w-read border-bad/40 p-5">
         <div className="flex items-center gap-2 font-semibold text-bad"><AlertTriangle size={18} /> {t('newCohort')}</div>
         <p className="mt-2 text-sm text-muted">{t('newCohortText')}</p>
         <Button variant="secondary" className="mt-4" onClick={toast.ping}><Download size={16} /> {t('exportFirst')}</Button>
-        <label className="mt-4 block text-sm font-medium">{t('typeToConfirm')}: <span className="font-mono">{demoCohort.name}</span>
+        <label className="mt-4 block text-sm font-medium">{t('typeToConfirm')}: <span className="font-mono">{COHORT}</span>
           <input value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
-        <Button variant="danger" className="mt-4" disabled={typed !== demoCohort.name} onClick={toast.ping}>{t('newCohort')}</Button>
+        <Button variant="danger" className="mt-4" disabled={typed !== COHORT} onClick={toast.ping}>{t('newCohort')}</Button>
       </Card>
       <Toast show={toast.show} />
     </>
+  );
+}
+
+/** A link field that saves to Firestore when you leave it. */
+function LinkInput({ value, save }: { value: string; save: (v: string) => Promise<void> }) {
+  const { pick } = useI18n();
+  const [v, setV] = useState(value);
+  const [state, setState] = useState<'' | 'saving' | 'saved' | 'error' | 'bad'>('');
+  useEffect(() => setV(value), [value]);
+  const commit = async () => {
+    const x = v.trim();
+    if (x === value) return;
+    if (x && !/^https:\/\//.test(x)) { setState('bad'); return; }
+    setState('saving');
+    try { await save(x); setState('saved'); setTimeout(() => setState(''), 1800); } catch { setState('error'); }
+  };
+  const note = { '': '', saving: '…', saved: pick({ en: 'Saved', fr: 'Enregistré' }), error: pick({ en: 'Not saved', fr: 'Non enregistré' }), bad: pick({ en: 'Must start with https://', fr: 'Doit commencer par https://' }) }[state];
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <input type="url" placeholder="https://drive.google.com/…" value={v} onChange={(e) => { setV(e.target.value); setState(''); }} onBlur={() => void commit()} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" />
+      {note && <span className={cx('w-20 shrink-0 text-xs', state === 'saved' ? 'text-ok' : state === 'saving' ? 'text-muted' : 'text-red-600')}>{note}</span>}
+    </span>
   );
 }
 
@@ -284,19 +315,18 @@ export function AdminSettings() {
         <Card className="p-5"><div className="font-semibold">{t('settingsSlides')}</div><p className="mt-1 text-sm text-muted">{t('settingsSlidesText')}</p>
           <div className="mt-4 space-y-2">{modules.map((m) => (
             <label key={m.id} className="flex items-center gap-3"><PartTile id={m.id} size="sm" /><span className="sr-only">{pick(m.title)}</span>
-              <input type="url" placeholder="https://drive.google.com/…" value={slideLinks[m.id] ?? ''} onChange={(e) => setSlideLink(m.id, e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" /></label>))}</div>
-          <p className="mt-3 text-xs text-muted">{t('demoAction')}</p>
+              <LinkInput value={slideLinks[m.id] ?? ''} save={(v) => setSlideLink(m.id, v)} /></label>))}</div>
+          <p className="mt-3 text-xs text-muted">{pick({ en: 'Each link is saved when you leave the field, and participants see it at once.', fr: 'Chaque lien est enregistré quand vous quittez le champ, et les participants le voient aussitôt.' })}</p>
         </Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsDocs')}</div><p className="mt-1 text-sm text-muted">{t('settingsDocsText')}</p>
           <div className="mt-4 space-y-4">{modules.map((m) => { const list = activities.filter((x) => x.moduleId === m.id); return list.length === 0 ? null : (
             <div key={m.id}><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><PartTile id={m.id} size="sm" /> {pick(m.title)}</div>
               <div className="space-y-2 pl-8">{list.map((x) => (
                 <label key={x.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="w-56 shrink-0 truncate text-sm"><span className="font-mono text-xs text-muted">{x.id}</span> {pick(x.title)}</span>
-                  <input type="url" placeholder="https://drive.google.com/…" value={docLinks[x.id] ?? ''} onChange={(e) => setDocLink(x.id, e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" /></label>))}</div>
+                  <LinkInput value={docLinks[x.id] ?? ''} save={(v) => setDocLink(x.id, v)} /></label>))}</div>
             </div>); })}</div>
-          <p className="mt-3 text-xs text-muted">{t('demoAction')}</p>
+          <p className="mt-3 text-xs text-muted">{pick({ en: 'Each link is saved when you leave the field, and participants see it at once.', fr: 'Chaque lien est enregistré quand vous quittez le champ, et les participants le voient aussitôt.' })}</p>
         </Card>
-        <Callout tone="instructor">{t('settingsFirebase', { n: 4 })}</Callout>
       </div>
     </>
   );

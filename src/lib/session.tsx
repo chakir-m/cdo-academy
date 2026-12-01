@@ -1,36 +1,44 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
+import { activities } from '../data/activities';
 import { useAuth } from './auth';
+import { setLink, setOpen, statusOf, useDoc, useMembers, useSubmissions, type Member, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
 
-// Session for the pages: the role comes from the real account (see auth.tsx). Activity statuses,
-// links and exam answers are still kept in memory here until they move to Firestore in the next steps.
+// Session for the pages: the role comes from the real account (auth.tsx); activity opening, answers and links come
+// from Firestore (data.ts). Only the exam answers are still kept in memory until the exam step.
 
 type Theme = 'light' | 'dark';
 
 interface Session {
   role: Role | null;
+  uid: string | null;
   userName: string;
   signIn: (r: Role) => void;
   signOut: () => void;
   theme: Theme;
   toggleTheme: () => void;
-  /** Activity statuses for the demo participant. */
+  /** Activity statuses for the signed-in participant (the professor sees every activity as available). */
   statuses: Record<string, ActivityStatus>;
-  setStatus: (activityId: string, s: ActivityStatus) => void;
-  /** Activities the professor opened in the demo console. */
+  /** My submissions (participant) or every submission (professor). */
+  submissions: Submission[];
+  /** Approved participants (professor only). */
+  members: Member[];
+  /** Which activities the professor opened. */
   opened: Record<string, boolean>;
-  setOpened: (ids: string[], open: boolean) => void;
+  setOpened: (ids: string[], open: boolean) => Promise<void>;
   examAnswers: Record<string, number>;
   setExamAnswers: (a: Record<string, number>) => void;
-  /** Private Drive links to each Part's full slides (set by the professor). */
+  /** Private Drive links to each Part's full slides and each activity's handout (set by the professor). */
   slideLinks: Record<string, string>;
-  setSlideLink: (part: string, url: string) => void;
+  setSlideLink: (part: string, url: string) => Promise<void>;
   docLinks: Record<string, string>;
-  setDocLink: (activity: string, url: string) => void;
+  setDocLink: (activity: string, url: string) => Promise<void>;
+  /** Firestore data has arrived. */
+  loaded: boolean;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -58,16 +66,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const role: Role | null = DEMO ? demoRole
     : authState.isProfessor ? 'professor'
     : authState.profile?.status === 'approved' ? 'participant' : null;
+  const live = !DEMO && role !== null;
+  const uid = DEMO ? null : authState.user?.uid ?? null;
+
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const [statuses, setStatuses] = useState<Record<string, ActivityStatus>>(demoStatuses);
-  const [opened, setOpenedState] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])),
-  );
+  const [demoOpened, setDemoOpened] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])));
+  const [demoLinks, setDemoLinks] = useState<{ slides: Record<string, string>; docs: Record<string, string> }>({ slides: {}, docs: {} });
   const [examAnswers, setExamAnswers] = useState<Record<string, number>>({});
-  const [slideLinks, setSlideLinks] = useState<Record<string, string>>({});
-  const setSlideLink = useCallback((part: string, url: string) => setSlideLinks((p) => ({ ...p, [part]: url })), []);
-  const [docLinks, setDocLinks] = useState<Record<string, string>>({});
-  const setDocLink = useCallback((id: string, url: string) => setDocLinks((p) => ({ ...p, [id]: url })), []);
+
+  const cfgActs = useDoc<{ open?: Record<string, boolean> }>('config/activities', live);
+  const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>('config/links', live);
+  const submissions = useSubmissions(live ? uid : null, role === 'professor');
+  const members = useMembers(live && role === 'professor');
+
+  const opened = DEMO ? demoOpened : cfgActs?.open ?? {};
+  const statuses = useMemo<Record<string, ActivityStatus>>(() => {
+    if (DEMO) return Object.fromEntries(activities.map((a) => [a.id, demoOpened[a.id] ? (demoStatuses[a.id] === 'locked' ? 'available' : demoStatuses[a.id]) : 'locked']));
+    if (role === 'professor') return Object.fromEntries(activities.map((a) => [a.id, 'available' as ActivityStatus]));
+    const mine = Object.fromEntries(submissions.map((s) => [s.activityId, s]));
+    return Object.fromEntries(activities.map((a) => [a.id, statusOf(!!opened[a.id], mine[a.id])]));
+  }, [role, submissions, opened, demoOpened]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -79,26 +97,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => { if (DEMO) { setDemoRole(null); safeSet('cdo-demo-role', null); } else void authSignOut(); }, [authSignOut]);
   const userName = DEMO ? (role === 'professor' ? 'Chakir El Mostapha' : 'Salma Benali')
     : authState.profile?.name || authState.user?.displayName || authState.user?.email || '';
-  const setStatus = useCallback((id: string, s: ActivityStatus) => setStatuses((p) => ({ ...p, [id]: s })), []);
-  const setOpened = useCallback((ids: string[], open: boolean) => {
-    setOpenedState((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, open])) }));
-    setStatuses((p) => {
-      const n = { ...p };
-      for (const i of ids) {
-        if (open && n[i] === 'locked') n[i] = 'available';
-        if (!open && (n[i] === 'available' || n[i] === 'in-progress')) n[i] = 'locked';
-      }
-      return n;
-    });
+
+  const setOpened = useCallback(async (ids: string[], open: boolean) => {
+    if (DEMO) { setDemoOpened((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, open])) })); return; }
+    await setOpen(ids, open);
+  }, []);
+  const setSlideLink = useCallback(async (k: string, url: string) => {
+    if (DEMO) { setDemoLinks((p) => ({ ...p, slides: { ...p.slides, [k]: url } })); return; }
+    await setLink('slides', k, url);
+  }, []);
+  const setDocLink = useCallback(async (k: string, url: string) => {
+    if (DEMO) { setDemoLinks((p) => ({ ...p, docs: { ...p.docs, [k]: url } })); return; }
+    await setLink('docs', k, url);
   }, []);
 
   const value = useMemo<Session>(() => ({
-    role,
-    userName,
-    signIn, signOut,
+    role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, setStatus, opened, setOpened, examAnswers, setExamAnswers, slideLinks, setSlideLink, docLinks, setDocLink,
-  }), [role, userName, signIn, signOut, theme, statuses, setStatus, opened, setOpened, examAnswers, slideLinks, setSlideLink, docLinks, setDocLink]);
+    statuses, submissions, members, opened, setOpened, examAnswers, setExamAnswers,
+    slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
+    docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
+    loaded: DEMO || !live || cfgActs !== undefined,
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, opened, setOpened, examAnswers, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

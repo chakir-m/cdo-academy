@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // CDO Academy security rules. Paste into Firebase console → Firestore Database → Rules → Publish.
-// Step 1 (accounts): only the users collection exists. Everything else is closed until later steps add it.
+// Collections: users (accounts), config (activity opening and Drive links), submissions (participants' answers).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -12,6 +12,19 @@ service cloud.firestore {
       return signedIn()
         && request.auth.token.email == 'chakirsmi@gmail.com'
         && request.auth.token.email_verified == true;
+    }
+
+    // A participant the professor approved.
+    function isApproved() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    // The professor opened this activity (config/activities.open[id] == true).
+    function isOpen(activityId) {
+      let cfg = get(/databases/$(database)/documents/config/activities).data;
+      return ('open' in cfg) && (activityId in cfg.open) && cfg.open[activityId] == true;
     }
 
     function validName(v) { return v is string && v.size() >= 2 && v.size() <= 100; }
@@ -39,6 +52,48 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation'])
           && validName(request.resource.data.name)
           && validOrg(request.resource.data.organisation));
+
+      allow delete: if isProfessor();
+    }
+
+    // config/activities and config/links: written by the professor, read by approved participants.
+    match /config/{id} {
+      allow read: if isProfessor() || isApproved();
+      allow write: if isProfessor() && id in ['activities', 'links'];
+    }
+
+    // submissions/{uid}__{activityId}: a participant's answers to one activity.
+    // The participant writes their own while the activity is open and until they submit; then it is frozen.
+    // The professor reads everything and may reopen (status back to draft). Grading fields come in the next step.
+    function validSubmission(d) {
+      return d.keys().hasOnly(['uid', 'activityId', 'answersJson', 'status', 'updatedAt', 'submittedAt'])
+        && d.keys().hasAll(['uid', 'activityId', 'answersJson', 'status', 'updatedAt'])
+        && d.uid == request.auth.uid
+        && d.activityId is string && d.activityId.size() <= 10
+        && d.answersJson is string && d.answersJson.size() <= 300000
+        && d.status in ['draft', 'submitted']
+        && d.updatedAt == request.time
+        && (d.status == 'draft' || d.submittedAt == request.time);
+    }
+
+    match /submissions/{sid} {
+      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isApproved()
+        && validSubmission(request.resource.data)
+        && sid == request.auth.uid + '__' + request.resource.data.activityId
+        && isOpen(request.resource.data.activityId);
+
+      allow update: if
+        (isApproved()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'draft'
+          && validSubmission(request.resource.data)
+          && request.resource.data.activityId == resource.data.activityId
+          && isOpen(resource.data.activityId))
+        || (isProfessor()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'draft');
 
       allow delete: if isProfessor();
     }

@@ -136,7 +136,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10"><div key={loc.pathname} className="mx-auto max-w-5xl animate-fade-up">{children}</div><CreatorFooter className="mx-auto mt-16 max-w-5xl" /></main>
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10"><div key={loc.pathname} className="mx-auto max-w-5xl animate-fade-up">{children}</div><CreatorFooter className="mx-auto mt-12 max-w-5xl" /></main>
       </div>
     </div>
   );

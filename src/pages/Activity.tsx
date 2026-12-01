@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, Save, Send, Wrench } from 'lucide-react';
@@ -10,19 +10,39 @@ import { moduleById } from '../data/courses';
 import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip, cx } from '../components/ui';
 import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
+import { parseAnswers, saveSubmission } from '../lib/data';
+import { authMessage } from '../lib/auth';
 
-// Draft answers live in memory only (never in browser storage). In phase 4 they autosave to Firestore.
-const drafts: Record<string, Answers> = {};
+// Answers are saved in Firestore (submissions/{uid}__{activityId}), never in browser storage.
+// Drafts save automatically a few seconds after the last change, and with the Save button.
 
 export default function ActivityPage() {
   const { courseId = 'cdo-5day', activityId = '' } = useParams();
-  const { t, pick, pickS } = useI18n();
-  const { statuses, setStatus } = useSession();
+  const { t, pick, pickS, lang } = useI18n();
+  const { statuses, submissions, uid, role } = useSession();
   const a = activityById(activityId);
-  const [answers, setAnswers] = useState<Answers>(() => drafts[activityId] ?? {});
+  const mine = submissions.find((x) => x.activityId === activityId && x.uid === uid);
+  const [answers, setAnswers] = useState<Answers>(() => (role === 'participant' ? parseAnswers(mine) : {}));
+  const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [saveErr, setSaveErr] = useState('');
   const [confirm, setConfirm] = useState(false);
-  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
+  const loadedFor = useRef<string | null>(null);
+  // Load my saved answers once they arrive from Firestore.
+  useEffect(() => {
+    if (role !== 'participant' || !mine || loadedFor.current === activityId) return;
+    loadedFor.current = activityId; setAnswers(parseAnswers(mine)); setDirty(false);
+  }, [mine, activityId, role]);
+  const canSave = role === 'participant' && !!uid && statuses[activityId] !== 'locked' && mine?.status !== 'submitted';
+  const persist = useCallback(async (submit: boolean) => {
+    if (!canSave || !uid) return;
+    try {
+      await saveSubmission(uid, activityId, answers, submit);
+      setDirty(false); setSaveErr('');
+      setSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    } catch (e) { setSaveErr((e as { code?: string }).code ?? String(e)); }
+  }, [canSave, uid, activityId, answers]);
+  useEffect(() => { if (!dirty) return; const id = setTimeout(() => void persist(false), 4000); return () => clearTimeout(id); }, [dirty, persist]);
   if (!a) return <Navigate to={`/course/${courseId}`} replace />;
   const m = moduleById(a.moduleId)!;
   const status = statuses[a.id] ?? 'locked';
@@ -32,16 +52,12 @@ export default function ActivityPage() {
   const toc = a.content ? tocOf(a.content) : [];
 
   const onAnswer = (id: string, v: unknown) => {
-    setAnswers((p) => { const n = { ...p, [id]: v }; drafts[a.id] = n; return n; });
-    setSaved(null);
-    if (status === 'available') setStatus(a.id, 'in-progress');
+    setAnswers((p) => ({ ...p, [id]: v }));
+    setDirty(true); setSaved(null);
   };
-  const save = () => setSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  const submit = () => {
-    setConfirm(false);
-    setStatus(a.id, 'submitted');
-    setSubmittedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  };
+  const save = () => void persist(false);
+  const submit = () => { setConfirm(false); void persist(true); };
+  const submittedAt = mine?.submittedAt ? mine.submittedAt.toDate().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null;
 
   return (
     <>
@@ -74,14 +90,15 @@ export default function ActivityPage() {
               </div>
             )}
             {a.hasKey && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
+            {role === 'professor' && hasQuestions && <div className="mb-4 max-w-read rounded-lg bg-raised px-3 py-2 text-sm text-muted">{pick({ en: 'Professor preview: you see every activity, open or not. What you type here is not saved.', fr: 'Aperçu professeur : vous voyez toutes les activités, ouvertes ou non. Ce que vous saisissez ici n’est pas enregistré.' })}</div>}
             {submittedAt && <Callout tone="checkpoint" title={t('submittedTitle')}>{t('submittedText', { time: submittedAt })}</Callout>}
             {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (
               <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">
-                <span className="mr-auto hidden text-sm text-muted sm:inline">{saved ? `${t('draftSaved')} · ${saved}` : t('draftNotSaved')}</span>
-                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={save}><Save size={16} /> <span className="sm:hidden">{t('saveShort')}</span><span className="hidden sm:inline">{t('saveDraft')}</span></Button>
-                <Button className="flex-1 sm:flex-none" onClick={() => setConfirm(true)}><Send size={16} /> {t('submit')}</Button>
+                <span className={cx('mr-auto hidden text-sm sm:inline', saveErr ? 'text-red-600' : 'text-muted')}>{saveErr ? authMessage(saveErr, lang) : saved ? `${t('draftSaved')} · ${saved}` : dirty ? pick({ en: 'Saving soon…', fr: 'Enregistrement bientôt…' }) : mine ? pick({ en: 'All changes saved', fr: 'Tout est enregistré' }) : t('draftNotSaved')}</span>
+                <Button variant="secondary" className="flex-1 sm:flex-none" disabled={!canSave} onClick={save}><Save size={16} /> <span className="sm:hidden">{t('saveShort')}</span><span className="hidden sm:inline">{t('saveDraft')}</span></Button>
+                <Button className="flex-1 sm:flex-none" disabled={!canSave} onClick={() => setConfirm(true)}><Send size={16} /> {t('submit')}</Button>
               </div>
             )}
           </div>

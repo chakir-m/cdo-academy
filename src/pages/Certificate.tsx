@@ -4,14 +4,18 @@ import { useI18n } from '../lib/i18n';
 import { courseById } from '../data/courses';
 import { demoCertificate } from '../data/demo';
 import { Button, Card, PageHeader } from '../components/ui';
+import { useSession } from '../lib/session';
+import { activities } from '../data/activities';
+import { DONE } from '../lib/progress';
 
 export default function Certificate() {
   const { t, pick } = useI18n();
   const [num, setNum] = useState('');
   const [res, setRes] = useState<null | boolean>(null);
   const c = courseById(demoCertificate.course)!;
+  const { userName, statuses } = useSession();
   const reqs = [
-    { ok: true, text: t('reqActivities') },
+    { ok: activities.every((a) => DONE.includes(statuses[a.id])), text: t('reqActivities') },
     { ok: false, text: t('reqExam') },
     { ok: false, text: t('reqProfessor') },
   ];
@@ -27,7 +31,7 @@ export default function Certificate() {
               <BadgeCheck className="mx-auto text-accent" size={44} />
               <div className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted">{t('certTitle')}</div>
               <div className="mt-6 text-sm text-muted">{t('certawarded')}</div>
-              <div className="mt-1 text-3xl font-semibold tracking-tight">{demoCertificate.holder}</div>
+              <div className="mt-1 text-3xl font-semibold tracking-tight">{userName}</div>
               <div className="mt-4 text-sm text-muted">{t('certFor')}</div>
               <div className="mt-1 text-lg font-semibold">{pick(c.title)}</div>
               <div className="mt-8 flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm text-muted"><span>{demoCertificate.date}</span><span className="font-mono">{demoCertificate.number}</span></div>

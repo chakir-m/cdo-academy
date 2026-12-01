@@ -13,7 +13,6 @@ import { ExternalLink, FolderLock } from 'lucide-react';
 import { Award, CheckCheck, Hourglass, Sparkles, Timer } from 'lucide-react';
 import { ContentRenderer, tocOf } from '../components/Content';
 import { moduleProgress, overallProgress } from '../lib/progress';
-import { demoCertificate } from '../data/demo';
 
 export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; courseId?: string; day?: L10n }) {
   const { pick, t } = useI18n();
@@ -89,7 +88,7 @@ export function Dashboard() {
         </Card>
         <div className="space-y-4">
           <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
-          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{demoCertificate.number} →</Link></Card>
+          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{t('navCertificate')} →</Link></Card>
         </div>
       </div>
     </>
