@@ -77,7 +77,7 @@ export default function ActivityPage() {
             {hasQuestions && !readOnly && (
               <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">
                 <span className="mr-auto hidden text-sm text-muted sm:inline">{saved ? `${t('draftSaved')} · ${saved}` : t('draftNotSaved')}</span>
-                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={save}><Save size={16} /> {t('saveDraft')}</Button>
+                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={save}><Save size={16} /> <span className="sm:hidden">{t('saveShort')}</span><span className="hidden sm:inline">{t('saveDraft')}</span></Button>
                 <Button className="flex-1 sm:flex-none" onClick={() => setConfirm(true)}><Send size={16} /> {t('submit')}</Button>
               </div>
             )}

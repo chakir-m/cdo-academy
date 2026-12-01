@@ -1,6 +1,7 @@
 import type { Activity } from './types';
 import { lab2Content } from './content/lab2';
 import { p31Content } from './content/p31';
+import { p11Content } from './content/p11';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -13,6 +14,7 @@ export const activities: Activity[] = [
     summary: { en: 'Map a 2025–2026 attack to ATT&CK v20, overlay the SOC coverage layer and prioritise the detection gaps.' },
     time: { en: '90–105 min, teams of 2–3' }, level: { en: 'Beginner to Intermediate' },
     tools: ['ATT&CK Navigator'], files: [f('P1-1/AAL_SOC_coverage_layer.json', '11 KB')], hasKey: true,
+    content: p11Content,
   },
   {
     id: 'P2-1', moduleId: 'P2', kind: 'exercise', mode: 'interactive',

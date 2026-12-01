@@ -1,4 +1,5 @@
 import type { Course, Module } from './types';
+import { p1Content } from './content/p1';
 
 // Sources: P0_5Day_Program_Outline, P0_Executive_Certificate_Outline, the P1–P7 decks,
 // and the UM6P syllabus (prerequisites).
@@ -82,6 +83,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'CIA triad and OODA loop' }, { en: 'Cyber Kill Chain and risk' }, { en: 'Vulnerability categories and CVSS' }, { en: 'MITRE ATT&CK Enterprise v20' }, { en: 'Real-world attacks 2025–2026' }],
     activityIds: ['P1-1'],
+    content: p1Content,
   },
   {
     id: 'P2', number: 2, slides: 27,

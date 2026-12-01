@@ -72,7 +72,7 @@ export type Block =
   | { type: 'code'; lang: string; title?: string; code: string; copy?: boolean }
   | { type: 'output'; code: string }
   | { type: 'callout'; tone: 'tip' | 'warning' | 'checkpoint' | 'instructor'; title?: L10n; text: L10n }
-  | { type: 'table'; head: L10n[]; rows: string[][] }
+  | { type: 'table'; head: L10n[]; rows: (string | L10n)[][] }
   | { type: 'img'; src: string; alt: L10n; caption?: L10n }
   | { type: 'step'; n: string; title: L10n; blocks: Block[] }
   | { type: 'question'; q: Question };
@@ -83,7 +83,7 @@ export type Question =
   | { id: string; kind: 'short'; prompt: L10n; placeholder?: string }
   | { id: string; kind: 'long'; prompt: L10n; hint?: L10n }
   | { id: string; kind: 'evidence'; prompt: L10n }
-  | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number };
+  | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number; rowLabels?: string[] };
 
 /** Exam question as a participant receives it: no answer field. */
 export interface PaperQuestion { id: string; part: number; stem: L10n; options: L10n[] }

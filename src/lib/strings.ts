@@ -244,6 +244,7 @@ export const en = {
   langList: 'English (default) · Français',
   minutesShort: 'min',
   daysShort: 'd',
+  saveShort: 'Save',
 };
 
 export type Dict = typeof en;
@@ -477,4 +478,5 @@ export const fr: Partial<Dict> = {
   langList: 'English (par défaut) · Français',
   minutesShort: 'min',
   daysShort: 'j',
+  saveShort: 'Enregistrer',
 };

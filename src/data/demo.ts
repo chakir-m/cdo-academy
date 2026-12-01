@@ -5,7 +5,7 @@ import type { ActivityStatus, Correction, PaperQuestion, Participant } from './t
 // questions, which are not graded, so no real exam answer is published here.
 
 export const demoStatuses: Record<string, ActivityStatus> = {
-  'P1-1': 'completed',
+  'P1-1': 'in-progress',
   'P2-1': 'corrected',
   'P3-1': 'available',
   'P4-1': 'submitted',

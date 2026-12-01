@@ -401,4 +401,6 @@ export const frContent: Record<string, string> = {
   'Wireshark filter': 'Filtre Wireshark',
   'Text': 'Texte',
   'Suricata (optional)': 'Suricata (optionnel)',
+  'Score expression': 'Expression de score',
+  'Sigma (simplified)': 'Sigma (simplifiée)',
 };
