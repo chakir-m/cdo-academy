@@ -11,9 +11,9 @@ export default function Certificate() {
   const [res, setRes] = useState<null | boolean>(null);
   const c = courseById(demoCertificate.course)!;
   const reqs = [
-    { ok: true, text: 'P1–P7 required activities submitted' },
-    { ok: false, text: 'Final exam: 10 / 20 or more' },
-    { ok: false, text: 'Professor validation' },
+    { ok: true, text: t('reqActivities') },
+    { ok: false, text: t('reqExam') },
+    { ok: false, text: t('reqProfessor') },
   ];
   return (
     <>
@@ -31,7 +31,7 @@ export default function Certificate() {
               <div className="mt-4 text-sm text-muted">{t('certFor')}</div>
               <div className="mt-1 text-lg font-semibold">{pick(c.title)}</div>
               <div className="mt-8 flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm text-muted"><span>{demoCertificate.date}</span><span className="font-mono">{demoCertificate.number}</span></div>
-              <div className="mt-2 text-xs text-muted">Sample certificate (demo)</div>
+              <div className="mt-2 text-xs text-muted">{t('sampleCert')}</div>
             </div>
           </div>
           <Button variant="secondary" className="mt-4" disabled title={t('phaseNote', { n: 6 })}><Download size={16} /> {t('certDownload')} · {t('phaseNote', { n: 6 })}</Button>

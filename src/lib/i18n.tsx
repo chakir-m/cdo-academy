@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { L10n } from '../data/types';
 import { en, fr, type Dict } from './strings';
+import { frContent } from '../data/fr-content';
 
 export type Lang = 'en' | 'fr';
 
@@ -11,6 +12,8 @@ interface I18n {
   t: (key: keyof Dict, vars?: Record<string, string | number>) => string;
   /** Course content: French when available, otherwise English. */
   pick: (text: L10n) => string;
+  /** Plain content string (table cells): French from the content dictionary when available. */
+  pickS: (s: string) => string;
   /** True when French is selected but this content has no French version yet. */
   untranslated: (text: L10n) => boolean;
 }
@@ -48,8 +51,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
         return s;
       },
-      pick: (text) => (lang === 'fr' && text.fr ? text.fr : text.en),
-      untranslated: (text) => lang === 'fr' && !text.fr,
+      pick: (text) => (lang === 'fr' ? text.fr ?? frContent[text.en] ?? text.en : text.en),
+      pickS: (s) => (lang === 'fr' ? frContent[s] ?? s : s),
+      untranslated: (text) => lang === 'fr' && !text.fr && !frContent[text.en],
     };
   }, [lang, setLang]);
 

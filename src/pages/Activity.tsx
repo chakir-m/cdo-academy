@@ -5,7 +5,8 @@ import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { moduleById } from '../data/courses';
-import { Button, Callout, Card, Chip, EmptyState, PageHeader, StatusChip } from '../components/ui';
+import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip } from '../components/ui';
+import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
 
 // Draft answers live in memory only (never in browser storage). In phase 4 they autosave to Firestore.
@@ -13,7 +14,7 @@ const drafts: Record<string, Answers> = {};
 
 export default function ActivityPage() {
   const { courseId = 'cdo-5day', activityId = '' } = useParams();
-  const { t, pick } = useI18n();
+  const { t, pick, pickS } = useI18n();
   const { statuses, setStatus } = useSession();
   const a = activityById(activityId);
   const [answers, setAnswers] = useState<Answers>(() => drafts[activityId] ?? {});
@@ -42,15 +43,20 @@ export default function ActivityPage() {
 
   return (
     <>
-      <PageHeader eyebrow={<Link to={`/course/${courseId}/module/${m.id}`} className="hover:text-accent">← {m.id} · {pick(m.title)}</Link>} title={pick(a.title)}>{pick(a.summary)}</PageHeader>
-      <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2">
-        <StatusChip status={status} />
-        <Chip className="font-mono">{a.id}</Chip>
-        <Chip>{t(`k_${a.kind}` as never)}</Chip>
-        <Chip>{t(`m_${a.mode}` as never)}</Chip>
-        <Chip>{pick(a.time)}</Chip>
-        {a.level && <Chip>{t('level')}: {pick(a.level)}</Chip>}
-      </div>
+      <Link to={`/course/${courseId}/module/${m.id}`} className="mb-3 inline-block text-sm text-muted hover:text-accent">← {m.id} · {pick(m.title)}</Link>
+      <Hero tone={m.id}>
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="rounded-full bg-white/20 px-3 py-1 font-mono backdrop-blur">{a.id}</span>
+          <span className="rounded-full bg-white/20 px-3 py-1 backdrop-blur">{t(`k_${a.kind}` as never)} · {t(`m_${a.mode}` as never)}</span>
+        </div>
+        <h1 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{pick(a.title)}</h1>
+        <p className="mt-2 max-w-xl text-white/90">{pick(a.summary)}</p>
+        <div className="mt-5 flex flex-wrap items-center gap-4 text-sm text-white/90">
+          <span className="flex items-center gap-1.5"><Clock size={16} /> {pick(a.time)}</span>
+          {a.level && <span className="flex items-center gap-1.5"><Gauge size={16} /> {pick(a.level)}</span>}
+          <StatusChip status={status} />
+        </div>
+      </Hero>
 
       {locked ? (
         <Card className="flex max-w-read items-start gap-4 p-6"><Lock className="mt-1 shrink-0 text-muted" /><div><div className="font-semibold">{t('locked')}</div><p className="text-sm text-muted">{t('lockedText')}</p></div></Card>
@@ -59,7 +65,7 @@ export default function ActivityPage() {
           <div className="min-w-0">
             {(a.tools.length > 0 || a.files.length > 0) && (
               <div className="mb-6 grid max-w-read gap-4 sm:grid-cols-2">
-                {a.tools.length > 0 && <Card className="p-4"><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench size={16} /> Tools</div><div className="flex flex-wrap gap-1.5">{a.tools.map((x) => <Chip key={x}>{x}</Chip>)}</div></Card>}
+                {a.tools.length > 0 && <Card className="p-4"><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench size={16} /> {t('tools')}</div><div className="flex flex-wrap gap-1.5">{a.tools.map((x) => <Chip key={x}>{pickS(x)}</Chip>)}</div></Card>}
                 {a.files.length > 0 && <Card className="p-4"><div className="mb-2 text-sm font-semibold">{t('downloads')}</div><ul className="space-y-1.5">{a.files.map((f) => (
                   <li key={f.path}><a href={f.path} download className="flex items-center gap-2 text-sm hover:text-accent"><Download size={15} className="shrink-0 text-accent" /><span className="truncate font-mono text-[13px]">{f.name}</span><span className="ml-auto shrink-0 text-xs text-muted">{f.size}</span></a></li>))}</ul></Card>}
               </div>
@@ -67,12 +73,12 @@ export default function ActivityPage() {
             {a.hasKey && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
             {submittedAt && <Callout tone="checkpoint" title={t('submittedTitle')}>{t('submittedText', { time: submittedAt })}</Callout>}
             {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />
-              : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('phaseNote', { n: 3 })}: online version of this {t(`k_${a.kind}` as never).toLowerCase()}.</EmptyState></div>}
+              : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (
               <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">
-                <span className="mr-auto text-sm text-muted">{saved ? `${t('draftSaved')} · ${saved}` : t('draftNotSaved')}</span>
-                <Button variant="secondary" onClick={save}><Save size={16} /> {t('saveDraft')}</Button>
-                <Button onClick={() => setConfirm(true)}><Send size={16} /> {t('submit')}</Button>
+                <span className="mr-auto hidden text-sm text-muted sm:inline">{saved ? `${t('draftSaved')} · ${saved}` : t('draftNotSaved')}</span>
+                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={save}><Save size={16} /> {t('saveDraft')}</Button>
+                <Button className="flex-1 sm:flex-none" onClick={() => setConfirm(true)}><Send size={16} /> {t('submit')}</Button>
               </div>
             )}
           </div>

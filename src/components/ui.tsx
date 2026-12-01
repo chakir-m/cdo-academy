@@ -1,14 +1,15 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, CircleDashed, Clock, Lock, PlayCircle, Send, FileCheck2, AlertTriangle, Lightbulb, Flag, GraduationCap } from 'lucide-react';
 import type { ActivityStatus } from '../data/types';
 import { useI18n } from '../lib/i18n';
+import { toneOf } from '../lib/theme';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const btn: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-ink hover:opacity-90',
+  primary: 'bg-brand text-white shadow-[0_8px_20px_-8px_rgb(var(--accent)/.7)] hover:brightness-110 hover:-translate-y-px',
   secondary: 'bg-surface text-ink border border-line hover:bg-raised',
   ghost: 'text-ink hover:bg-raised',
   danger: 'bg-bad text-white hover:opacity-90',
@@ -32,14 +33,14 @@ export function ButtonLink({ to, variant = 'primary', className, children }: { t
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx('rounded-xl border border-line bg-surface', className)}>{children}</div>;
+  return <div className={cx('rounded-2xl border border-line bg-surface shadow-soft', className)}>{children}</div>;
 }
 
 export function PageHeader({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-6">
       {eyebrow && <div className="mb-1 text-sm text-muted">{eyebrow}</div>}
-      <h1 className="text-[30px] font-semibold leading-tight tracking-tight">{title}</h1>
+      <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
       {children && <div className="mt-3 max-w-read text-muted">{children}</div>}
     </header>
   );
@@ -69,25 +70,72 @@ export function StatusChip({ status }: { status: ActivityStatus }) {
   );
 }
 
+function useGrow(value: number) {
+  const [v, setV] = useState(0);
+  useEffect(() => { const id = requestAnimationFrame(() => setV(value)); return () => cancelAnimationFrame(id); }, [value]);
+  return v;
+}
+
 export function ProgressBar({ value, label }: { value: number; label?: string }) {
+  const w = useGrow(value);
   return (
     <div className="flex items-center gap-3">
       <div className="h-2 flex-1 overflow-hidden rounded-full bg-raised" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-        <div className="h-full rounded-full bg-accent" style={{ width: `${value}%` }} />
+        <div className="bar-fill h-full rounded-full bg-brand" style={{ width: `${w}%` }} />
       </div>
       <span className="w-10 text-right text-sm tabular-nums text-muted">{value}%</span>
     </div>
   );
 }
 
-export function ProgressRing({ value, size = 64 }: { value: number; size?: number }) {
-  const r = (size - 8) / 2, c = 2 * Math.PI * r;
+export function ProgressRing({ value, size = 64, light }: { value: number; size?: number; light?: boolean }) {
+  const r = (size - 10) / 2, c = 2 * Math.PI * r;
+  const v = useGrow(value);
+  const id = useId().replace(/:/g, '');
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${value}%`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="6" className="stroke-raised" />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-accent"
-        strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-ink text-[13px] font-semibold">{value}%</text>
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={light ? '#fff' : 'rgb(var(--accent))'} /><stop offset="1" stopColor={light ? '#E0F2FE' : 'rgb(var(--accent2))'} /></linearGradient></defs>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" className={light ? 'stroke-white/20' : 'stroke-raised'} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" strokeLinecap="round" stroke={`url(#${id})`}
+        strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: 'stroke-dashoffset 1s cubic-bezier(.2,.7,.2,1)' }} />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className={cx('text-[15px] font-semibold', light ? 'fill-white' : 'fill-ink')}>{value}%</text>
+    </svg>
+  );
+}
+
+/** Coloured square with the Part number, e.g. P5. */
+export function PartTile({ id, size = 'md' }: { id: string; size?: 'sm' | 'md' | 'lg' }) {
+  const s = size === 'sm' ? 'h-6 w-6 rounded-md text-[10px]' : size === 'lg' ? 'h-14 w-14 rounded-2xl text-lg' : 'h-11 w-11 rounded-xl text-sm';
+  return <span className={cx('grid shrink-0 place-items-center bg-gradient-to-br font-mono font-bold text-white shadow-sm', toneOf(id).grad, s)}>{id}</span>;
+}
+
+/** Gradient banner at the top of a page, with a decorative network drawing. */
+export function Hero({ tone, children, className }: { tone?: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={cx('relative mb-6 overflow-hidden rounded-3xl p-6 text-white shadow-lift dark:brightness-[.88] sm:p-8', tone ? `bg-gradient-to-br ${toneOf(tone).grad}` : className?.includes('bg-gradient') ? '' : 'bg-brand', className)}>
+      <div className="grid-pattern pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
+      <NetworkArt className="pointer-events-none absolute -right-4 top-1/2 hidden h-[88%] max-h-64 -translate-y-1/2 text-white/70 sm:block" />
+      <div className="relative">{children}</div>
+    </section>
+  );
+}
+
+export function NetworkArt({ className }: { className?: string }) {
+  const nodes: [number, number, number][] = [[60, 40, 5], [150, 30, 4], [230, 70, 6], [110, 110, 7], [200, 150, 4], [280, 130, 5], [70, 180, 4], [160, 200, 5], [250, 210, 6]];
+  const links = [[0, 1], [1, 2], [0, 3], [1, 3], [3, 4], [2, 5], [4, 5], [3, 6], [6, 7], [4, 7], [7, 8], [5, 8]];
+  return (
+    <svg viewBox="0 0 320 240" className={className} fill="none" aria-hidden>
+      {links.map(([a, b], i) => <line key={i} x1={nodes[a][0]} y1={nodes[a][1]} x2={nodes[b][0]} y2={nodes[b][1]} stroke="currentColor" strokeOpacity=".35" strokeWidth="1.2" />)}
+      {nodes.map(([x, y, r], i) => (
+        <g key={i} className="animate-glow" style={{ animationDelay: `${i * 0.35}s` }}>
+          <circle cx={x} cy={y} r={r + 6} fill="currentColor" fillOpacity=".12" />
+          <circle cx={x} cy={y} r={r} fill="currentColor" />
+        </g>
+      ))}
+      <g transform="translate(118 78)"><g className="animate-float">
+        <path d="M32 2l26 11v19c0 17-11 31-26 38C17 63 6 49 6 32V13L32 2z" fill="white" fillOpacity=".18" stroke="white" strokeWidth="2" />
+        <path d="M21 34l8 8 15-16" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      </g></g>
     </svg>
   );
 }
@@ -113,10 +161,10 @@ export function Callout({ tone, title, children }: { tone: keyof typeof calloutS
   );
 }
 
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+export function Stat({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: string; icon?: ReactNode }) {
   return (
-    <Card className="p-4">
-      <div className="text-sm text-muted">{label}</div>
+    <Card className="card-hover p-4">
+      <div className="flex items-center justify-between text-sm text-muted">{label}{icon && <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent-soft text-accent">{icon}</span>}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
     </Card>

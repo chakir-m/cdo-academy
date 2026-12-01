@@ -46,7 +46,7 @@ function highlightPlaceholders(s: string, key: () => number): ReactNode[] {
 }
 
 export function CodeBlock({ code, lang = 'bash', title, copy = true }: { code: string; lang?: string; title?: string; copy?: boolean }) {
-  const { t } = useI18n();
+  const { t, pickS } = useI18n();
   const [done, setDone] = useState(false);
   const lines = code.split('\n');
   const numbered = !!title && title.includes('/') && lines.length > 3;
@@ -62,7 +62,7 @@ export function CodeBlock({ code, lang = 'bash', title, copy = true }: { code: s
   return (
     <figure className="my-4 overflow-hidden rounded-xl border border-line bg-code text-code-ink dark:border-line">
       <figcaption className="flex items-center justify-between gap-3 bg-code-head px-4 py-2 text-xs text-code-muted">
-        <span className="truncate font-mono">{title ?? LABELS[lang] ?? lang}</span>
+        <span className="truncate font-mono">{pickS(title ?? LABELS[lang] ?? lang)}</span>
         {copy && (
           <button onClick={onCopy} className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-sans font-semibold text-code-ink hover:bg-white/10" aria-label={t('copy')}>
             {done ? <Check size={14} /> : <Copy size={14} />} {done ? t('copied') : t('copy')}

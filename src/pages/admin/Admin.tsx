@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Download, Lock, Sparkles, Unlock } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary, demoCohort, demoParticipants, demoQueue } from '../../data/demo';
 import type { Activity } from '../../data/types';
-import { Button, Callout, Card, Chip, PageHeader, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
+import { Button, Callout, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -33,12 +33,16 @@ export function AdminOverview() {
   const hardest = [...opened].sort((a, b) => submissionRate(a) - submissionRate(b)).slice(0, 4);
   return (
     <>
-      <PageHeader eyebrow={`${t('cohort')}: ${demoCohort.name}`} title={t('adminTitle')} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t('participants')} value={demoParticipants.length} />
-        <Stat label={t('submissionRate')} value={`${rate}%`} />
-        <Stat label={t('toGrade')} value={demoQueue.length} />
-        <Stat label={t('averageScore')} value="—" hint={t('notYetOpen')} />
+      <Hero className="bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-600">
+        <div className="text-sm font-medium text-white/80">{t('cohort')}: {demoCohort.name}</div>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{t('adminTitle')}</h1>
+        <p className="mt-2 max-w-lg text-white/85">{t('toGrade')}: {demoQueue.length} · {t('submissionRate')}: {rate}%</p>
+      </Hero>
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label={t('participants')} value={demoParticipants.length} icon={<UsersIcon size={16} />} />
+        <Stat label={t('submissionRate')} value={`${rate}%`} icon={<SendIcon size={16} />} />
+        <Stat label={t('toGrade')} value={demoQueue.length} icon={<ClipboardList size={16} />} />
+        <Stat label={t('averageScore')} value="—" hint={t('notYetOpen')} icon={<Gauge size={16} />} />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
@@ -47,7 +51,7 @@ export function AdminOverview() {
         </Card>
         <Card className="p-5">
           <div className="mb-3 font-semibold">{t('hardest')}</div>
-          <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex gap-2 text-sm"><span className="font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={submissionRate(a)} /></div>)}</div>
+          <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex items-center gap-2 text-sm"><PartTile id={a.moduleId} size="sm" /><span className="font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={submissionRate(a)} /></div>)}</div>
         </Card>
       </div>
     </>
@@ -58,14 +62,14 @@ export function AdminCourses() {
   const { t, pick } = useI18n();
   return (
     <>
-      <PageHeader title={t('navAdminCourses')}>{t('phaseNote', { n: 3 })}: editing.</PageHeader>
+      <PageHeader title={t('navAdminCourses')}>{t('editingSoon', { n: 3 })}</PageHeader>
       <div className="space-y-4">{courses.map((c) => (
         <Card key={c.id} className="p-5">
           <div className="flex flex-wrap items-center gap-2"><Chip className="font-mono">{c.code}</Chip><span className="font-semibold">{pick(c.title)}</span></div>
           <div className="mt-3 text-sm text-muted">{c.schedule.length} {t('statSessions')} · {c.moduleIds.length} {t('statModules')} · {c.exam.questions} {t('questions')} / {c.exam.minutes} min</div>
         </Card>))}
         <Card className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
-          <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">Slides</th><th className="px-4 py-2">{t('moduleActivities')}</th></tr></thead>
+          <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('slidesCol')}</th><th className="px-4 py-2">{t('moduleActivities')}</th></tr></thead>
           <tbody>{modules.map((m) => <tr key={m.id} className="border-t border-line"><td className="px-4 py-2 font-mono font-semibold">{m.id}</td><td className="px-4 py-2">{pick(m.title)}</td><td className="px-4 py-2 tabular-nums">{m.slides}</td><td className="px-4 py-2">{m.activityIds.join(', ')}</td></tr>)}</tbody>
         </table></Card>
       </div>
@@ -97,7 +101,7 @@ export function AdminActivities() {
         return (
           <Card key={m.id} className="overflow-hidden">
             <div className="flex flex-wrap items-center gap-3 border-b border-line bg-raised/60 px-4 py-3">
-              <span className="font-mono font-semibold">{m.id}</span><span className="flex-1 font-semibold">{pick(m.title)}</span>
+              <PartTile id={m.id} size="sm" /><span className="flex-1 font-semibold">{pick(m.title)}</span>
               <Button variant="secondary" className="py-1.5" onClick={() => setOpened(acts.map((a) => a.id), !allOpen)}>{allOpen ? <><Lock size={15} /> {t('closeAll')}</> : <><Unlock size={15} /> {t('openModule')}</>}</Button>
             </div>
             <ul className="divide-y divide-line">{acts.map((a) => (
@@ -129,7 +133,7 @@ export function AdminGrading() {
   const toast = useToast();
   const item = demoQueue[sel];
   const a = activityById(item.activity)!;
-  const rubric = ['Accuracy of findings', 'Evidence and justification', 'Detection / control proposed', 'Clarity of communication'];
+  const rubric = [t('rub1'), t('rub2'), t('rub3'), t('rub4')];
   return (
     <>
       <PageHeader title={t('navAdminGrading')}>{t('toGrade')}: {demoQueue.length}</PageHeader>
@@ -140,7 +144,7 @@ export function AdminGrading() {
         <Card className="p-5">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{item.participant}</span><StatusChip status="submitted" /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)}</div>
-          <div className="mt-4 rounded-lg border border-dashed border-line p-4 text-sm text-muted">The participant’s answers appear here, question by question, next to the answer key (loaded from the private `keys` collection, phase 4).</div>
+          <div className="mt-4 rounded-lg border border-dashed border-line p-4 text-sm text-muted">{t('gradingNote')}</div>
           <div className="mt-5 font-semibold">{t('rubric')}</div>
           <div className="mt-2 space-y-2">{rubric.map((r) => (
             <div key={r} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{r}</span>
@@ -164,7 +168,7 @@ export function AdminParticipants() {
   const rows = demoParticipants.filter((p) => (p.name + p.organisation).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <PageHeader title={t('navAdminParticipants')}>{demoCohort.name} · fictional people</PageHeader>
+      <PageHeader title={t('navAdminParticipants')}>{demoCohort.name} · {t('fictional')}</PageHeader>
       <div className="mb-4 flex flex-wrap gap-3"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-full max-w-xs rounded-lg border border-line bg-surface px-3 py-2 text-sm" /><Button variant="secondary" onClick={toast.ping}><Download size={16} /> {t('export')} CSV</Button></div>
       <Card className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm">
         <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('progress')}</th><th className="px-4 py-2">{t('status')}</th><th className="px-4 py-2">{t('actions')}</th></tr></thead>
@@ -189,9 +193,9 @@ export function AdminBank() {
   const total = bankSummary.reduce((s, b) => s + b.total, 0);
   return (
     <>
-      <PageHeader title={t('navAdminBank')}>{total} {t('questions')}. The questions and answers stay private: they are loaded from Firestore for the professor only (phase 4).</PageHeader>
+      <PageHeader title={t('navAdminBank')}>{t('bankNote', { n: total })}</PageHeader>
       <Card className="overflow-x-auto"><table className="w-full min-w-[480px] text-sm">
-        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('core')}</th><th className="px-4 py-2">{t('deep')}</th><th className="px-4 py-2">Total</th><th className="px-4 py-2 w-1/3" /></tr></thead>
+        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('core')}</th><th className="px-4 py-2">{t('deep')}</th><th className="px-4 py-2">{t('total')}</th><th className="px-4 py-2 w-1/3" /></tr></thead>
         <tbody>{bankSummary.map((b) => (
           <tr key={b.part} className="border-t border-line"><td className="px-4 py-2 font-mono font-semibold">P{b.part}</td><td className="px-4 py-2 tabular-nums">{b.core}</td><td className="px-4 py-2 tabular-nums">{b.deep}</td><td className="px-4 py-2 font-semibold tabular-nums">{b.total}</td>
             <td className="px-4 py-2"><div className="flex h-2 overflow-hidden rounded-full bg-raised"><div className="bg-accent" style={{ width: `${pct(b.core, 30)}%` }} /><div className="bg-accent/40" style={{ width: `${pct(b.deep, 30)}%` }} /></div></td></tr>))}</tbody>
@@ -242,8 +246,8 @@ export function AdminSettings() {
       <div className="grid max-w-read gap-4">
         <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO Academy</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
-        <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">English (default) · Français</p></Card>
-        <Callout tone="instructor">{t('phaseNote', { n: 4 })}: Firebase project, App Check, professor account.</Callout>
+        <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">{t('langList')}</p></Card>
+        <Callout tone="instructor">{t('settingsFirebase', { n: 4 })}</Callout>
       </div>
     </>
   );

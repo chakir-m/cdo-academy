@@ -10,7 +10,7 @@ export function ContentRenderer({ blocks, answers, onAnswer, readOnly }: { block
 }
 
 function BlockView({ b, answers, onAnswer, readOnly }: { b: Block; answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean }) {
-  const { pick } = useI18n();
+  const { pick, pickS } = useI18n();
   switch (b.type) {
     case 'h2': return <h2 id={b.id} className="mt-10 mb-3 scroll-mt-24 text-[22px] font-semibold tracking-tight">{pick(b.text)}</h2>;
     case 'h3': return <h3 id={b.id} className="mt-6 mb-2 text-lg font-semibold">{pick(b.text)}</h3>;
@@ -26,7 +26,7 @@ function BlockView({ b, answers, onAnswer, readOnly }: { b: Block; answers?: Ans
       <div className="my-4 overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-left text-[15px]">
           <thead className="bg-raised"><tr>{b.head.map((h, i) => <th key={i} className="px-3 py-2 font-semibold">{pick(h)}</th>)}</tr></thead>
-          <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className="px-3 py-2 align-top">{c}</td>)}</tr>)}</tbody>
+          <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className="px-3 py-2 align-top">{pickS(c)}</td>)}</tr>)}</tbody>
         </table>
       </div>
     );
