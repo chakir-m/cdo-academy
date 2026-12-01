@@ -4,6 +4,7 @@ import { p31Content } from './content/p31';
 import { p41Content } from './content/p41';
 import { p21Content } from './content/p21';
 import { p11Content } from './content/p11';
+import { p42Content } from './content/p42';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -47,7 +48,8 @@ export const activities: Activity[] = [
     title: { en: 'LAB1: defending the architecture' },
     summary: { en: 'Segment a network with an NGFW, then see how a simple rule hides a server from an attacker and how logging reveals the scan.' },
     time: { en: '30–45 min' }, level: { en: 'Intermediate' },
-    tools: ['FortiGate NGFW', 'Nmap'], files: [], hasKey: false,
+    tools: ['PNETLab', 'FortiGate NGFW', 'Kali Linux', 'Ubuntu Server', 'Nmap'], files: [], hasKey: false,
+    content: p42Content,
   },
   {
     id: 'P5-1', moduleId: 'P5', kind: 'usecase', mode: 'interactive',
