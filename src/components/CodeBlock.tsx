@@ -87,7 +87,7 @@ export function CodeBlock({ code, lang = 'bash', title, copy = true }: { code: s
 export function OutputBlock({ code }: { code: string }) {
   const { t } = useI18n();
   return (
-    <figure className="my-3 overflow-hidden rounded-xl border border-line bg-[#1E293B] text-code-ink">
+    <figure className="my-3 overflow-hidden rounded-xl border border-line bg-[#292524] text-code-ink">
       <figcaption className="px-4 pt-2 text-xs font-semibold uppercase tracking-wide text-code-muted">{t('output')}</figcaption>
       <pre className="overflow-x-auto px-4 pb-3 pt-1 font-mono text-[14px] leading-[1.55]"><code>{code}</code></pre>
     </figure>

@@ -94,7 +94,7 @@ export function ProgressRing({ value, size = 64, light }: { value: number; size?
   const id = useId().replace(/:/g, '');
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${value}%`}>
-      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={light ? '#fff' : 'rgb(var(--accent))'} /><stop offset="1" stopColor={light ? '#E0F2FE' : 'rgb(var(--accent2))'} /></linearGradient></defs>
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={light ? '#fff' : 'rgb(var(--accent))'} /><stop offset="1" stopColor={light ? '#FFEDD5' : 'rgb(var(--accent2))'} /></linearGradient></defs>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" className={light ? 'stroke-white/20' : 'stroke-raised'} />
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" strokeLinecap="round" stroke={`url(#${id})`}
         strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: 'stroke-dashoffset 1s cubic-bezier(.2,.7,.2,1)' }} />

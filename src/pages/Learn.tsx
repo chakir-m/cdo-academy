@@ -75,7 +75,7 @@ export function Dashboard() {
       <div className="stagger grid gap-4 md:grid-cols-3">
         <MiniList title={t('pendingSubmissions')} items={pending} icon={<Hourglass size={16} />} tone="bg-amber-500/15 text-amber-600 dark:text-amber-300" />
         <MiniList title={t('releasedCorrections')} items={released} icon={<CheckCheck size={16} />} tone="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" />
-        <MiniList title={t('upcoming')} items={upcoming} icon={<CalendarDays size={16} />} tone="bg-violet-500/15 text-violet-600 dark:text-violet-300" />
+        <MiniList title={t('upcoming')} items={upcoming} icon={<CalendarDays size={16} />} tone="bg-rose-500/15 text-rose-600 dark:text-rose-300" />
       </div>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <Card className="p-5 md:col-span-2">
@@ -88,7 +88,7 @@ export function Dashboard() {
             </Link>))}</div>
         </Card>
         <div className="space-y-4">
-          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
+          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
           <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{demoCertificate.number} →</Link></Card>
         </div>
       </div>
@@ -119,7 +119,7 @@ export function Courses() {
         const labs = acts.filter((a) => a.kind === 'lab').length;
         return (
           <Card key={c.id} className="card-hover flex flex-col overflow-hidden">
-            <div className={cx('relative h-32 overflow-hidden bg-gradient-to-br', c.id === 'cdo-5day' ? 'from-cyan-500 via-sky-600 to-violet-600' : 'from-violet-600 via-fuchsia-600 to-rose-500')}>
+            <div className={cx('relative h-32 overflow-hidden bg-gradient-to-br', c.id === 'cdo-5day' ? 'from-orange-500 via-red-600 to-rose-800' : 'from-stone-800 via-stone-700 to-orange-600')}>
               <div className="grid-pattern absolute inset-0" />
               <span className="absolute left-5 top-5 rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold text-white backdrop-blur">{c.code}</span>
               <span className="absolute -bottom-6 right-4 text-[88px] font-bold leading-none text-white/20">{c.schedule.length}{t('daysShort')}</span>

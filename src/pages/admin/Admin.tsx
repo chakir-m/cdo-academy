@@ -34,7 +34,7 @@ export function AdminOverview() {
   const hardest = [...opened].sort((a, b) => submissionRate(a) - submissionRate(b)).slice(0, 4);
   return (
     <>
-      <Hero className="bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-600">
+      <Hero className="bg-gradient-to-br from-stone-800 via-red-800 to-orange-600">
         <div className="text-sm font-medium text-white/80">{t('cohort')}: {demoCohort.name}</div>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{t('adminTitle')}</h1>
         <p className="mt-2 max-w-lg text-white/85">{t('toGrade')}: {demoQueue.length} · {t('submissionRate')}: {rate}%</p>
