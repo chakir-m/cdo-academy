@@ -7,6 +7,7 @@ import { p11Content } from './content/p11';
 import { p42Content } from './content/p42';
 import { p51Content } from './content/p51';
 import { p61Content } from './content/p61';
+import { p62Content } from './content/p62';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
@@ -79,7 +80,8 @@ export const activities: Activity[] = [
     id: 'P6-2', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
     title: { en: 'SOC exercise 2: you are the Tier 1 analyst' },
     summary: { en: 'Five alerts on your shift: prioritise them, triage the top one, decide what to escalate and write the escalation message.' },
-    time: { en: '20 min individual + group debate' }, tools: ['SIEM', 'EDR', 'Threat intelligence'], files: [], hasKey: false,
+    time: { en: '20 min individual + group debate' }, tools: ['SIEM', 'EDR', 'Threat intelligence', 'Firewall'], files: [], hasKey: false,
+    content: p62Content,
   },
   {
     id: 'P6-3', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
