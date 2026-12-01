@@ -1,5 +1,11 @@
 import type { Course, Module } from './types';
 import { p1Content } from './content/p1';
+import { p2Content } from './content/p2';
+import { p3Content } from './content/p3';
+import { p4Content } from './content/p4';
+import { p5Content } from './content/p5';
+import { p6Content } from './content/p6';
+import { p7Content } from './content/p7';
 
 // Sources: P0_5Day_Program_Outline, P0_Executive_Certificate_Outline, the P1–P7 decks,
 // and the UM6P syllabus (prerequisites).
@@ -98,6 +104,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'AI-enabled phishing and deepfakes' }, { en: 'Evasion, poisoning and prompt injection' }, { en: 'MITRE ATLAS and OWASP LLM Top 10' }, { en: 'Anomaly detection and UEBA' }, { en: 'AI-powered SOAR and SOC copilots' }],
     activityIds: ['P2-1'],
+    content: p2Content,
   },
   {
     id: 'P3', number: 3, slides: 39,
@@ -112,6 +119,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'IT vs OT and the Purdue model' }, { en: 'Modbus and DNP3 attacks' }, { en: 'ATT&CK for ICS v20' }, { en: 'IEC 62443 zones and conduits' }, { en: 'Stuxnet, Ukraine 2015, TRITON, Colonial Pipeline, FrostyGoop' }],
     activityIds: ['P3-1'],
+    content: p3Content,
   },
   {
     id: 'P4', number: 4, slides: 36,
@@ -125,6 +133,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'Legacy perimeter vs defense in depth' }, { en: 'Zones, visibility and containment' }, { en: 'Micro-segmentation' }, { en: 'Cloud network controls' }, { en: 'Maturity model' }],
     activityIds: ['P4-1', 'P4-2'],
+    content: p4Content,
   },
   {
     id: 'P5', number: 5, slides: 41,
@@ -139,33 +148,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'NIST SP 800-207 and CISA five pillars' }, { en: 'Deployment models and ZT vs VPN' }, { en: 'Threats to Zero Trust' }, { en: 'Maturity roadmap and BeyondCorp' }, { en: 'IAM, AAA, MFA and SSO' }],
     activityIds: ['P5-1', 'P5-2'],
-    content: [
-      { type: 'h2', id: 'idea', text: { en: 'The key idea' } },
-      { type: 'p', text: { en: 'Before Zero Trust, being inside the network meant being trusted. With Zero Trust, inside is still suspicious: every request is evaluated as if it came from the internet. Zero Trust is an architecture, not a product.' } },
-      { type: 'callout', tone: 'tip', text: { en: '“VPN is a castle gate. ZTNA is a bouncer at every single door.” You show your ID at the HR door, then again at finance, then again at the database.' } },
-      { type: 'h2', id: 'nist', text: { en: 'NIST SP 800-207 in one picture' } },
-      { type: 'table', head: [{ en: 'Component' }, { en: 'Role' }], rows: [
-        ['Policy Engine (PE)', 'Decides whether a request is granted, using identity, device health, location, behaviour and data sensitivity.'],
-        ['Policy Administrator (PA)', 'Turns the decision into action: configures the enforcement point for this session.'],
-        ['Policy Enforcement Point (PEP)', 'Sits in the data path and opens or closes the session. It can be an agent, an API gateway or a firewall.'],
-      ] },
-      { type: 'h2', id: 'pillars', text: { en: 'The five CISA pillars' } },
-      { type: 'list', items: [
-        { en: 'Identity: verify every user, device and application with strong authentication.' },
-        { en: 'Devices: allow only compliant, healthy devices.' },
-        { en: 'Networks: segment so that users reach only what their role needs.' },
-        { en: 'Applications and workloads: limit privileges, update, monitor.' },
-        { en: 'Data: classify and encrypt, with least-privilege access.' },
-      ] },
-      { type: 'h2', id: 'roadmap', text: { en: 'Maturity roadmap' } },
-      { type: 'table', head: [{ en: 'Phase' }, { en: 'What you do' }], rows: [
-        ['1 · Months 1–6', 'Inventory everything, enable logging, find all assets.'],
-        ['2 · Months 6–12', 'Enforce MFA for all users, segment critical assets, patch.'],
-        ['3 · Year 1–2', 'Deploy ZTNA to replace VPN, device compliance, automated containment.'],
-        ['4 · Year 2+', 'Continuous risk scoring, just-in-time access, adaptive policies.'],
-      ] },
-      { type: 'callout', tone: 'checkpoint', text: { en: 'Before LAB2: can you explain in one sentence why a VPN grants network access while ZTNA grants application access?' } },
-    ],
+    content: p5Content,
   },
   {
     id: 'P6', number: 6, slides: 116,
@@ -179,6 +162,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'Blue, Red and Purple teams' }, { en: 'SOC design and maturity' }, { en: 'SIEM, IDS and threat intelligence' }, { en: 'Threat hunting, SOAR and XDR' }, { en: 'Digital forensics and honeypots' }],
     activityIds: ['P6-1', 'P6-2', 'P6-3'],
+    content: p6Content,
   },
   {
     id: 'P7', number: 7, slides: 18,
@@ -191,6 +175,7 @@ export const modules: Module[] = [
     ],
     topics: [{ en: 'Playbook workshop' }, { en: 'Phishing, ransomware, pass-the-hash, insider' }, { en: 'Next-generation SOC' }, { en: 'Mini SOC capstone (LAB3)' }],
     activityIds: ['P7-1', 'P7-2', 'P7-3', 'P7-4', 'P7-5'],
+    content: p7Content,
   },
 ];
 

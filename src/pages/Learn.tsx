@@ -224,7 +224,7 @@ export function ModulePage() {
       </Hero>
       {untranslated(m.summary) && <p className="-mt-3 mb-5 text-xs text-muted">{t('notTranslated')}</p>}
       <div className="grid gap-8 lg:grid-cols-[1fr_15rem]">
-        <div>
+        <div className="min-w-0">
           <div className="grid gap-4 sm:grid-cols-2">
             <Card className="p-5"><div className="mb-2 font-semibold">{t('moduleObjectives')}</div><ul className="list-disc space-y-1 pl-5 text-sm">{m.objectives.map((o, i) => <li key={i}>{pick(o)}</li>)}</ul></Card>
             <Card className="p-5"><div className="mb-2 font-semibold">{t('moduleTopics')}</div>

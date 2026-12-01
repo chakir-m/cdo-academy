@@ -241,7 +241,7 @@ export function AdminCohorts() {
 
 export function AdminSettings() {
   const { t, pick } = useI18n();
-  const { slideLinks, setSlideLink } = useSession();
+  const { slideLinks, setSlideLink, docLinks, setDocLink } = useSession();
   return (
     <>
       <PageHeader title={t('navAdminSettings')} />
@@ -253,6 +253,15 @@ export function AdminSettings() {
           <div className="mt-4 space-y-2">{modules.map((m) => (
             <label key={m.id} className="flex items-center gap-3"><PartTile id={m.id} size="sm" /><span className="sr-only">{pick(m.title)}</span>
               <input type="url" placeholder="https://drive.google.com/…" value={slideLinks[m.id] ?? ''} onChange={(e) => setSlideLink(m.id, e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" /></label>))}</div>
+          <p className="mt-3 text-xs text-muted">{t('demoAction')}</p>
+        </Card>
+        <Card className="p-5"><div className="font-semibold">{t('settingsDocs')}</div><p className="mt-1 text-sm text-muted">{t('settingsDocsText')}</p>
+          <div className="mt-4 space-y-4">{modules.map((m) => { const list = activities.filter((x) => x.moduleId === m.id); return list.length === 0 ? null : (
+            <div key={m.id}><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><PartTile id={m.id} size="sm" /> {pick(m.title)}</div>
+              <div className="space-y-2 pl-8">{list.map((x) => (
+                <label key={x.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="w-56 shrink-0 truncate text-sm"><span className="font-mono text-xs text-muted">{x.id}</span> {pick(x.title)}</span>
+                  <input type="url" placeholder="https://drive.google.com/…" value={docLinks[x.id] ?? ''} onChange={(e) => setDocLink(x.id, e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" /></label>))}</div>
+            </div>); })}</div>
           <p className="mt-3 text-xs text-muted">{t('demoAction')}</p>
         </Card>
         <Callout tone="instructor">{t('settingsFirebase', { n: 4 })}</Callout>

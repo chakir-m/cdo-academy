@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { Download, EyeOff, FileText, Lock, Save, Send, Wrench } from 'lucide-react';
+import { Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, Save, Send, Wrench } from 'lucide-react';
+import { toneOf } from '../lib/theme';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { moduleById } from '../data/courses';
-import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip } from '../components/ui';
+import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip, cx } from '../components/ui';
 import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
 
@@ -64,10 +65,11 @@ export default function ActivityPage() {
       ) : (
         <div className="grid gap-8 lg:grid-cols-[1fr_15rem]">
           <div className="min-w-0">
+            <DocsCard activityId={a.id} moduleId={a.moduleId} />
             {(a.tools.length > 0 || a.files.length > 0) && (
               <div className="mb-6 grid max-w-read gap-4 sm:grid-cols-2">
                 {a.tools.length > 0 && <Card className="p-4"><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench size={16} /> {t('tools')}</div><div className="flex flex-wrap gap-1.5">{a.tools.map((x) => <Chip key={x}>{pickS(x)}</Chip>)}</div></Card>}
-                {a.files.length > 0 && <Card className="p-4"><div className="mb-2 text-sm font-semibold">{t('downloads')}</div><ul className="space-y-1.5">{a.files.map((f) => (
+                {a.files.length > 0 && <Card className="p-4"><div className="mb-2 text-sm font-semibold">{t('supportFiles')}</div><ul className="space-y-1.5">{a.files.map((f) => (
                   <li key={f.path}><a href={f.path} download className="flex items-center gap-2 text-sm hover:text-accent"><Download size={15} className="shrink-0 text-accent" /><span className="truncate font-mono text-[13px]">{f.name}</span><span className="ml-auto shrink-0 text-xs text-muted">{f.size}</span></a></li>))}</ul></Card>}
               </div>
             )}
@@ -101,5 +103,20 @@ export default function ActivityPage() {
         </div>, document.body,
       )}
     </>
+  );
+}
+
+function DocsCard({ activityId, moduleId }: { activityId: string; moduleId: string }) {
+  const { t } = useI18n();
+  const { docLinks } = useSession();
+  const raw = docLinks[activityId] ?? '';
+  const url = /^https:\/\//.test(raw) ? raw : '';
+  return (
+    <Card className="mb-4 flex max-w-read flex-col gap-4 p-5 sm:flex-row sm:items-center">
+      <span className={cx('grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(moduleId).grad)}><FolderLock size={22} /></span>
+      <div className="min-w-0 flex-1"><div className="font-semibold">{t('handoutTitle')}</div><div className="text-sm text-muted">{t('handoutText')}</div></div>
+      {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{t('openHandout')} <ExternalLink size={15} /></a>
+        : <span className="text-sm text-muted">{t('slidesNotSet')}</span>}
+    </Card>
   );
 }

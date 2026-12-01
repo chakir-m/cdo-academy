@@ -253,6 +253,12 @@ export const en = {
   slidesNotSet: 'Your professor will add the link.',
   settingsSlides: 'Slide folders (private links)',
   settingsSlidesText: 'Paste the Google Drive link of each Part’s slides, shared only with the cohort. Participants see an “Open the slides” button on the Part page.',
+  handoutTitle: 'Handout and files (private)',
+  handoutText: 'The PDF handout and the zip of lab files, shared with your cohort on Google Drive.',
+  openHandout: 'Open the documents',
+  supportFiles: 'Small support files',
+  settingsDocs: 'Activity documents (private links)',
+  settingsDocsText: 'Paste the Google Drive link of each activity’s folder (PDF handout and zip files), shared only with the cohort. Participants see an “Open the documents” button on the activity page.',
 };
 
 export type Dict = typeof en;
@@ -495,4 +501,10 @@ export const fr: Partial<Dict> = {
   slidesNotSet: 'Votre professeur ajoutera le lien.',
   settingsSlides: 'Dossiers des diapositives (liens privés)',
   settingsSlidesText: 'Collez le lien Google Drive des diapositives de chaque partie, partagé uniquement avec la promotion. Les participants voient un bouton « Ouvrir les diapositives » sur la page de la partie.',
+  handoutTitle: 'Énoncé et fichiers (privés)',
+  handoutText: 'L’énoncé PDF et le zip des fichiers du lab, partagés avec votre promotion sur Google Drive.',
+  openHandout: 'Ouvrir les documents',
+  supportFiles: 'Petits fichiers d’appui',
+  settingsDocs: 'Documents des activités (liens privés)',
+  settingsDocsText: 'Collez le lien Google Drive du dossier de chaque activité (énoncé PDF et fichiers zip), partagé uniquement avec la promotion. Les participants voient un bouton « Ouvrir les documents » sur la page de l’activité.',
 };
