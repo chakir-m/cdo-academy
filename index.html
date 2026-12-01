@@ -8,7 +8,21 @@
     <title>CDO Academy</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p id="boot-msg" style="font-family:system-ui,sans-serif;text-align:center;margin-top:30vh;color:#78716c">Loading CDO Academy… / Chargement…</p></div>
+    <script>
+      // A browser can keep an old copy of this page after a new version is published, and that copy points to files
+      // that no longer exist, which leaves a blank page. If the app has not started after 6 s, reload once without the cache.
+      setTimeout(function () {
+        if (!document.getElementById('boot-msg')) return;
+        var k = 'cdo-boot-reload';
+        try { if (sessionStorage.getItem(k)) throw 0; sessionStorage.setItem(k, '1'); } catch (e) {
+          document.getElementById('boot-msg').innerHTML = 'The page did not load. <a href="' + location.pathname + '?v=' + Date.now() + location.hash + '">Reload</a> / La page ne s’est pas chargée. Rechargez.';
+          return;
+        }
+        location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+      }, 6000);
+      window.addEventListener('load', function () { setTimeout(function () { if (!document.getElementById('boot-msg')) try { sessionStorage.removeItem('cdo-boot-reload'); } catch (e) {} }, 1000); });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
