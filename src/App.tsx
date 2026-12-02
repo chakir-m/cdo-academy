@@ -1,5 +1,6 @@
 import type { MenuId } from './lib/data';
 import { AdminSurvey, SurveyPage } from './pages/Survey';
+import { AdminLog } from './pages/admin/Attempts';
 import { AdminAttendance, AttendanceSheet } from './pages/admin/Attendance';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ExamReportPage } from './pages/admin/ExamReport';
@@ -47,6 +48,7 @@ function Gate() {
           <Route path="/admin/live" element={<AdminLive />} />
           <Route path="/admin/attendance" element={<AdminAttendance />} />
           <Route path="/admin/survey" element={<AdminSurvey />} />
+          <Route path="/admin/log" element={<AdminLog />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
           <Route path="/admin/exams" element={<AdminExams />} />
           <Route path="/admin/certificates" element={<AdminCertificates />} />

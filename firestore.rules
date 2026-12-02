@@ -88,6 +88,36 @@ service cloud.firestore {
       allow delete: if isProfessor();
     }
 
+    match /allowance/{id} {
+      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if isProfessor()
+        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'max', 'updatedAt'])
+        && id == request.resource.data.uid + '__' + request.resource.data.activityId
+        && request.resource.data.max is int && request.resource.data.max >= 0 && request.resource.data.max <= 100;
+      allow delete: if isProfessor();
+    }
+
+    // history/{id}: earlier attempts, never changed or deleted (audit trail). The participant writes the copy of
+    // their own submitted attempt when starting a new one; the professor writes one before reopening, resetting or invalidating.
+    match /history/{id} {
+      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if (isProfessor() || (isApproved()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.action == 'new-attempt'
+          && get(/databases/$(database)/documents/submissions/$(request.auth.uid + '__' + request.resource.data.activityId)).data.answersJson == request.resource.data.answersJson
+          && id == request.auth.uid + '__' + request.resource.data.activityId + '__a' + string(request.resource.data.attempt) + '__' + string(request.resource.data.submittedAt.toMillis())))
+        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'attempt', 'answersJson', 'status', 'submittedAt', 'grade', 'action', 'by', 'at'])
+        && request.resource.data.action in ['new-attempt', 'reopen', 'reset', 'invalidate']
+        && request.resource.data.at == request.time;
+    }
+
+    // log/{id}: the professor's administrative changes (audit log). Append-only.
+    match /log/{id} {
+      allow read: if isProfessor();
+      allow create: if isProfessor() && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['at', 'by', 'action', 'uid', 'activityId', 'details']);
+    }
+
     // attendance/{date}_{am|pm}: professor only.
     match /attendance/{id} {
       allow read: if isProfessor();
@@ -109,7 +139,7 @@ service cloud.firestore {
     // The participant writes their own while the activity is open and until they submit; then it is frozen.
     // The professor reads everything and may reopen (status back to draft). Grading fields come in the next step.
     function validSubmission(d) {
-      return d.keys().hasOnly(['uid', 'activityId', 'answersJson', 'status', 'updatedAt', 'submittedAt'])
+      return d.keys().hasOnly(['uid', 'activityId', 'answersJson', 'status', 'updatedAt', 'submittedAt', 'attempt'])
         && d.keys().hasAll(['uid', 'activityId', 'answersJson', 'status', 'updatedAt'])
         && d.uid == request.auth.uid
         && d.activityId is string && d.activityId.size() <= 10
@@ -119,20 +149,41 @@ service cloud.firestore {
         && (d.status == 'draft' || d.submittedAt == request.time);
     }
 
+    // Extra attempts granted by the professor: allowance/{uid}__{activityId} { uid, activityId, max } (0 = unlimited).
+    // Without one, a participant has a single attempt.
+    function attemptAllowed(sid, n) {
+      let path = /databases/$(database)/documents/allowance/$(sid);
+      return exists(path) && (get(path).data.max == 0 || n <= get(path).data.max);
+    }
+
     match /submissions/{sid} {
       allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if isApproved()
         && validSubmission(request.resource.data)
+        && request.resource.data.get('attempt', 1) == 1
         && sid == request.auth.uid + '__' + request.resource.data.activityId
         && isOpen(request.resource.data.activityId);
 
       allow update: if
+        // Saving a draft, or submitting it.
         (isApproved()
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'draft'
           && validSubmission(request.resource.data)
           && request.resource.data.activityId == resource.data.activityId
+          && request.resource.data.get('attempt', 1) == resource.data.get('attempt', 1)
+          && isOpen(resource.data.activityId))
+        // Starting a new attempt the professor allowed: the submitted attempt is first copied to history.
+        || (isApproved()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'submitted'
+          && validSubmission(request.resource.data)
+          && request.resource.data.status == 'draft'
+          && request.resource.data.activityId == resource.data.activityId
+          && request.resource.data.get('attempt', 1) == resource.data.get('attempt', 1) + 1
+          && attemptAllowed(sid, request.resource.data.get('attempt', 1))
+          && existsAfter(/databases/$(database)/documents/history/$(sid + '__a' + string(resource.data.get('attempt', 1)) + '__' + string(resource.data.submittedAt.toMillis())))
           && isOpen(resource.data.activityId))
         || (isProfessor()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
@@ -146,7 +197,7 @@ service cloud.firestore {
       allow read: if isProfessor()
         || (signedIn() && resource.data.uid == request.auth.uid && resource.data.released == true);
       allow write: if isProfessor()
-        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'grade', 'rubric', 'feedback', 'released', 'gradedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'grade', 'rubric', 'feedback', 'released', 'gradedAt', 'attempt'])
         && request.resource.data.keys().hasAll(['uid', 'activityId', 'grade', 'released'])
         && gid == request.resource.data.uid + '__' + request.resource.data.activityId
         && request.resource.data.grade is number && request.resource.data.grade >= 0 && request.resource.data.grade <= 20

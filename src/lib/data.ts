@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
 import type { ActivityStatus } from '../data/types';
 import type { Answers } from '../components/Content';
@@ -12,7 +12,7 @@ import type { ActivityKey } from './exam';
 
 export interface Submission {
   id: string; uid: string; activityId: string; answersJson: string; status: 'draft' | 'submitted';
-  updatedAt?: Timestamp; submittedAt?: Timestamp;
+  updatedAt?: Timestamp; submittedAt?: Timestamp; attempt?: number;
 }
 export interface Member { id: string; name: string; email: string; organisation: string; status: string; createdAt?: Timestamp }
 
@@ -53,9 +53,9 @@ export const statusOf = (open: boolean, sub?: Submission): ActivityStatus =>
 
 export const parseAnswers = (s?: Submission): Answers => { try { return s ? JSON.parse(s.answersJson) : {}; } catch { return {}; } };
 
-export function saveSubmission(uid: string, activityId: string, answers: Answers, submit: boolean) {
+export function saveSubmission(uid: string, activityId: string, answers: Answers, submit: boolean, attempt = 1) {
   return setDoc(doc(db, 'submissions', `${uid}__${activityId}`), {
-    uid, activityId, answersJson: JSON.stringify(answers), status: submit ? 'submitted' : 'draft',
+    uid, activityId, answersJson: JSON.stringify(answers), status: submit ? 'submitted' : 'draft', ...(attempt > 1 ? { attempt } : {}),
     updatedAt: serverTimestamp(), ...(submit ? { submittedAt: serverTimestamp() } : {}),
   });
 }
@@ -78,11 +78,11 @@ export const setOpen = (ids: string[], open: boolean, cfg?: ActivitiesCfg) => {
     if (!open) return c?.from ? [[i, { from: deleteField() }]] : [];
     return c?.until && c.until.toMillis() <= now ? [[i, { until: deleteField() }]] : [];
   }));
-  return setDoc(doc(db, 'config', 'activities'), { open: Object.fromEntries(ids.map((i) => [i, open])), ...(Object.keys(sch).length ? { schedule: sch } : {}) }, { merge: true });
+  return logged(setDoc(doc(db, 'config', 'activities'), { open: Object.fromEntries(ids.map((i) => [i, open])), ...(Object.keys(sch).length ? { schedule: sch } : {}) }, { merge: true }), open ? 'open' : 'close', { activityId: ids.length === 1 ? ids[0] : undefined, details: ids.length > 1 ? ids.join(', ') : undefined });
 };
 
 export const setSchedule = (id: string, from: Date | null, until: Date | null) =>
-  setDoc(doc(db, 'config', 'activities'), { schedule: { [id]: { from: from ?? deleteField(), until: until ?? deleteField() } } }, { merge: true });
+  logged(setDoc(doc(db, 'config', 'activities'), { schedule: { [id]: { from: from ?? deleteField(), until: until ?? deleteField() } } }, { merge: true }), 'dates', { activityId: id, details: `opens ${from ? from.toLocaleString() : '-'} · closes ${until ? until.toLocaleString() : '-'}` });
 
 // Per-participant access (on top of the opening for everyone):
 // - access/{uid}  { acts: { 'P4-2': true | false } }  written by the professor, read by that participant only.
@@ -105,14 +105,14 @@ export function useAllAccess(enabled: boolean): Record<string, AccessMap> {
 export const setAccess = (uids: string[], aid: string, v: boolean | null) => {
   const batch = writeBatch(db);
   uids.forEach((u) => batch.set(doc(db, 'access', u), { acts: { [aid]: v === null ? deleteField() : v } }, { merge: true }));
-  return batch.commit();
+  return logged(batch.commit(), 'access', { activityId: aid, uid: uids.length === 1 ? uids[0] : undefined, details: `${v === null ? 'like everyone' : v ? 'open for this person' : 'closed for this person'}${uids.length > 1 ? ` (${uids.length} participants)` : ''}` });
 };
 
 // Participant menus the professor can hide: config/ui { hidden: { exam: true, ... } }
 export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate'] as const;
 export type MenuId = typeof MENU_IDS[number];
-export const setMenuHidden = (id: MenuId, hidden: boolean) =>
-  setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true });
+export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
+  setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
 
 export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
   setDoc(doc(db, 'config', 'links'), { [kind]: { [key]: url } }, { merge: true });
@@ -123,7 +123,7 @@ export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
 // - config/release              { rule: { id: manual | immediate | date }, released: { id: true }, date: { id: Timestamp } }
 
 export interface Grade {
-  id: string; uid: string; activityId: string; grade: number; rubric: number[]; feedback: string; released: boolean; gradedAt?: Timestamp;
+  id: string; uid: string; activityId: string; grade: number; rubric: number[]; feedback: string; released: boolean; gradedAt?: Timestamp; attempt?: number;
 }
 export type ReleaseRule = 'manual' | 'immediate' | 'date';
 export interface ReleaseCfg { rule?: Record<string, ReleaseRule>; released?: Record<string, boolean>; date?: Record<string, Timestamp> }
@@ -139,18 +139,67 @@ export function useGrades(uid: string | null, all: boolean): Grade[] {
   return v;
 }
 
-export const saveGrade = (uid: string, activityId: string, g: { grade: number; rubric: number[]; feedback: string; released: boolean }) =>
-  setDoc(doc(db, 'grades', `${uid}__${activityId}`), { uid, activityId, ...g, gradedAt: serverTimestamp() });
+export const saveGrade = (uid: string, activityId: string, g: { grade: number; rubric: number[]; feedback: string; released: boolean; attempt?: number }, previous?: Grade) =>
+  logged(setDoc(doc(db, 'grades', `${uid}__${activityId}`), { uid, activityId, grade: g.grade, rubric: g.rubric, feedback: g.feedback, released: g.released, ...(g.attempt && g.attempt > 1 ? { attempt: g.attempt } : {}), gradedAt: serverTimestamp() }), 'grade', { uid, activityId,
+    details: `${g.grade}/20${g.released ? ', released' : ''}${g.attempt && g.attempt > 1 ? `, attempt ${g.attempt}` : ''}${previous && previous.grade !== g.grade ? ` (was ${previous.grade}/20${(previous.attempt ?? 1) !== (g.attempt ?? 1) ? ` for attempt ${previous.attempt ?? 1}` : ''})` : ''}` });
 
-export const releaseGrades = (ids: string[]) => Promise.all(ids.map((id) => setDoc(doc(db, 'grades', id), { released: true }, { merge: true })));
+export const releaseGrades = (ids: string[]) => logged(Promise.all(ids.map((id) => setDoc(doc(db, 'grades', id), { released: true }, { merge: true }))), 'release grades', { details: `${ids.length} grade(s): ${ids.map((i) => i.split('__')[1]).filter((v, k, a) => a.indexOf(v) === k).join(', ')}` });
+
+// Attempts, history and the audit log (rules in firestore.rules):
+// - allowance/{uid}__{aid}   { uid, activityId, max }  total attempts allowed (0 = unlimited); none = 1 attempt
+// - history/{id}             copy of an earlier attempt: { uid, activityId, attempt, answersJson, status, submittedAt, grade?, action, by, at }
+// - log/{id}                 professor's changes: { at, by, action, uid?, activityId?, details }
+export interface Allowance { id: string; uid: string; activityId: string; max: number }
+export interface HistoryEntry { id: string; uid: string; activityId: string; attempt: number; answersJson: string; status: string; submittedAt?: Timestamp; grade?: number; action: 'new-attempt' | 'reopen' | 'reset' | 'invalidate'; by: string; at?: Timestamp }
+export interface LogEntry { id: string; at?: Timestamp; by: string; action: string; uid?: string; activityId?: string; details?: string }
+export const attemptOf = (x?: { attempt?: number }) => x?.attempt ?? 1;
+
+export function useCol<T>(name: string, enabled: boolean, uid?: string | null): T[] {
+  const [v, setV] = useState<T[]>([]);
+  useEffect(() => {
+    if (!enabled) { setV([]); return; }
+    const q = uid ? query(collection(db, name), where('uid', '==', uid)) : collection(db, name);
+    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T)), () => setV([]));
+  }, [name, enabled, uid]);
+  return v;
+}
+
+export const audit = (by: string, action: string, o: { uid?: string; activityId?: string; details?: string } = {}) =>
+  addDoc(collection(db, 'log'), { at: serverTimestamp(), by: by || PROFESSOR_EMAIL, action, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) }).catch(() => undefined);
+/** Runs a professor change, then records it in the audit log (a failed log write never blocks the change). */
+export const logged = async <T,>(p: Promise<T>, action: string, o: { uid?: string; activityId?: string; details?: string } = {}) => { const r = await p; void audit(PROFESSOR_EMAIL, action, o); return r; };
+
+export const setAllowance = (uid: string, activityId: string, max: number | null) =>
+  max === null ? deleteDoc(doc(db, 'allowance', `${uid}__${activityId}`))
+    : setDoc(doc(db, 'allowance', `${uid}__${activityId}`), { uid, activityId, max, updatedAt: serverTimestamp() });
+
+/** Participant: copy the submitted attempt to history, then start the next one with the same answers. */
+export async function startNewAttempt(sub: Submission) {
+  const n = attemptOf(sub);
+  const ms = sub.submittedAt?.toMillis();
+  if (!ms) throw new Error('not submitted');
+  await setDoc(doc(db, 'history', `${sub.id}__a${n}__${ms}`), { uid: sub.uid, activityId: sub.activityId, attempt: n, answersJson: sub.answersJson, status: sub.status, submittedAt: sub.submittedAt, action: 'new-attempt', by: 'participant', at: serverTimestamp() });
+  await setDoc(doc(db, 'submissions', sub.id), { uid: sub.uid, activityId: sub.activityId, answersJson: sub.answersJson, status: 'draft', attempt: n + 1, updatedAt: serverTimestamp() });
+}
+
+/** Professor: keep a copy in history, then reopen (same attempt), reset (start from blank) or invalidate (remove). */
+export async function profAction(sub: Submission, action: 'reopen' | 'reset' | 'invalidate', by: string, grade?: Grade) {
+  await setDoc(doc(db, 'history', `${sub.id}__a${attemptOf(sub)}__${action}__${Date.now()}`), {
+    uid: sub.uid, activityId: sub.activityId, attempt: attemptOf(sub), answersJson: sub.answersJson, status: sub.status,
+    ...(sub.submittedAt ? { submittedAt: sub.submittedAt } : {}), ...(grade ? { grade: grade.grade } : {}), action, by, at: serverTimestamp(),
+  });
+  if (action === 'reopen') await setDoc(doc(db, 'submissions', sub.id), { status: 'draft' }, { merge: true });
+  else { await deleteDoc(doc(db, 'submissions', sub.id)); if (grade) await deleteDoc(doc(db, 'grades', grade.id)); }
+  await audit(by, action, { uid: sub.uid, activityId: sub.activityId, details: `attempt ${attemptOf(sub)}${grade ? `, grade ${grade.grade}/20 kept in history` : ''}` });
+}
 
 export const reopenSubmission = (uid: string, activityId: string) =>
   setDoc(doc(db, 'submissions', `${uid}__${activityId}`), { status: 'draft' }, { merge: true });
 
 export const setKeyUrl = (activityId: string, url: string) => setDoc(doc(db, 'keys', activityId), { url }, { merge: true });
 
-export const setRelease = (patch: Partial<{ rule: Record<string, ReleaseRule>; released: Record<string, boolean>; date: Record<string, Date> }>) =>
-  setDoc(doc(db, 'config', 'release'), patch, { merge: true });
+export const setRelease = (patch: Partial<{ rule: Record<string, ReleaseRule>; released: Record<string, boolean>; date: Record<string, Date> }>) => logged(
+  setDoc(doc(db, 'config', 'release'), patch, { merge: true }), 'release rule', { details: JSON.stringify(patch, (_k, v) => (v instanceof Date ? v.toLocaleString() : v)).slice(0, 300) });
 
 /** The answer key of one activity (Drive link and per-question corrections), or null if not released to me (the rules decide). */
 export function useKey(activityId: string, enabled: boolean, retrigger: unknown): ActivityKey | null {
@@ -175,4 +224,5 @@ export async function archiveCohort(uids: string[], o: { name: string; rule: Rec
   batch.set(doc(db, 'config', 'exam'), { diagnostic: { open: false }, final: { open: false } }, { merge: true });
   batch.set(doc(db, 'config', 'cohort'), { name: o.name, startedAt: serverTimestamp() });
   await batch.commit();
+  void audit(PROFESSOR_EMAIL, 'new cohort', { details: `${o.name} · ${uids.length} participant(s) archived` });
 }

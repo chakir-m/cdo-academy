@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, Save, Send, Wrench } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, RotateCcw, Save, Send, Wrench } from 'lucide-react';
 import { toneOf } from '../lib/theme';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -10,7 +10,7 @@ import { moduleById } from '../data/courses';
 import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip, cx } from '../components/ui';
 import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
-import { parseAnswers, saveSubmission, useKey } from '../lib/data';
+import { parseAnswers, saveSubmission, startNewAttempt, useCol, useKey, type Allowance, type HistoryEntry } from '../lib/data';
 import { authMessage } from '../lib/auth';
 
 // Answers are saved in Firestore (submissions/{uid}__{activityId}), never in browser storage.
@@ -28,7 +28,13 @@ export default function ActivityPage() {
   const [saveErr, setSaveErr] = useState('');
   const [confirm, setConfirm] = useState(false);
   const loadedFor = useRef<string | null>(null);
-  const myGrade = role === 'participant' ? grades.find((g) => g.activityId === activityId && g.released) : undefined;
+  const myGrade = role === 'participant' ? grades.find((g) => g.activityId === activityId && g.released && (g.attempt ?? 1) === (mine?.attempt ?? 1)) : undefined;
+  const allowances = useCol<Allowance>('allowance', role === 'participant' && !!uid, uid);
+  const myHistory = useCol<HistoryEntry>('history', role === 'participant' && !!uid, uid).filter((h) => h.activityId === activityId);
+  const allow = allowances.find((x) => x.activityId === activityId);
+  const attemptNo = mine?.attempt ?? 1;
+  const canRetry = !!allow && mine?.status === 'submitted' && (allow.max === 0 || attemptNo < allow.max);
+  const [retryErr, setRetryErr] = useState('');
   const key = useKey(activityId, role === 'participant' && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
   const keyUrl = key?.url ?? '';
   const corrections = key?.items && Object.keys(key.items).length ? key.items : undefined;
@@ -41,11 +47,11 @@ export default function ActivityPage() {
   const persist = useCallback(async (submit: boolean) => {
     if (!canSave || !uid) return;
     try {
-      await saveSubmission(uid, activityId, answers, submit);
+      await saveSubmission(uid, activityId, answers, submit, mine?.attempt ?? 1);
       setDirty(false); setSaveErr('');
       setSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     } catch (e) { setSaveErr((e as { code?: string }).code ?? String(e)); }
-  }, [canSave, uid, activityId, answers]);
+  }, [canSave, uid, activityId, answers, mine?.attempt]);
   useEffect(() => { if (!dirty) return; const id = setTimeout(() => void persist(false), 4000); return () => clearTimeout(id); }, [dirty, persist]);
   if (!a) return <Navigate to={`/course/${courseId}`} replace />;
   const m = moduleById(a.moduleId)!;
@@ -110,6 +116,13 @@ export default function ActivityPage() {
                 {key?.notes && pick(key.notes) && <div className="mt-4 border-t border-line pt-3 text-sm"><div className="mb-1 font-semibold">{pick({ en: 'Debrief: what to remember', fr: 'Débriefing : à retenir' })}</div><p className="whitespace-pre-line text-muted">{pick(key.notes)}</p></div>}
               </Card>)}
             {submittedAt && <Callout tone="checkpoint" title={t('submittedTitle')}>{t('submittedText', { time: submittedAt })}</Callout>}
+            {role === 'participant' && (attemptNo > 1 || allow || myHistory.length > 0) && (
+              <Card className="mb-4 flex max-w-read flex-wrap items-center gap-3 p-4">
+                <div className="min-w-0 flex-1 text-sm"><div className="font-semibold">{pick({ en: `Attempt ${attemptNo}`, fr: `Tentative ${attemptNo}` })}{allow ? (allow.max === 0 ? pick({ en: ' · unlimited attempts', fr: ' · tentatives illimitées' }) : pick({ en: ` of ${allow.max}`, fr: ` sur ${allow.max}` })) : ''}</div>
+                  {myHistory.length > 0 && <div className="text-muted">{pick({ en: 'Earlier attempts are kept by the professor.', fr: 'Les tentatives précédentes sont conservées par le professeur.' })} ({myHistory.length})</div>}
+                  {retryErr && <div role="alert" className="text-red-600">{retryErr}</div>}</div>
+                {canRetry && mine && <Button onClick={() => { setRetryErr(''); startNewAttempt(mine).catch((e) => setRetryErr(String(e.code ?? e))); }}><RotateCcw size={16} /> {pick({ en: `Start attempt ${attemptNo + 1}`, fr: `Commencer la tentative ${attemptNo + 1}` })}</Button>}
+              </Card>)}
             {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (

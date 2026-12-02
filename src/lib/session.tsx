@@ -99,7 +99,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (DEMO) return Object.fromEntries(activities.map((a) => [a.id, demoOpened[a.id] ? (demoStatuses[a.id] === 'locked' ? 'available' : demoStatuses[a.id]) : 'locked']));
     if (role === 'professor') return Object.fromEntries(activities.map((a) => [a.id, 'available' as ActivityStatus]));
     const mine = Object.fromEntries(submissions.map((s) => [s.activityId, s]));
-    const graded = new Set(grades.filter((g) => g.released).map((g) => g.activityId));
+    // A released grade counts only for the attempt it was given to, while that attempt is submitted.
+    const graded = new Set(grades.filter((g) => g.released && mine[g.activityId]?.status === 'submitted' && (g.attempt ?? 1) === (mine[g.activityId]?.attempt ?? 1)).map((g) => g.activityId));
     return Object.fromEntries(activities.map((a) => [a.id, graded.has(a.id) ? 'corrected' : statusOf(effectiveOpen(opened, myAccess?.acts, a.id), mine[a.id])]));
   }, [role, submissions, opened, demoOpened, grades, myAccess]);
 

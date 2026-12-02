@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
+import { logged } from './data';
 import { courseById } from '../data/courses';
 import type { L10n } from '../data/types';
 
@@ -63,7 +64,7 @@ export const useMine = <T,>(coll: string, uid: string | null, all: boolean, extr
 
 export const useBank = (enabled: boolean) => useLive<BankQ>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
 
-export const setExamCfg = (patch: ExamCfg) => setDoc(doc(db, 'config', 'exam'), patch, { merge: true });
+export const setExamCfg = (patch: ExamCfg) => logged(setDoc(doc(db, 'config', 'exam'), patch, { merge: true }), 'exam settings', { details: JSON.stringify(patch).slice(0, 300) });
 
 const shuffle = <T,>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -96,7 +97,7 @@ export const submitAttempt = (uid: string, examId: ExamId) =>
 
 /** A new attempt for one participant: removes the attempt, the result and the paper, so a fresh paper is drawn. */
 export async function resetAttempt(id: string) {
-  await Promise.all(['attempts', 'results', 'papers'].map((c) => deleteDoc(doc(db, c, id))));
+  await logged(Promise.all(['attempts', 'results', 'papers'].map((c) => deleteDoc(doc(db, c, id)))), 'exam new attempt', { uid: id.split('__')[0], details: id.split('__')[1] });
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */
@@ -125,7 +126,7 @@ export async function releaseResults(examId: ExamId, ids: string[], released: bo
   ids.forEach((id) => batch.update(doc(db, 'results', id), { released }));
   // Tells open participant pages to look again for their result.
   batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
-  if (ids.length) await batch.commit();
+  if (ids.length) await logged(batch.commit(), released ? 'release exam results' : 'withdraw exam results', { details: `${examId} · ${ids.length} result(s)` });
 }
 
 // Certificates. Numbers carry a random part so that nobody can list them by counting.
@@ -135,9 +136,9 @@ export function newCertNumber(year = new Date().getFullYear()) {
   const s = Array.from(r, (x) => ALPHABET[x % ALPHABET.length]).join('');
   return `CDO-${year}-${s.slice(0, 4)}-${s.slice(4)}`;
 }
-export const issueCertificate = (c: Omit<Certificate, 'id' | 'issuedAt'>) =>
-  setDoc(doc(db, 'certificates', newCertNumber()), { ...c, issuedAt: serverTimestamp() });
-export const revokeCertificate = (number: string) => deleteDoc(doc(db, 'certificates', number));
+export const issueCertificate = (c: Omit<Certificate, 'id' | 'issuedAt'>) => { const n = newCertNumber();
+  return logged(setDoc(doc(db, 'certificates', n), { ...c, issuedAt: serverTimestamp() }), 'issue certificate', { uid: c.uid, details: n }); };
+export const revokeCertificate = (number: string) => logged(deleteDoc(doc(db, 'certificates', number)), 'revoke certificate', { details: number });
 export async function lookupCertificate(number: string): Promise<Certificate | null> {
   const id = number.trim().toUpperCase();
   if (!/^CDO-\d{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) return null;

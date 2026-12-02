@@ -6,10 +6,11 @@ import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, useBank, useOne, type ExamId } from '../../lib/exam';
 import { useExamData } from './Exams';
+import { AttemptsPanel } from './Attempts';
 import type { Activity } from '../../data/types';
 import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
@@ -266,9 +267,11 @@ export function AdminGrading() {
   const c = useCohort();
   const { grades } = useSession();
   const [tab, setTab] = useState<'todo' | 'done'>('todo');
+  const subOf = (id: string) => c.submissions.find((x) => x.id === id);
   const [selId, setSelId] = useState('');
   const [msg, setMsg] = useState('');
-  const gradeOf = (id: string) => grades.find((g) => g.id === id);
+  // A grade belongs to one attempt: a new attempt goes back to “To grade”.
+  const gradeOf = (id: string) => grades.find((g) => g.id === id && (g.attempt ?? 1) === (subOf(id)?.attempt ?? 1));
   const graded = c.submissions.filter((x) => gradeOf(x.id) && c.members.some((m) => m.id === x.uid));
   const list = tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded;
   const item = list.find((x) => x.id === selId) ?? list[0];
@@ -289,8 +292,8 @@ export function AdminGrading() {
             <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'released', fr: 'publié' }) : pick({ en: 'not released', fr: 'non publié' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 p-5">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
-          <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}</div>
-          <GradeForm key={item.id} sub={item} existing={gradeOf(item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
+          <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
+          <GradeForm key={item.id + (item.attempt ?? 1)} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
           <details className="mt-6 rounded-xl border border-line" open>
             <summary className="cursor-pointer px-4 py-3 font-semibold">{pick({ en: 'Participant’s answers', fr: 'Réponses du participant' })}</summary>
             <div className="border-t border-line p-4">{a.content && <ContentRenderer key={item.id} blocks={a.content} answers={parseAnswers(item)} readOnly />}</div>
@@ -301,7 +304,7 @@ export function AdminGrading() {
   );
 }
 
-function GradeForm({ sub, existing, onSaved, setMsg }: { sub: Submission; existing?: Grade; onSaved: () => void; setMsg: (m: string) => void }) {
+function GradeForm({ sub, existing, previous, onSaved, setMsg }: { sub: Submission; existing?: Grade; previous?: Grade; onSaved: () => void; setMsg: (m: string) => void }) {
   const { t, pick } = useI18n();
   const rubric = [t('rub1'), t('rub2'), t('rub3'), t('rub4')];
   const [r, setR] = useState<number[]>(existing?.rubric ?? [-1, -1, -1, -1]);
@@ -317,12 +320,9 @@ function GradeForm({ sub, existing, onSaved, setMsg }: { sub: Submission; existi
     setMsg('…');
     onSaved(); // move to the Graded tab first, so this form stays on screen when the grade arrives
     try {
-      await saveGrade(sub.uid, sub.activityId, { grade: Math.round(value * 10) / 10, rubric: r.map((x) => Math.max(0, x)), feedback: feedback.trim(), released });
+      await saveGrade(sub.uid, sub.activityId, { grade: Math.round(value * 10) / 10, rubric: r.map((x) => Math.max(0, x)), feedback: feedback.trim(), released, attempt: sub.attempt ?? 1 }, previous);
       setMsg(released ? pick({ en: 'Saved and released to the participant.', fr: 'Enregistré et publié au participant.' }) : pick({ en: 'Saved. Not visible to the participant yet.', fr: 'Enregistré. Pas encore visible par le participant.' }));
     } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
-  };
-  const reopen = async () => {
-    try { await reopenSubmission(sub.uid, sub.activityId); setMsg(pick({ en: 'Reopened: the participant can edit and submit again.', fr: 'Rouvert : le participant peut modifier et soumettre à nouveau.' })); } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
   };
   return (
     <div className="mt-5">
@@ -338,8 +338,9 @@ function GradeForm({ sub, existing, onSaved, setMsg }: { sub: Submission; existi
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button onClick={() => save(true)}>{pick({ en: 'Save and release', fr: 'Enregistrer et publier' })}</Button>
         <Button variant="secondary" onClick={() => save(false)}>{pick({ en: 'Save without releasing', fr: 'Enregistrer sans publier' })}</Button>
-        <Button variant="ghost" onClick={reopen}>{pick({ en: 'Reopen for the participant', fr: 'Rouvrir pour le participant' })}</Button>
       </div>
+      {previous && previous !== existing && (previous.attempt ?? 1) !== (sub.attempt ?? 1) && <p className="mt-2 text-xs text-muted">{pick({ en: `Attempt ${previous.attempt ?? 1} was graded ${previous.grade}/20. Saving replaces it; the earlier grade stays in the activity log.`, fr: `La tentative ${previous.attempt ?? 1} a été notée ${previous.grade}/20. Enregistrer la remplace ; l’ancienne note reste dans le journal des actions.` })}</p>}
+      <AttemptsPanel uid={sub.uid} activityId={sub.activityId} sub={sub} grade={existing ?? previous} onDone={setMsg} />
     </div>
   );
 }
@@ -443,9 +444,15 @@ function PerPerson({ a }: { a: Activity }) {
 /** All activities for one participant (Participants page). */
 function MemberAccess({ m }: { m: Member }) {
   const { pick } = useI18n();
+  const { submissions, grades } = useSession();
+  const [att, setAtt] = useState<string | null>(null);
   return (
-    <div className="grid gap-x-6 gap-y-1.5 py-2 sm:grid-cols-2">{activities.map((a) => (
-      <div key={a.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate"><span className="font-mono text-xs font-semibold text-muted">{a.id}</span> {pick(a.title)}</span><AccessSelect uid={m.id} aid={a.id} label={`${a.id} ${m.name}`} /></div>))}
+    <div className="py-2">
+      <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{activities.map((a) => (
+        <div key={a.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate"><span className="font-mono text-xs font-semibold text-muted">{a.id}</span> {pick(a.title)}</span>
+          <span className="flex shrink-0 items-center gap-1"><button onClick={() => setAtt(att === a.id ? null : a.id)} aria-expanded={att === a.id} className="rounded-md px-1.5 py-1 text-xs text-muted hover:bg-raised hover:text-ink">{pick({ en: 'Attempts', fr: 'Tentatives' })}</button><AccessSelect uid={m.id} aid={a.id} label={`${a.id} ${m.name}`} /></span></div>))}
+      </div>
+      {att && <AttemptsPanel uid={m.id} activityId={att} sub={submissions.find((x) => x.id === `${m.id}__${att}`)} grade={grades.find((g) => g.id === `${m.id}__${att}`)} />}
     </div>
   );
 }
