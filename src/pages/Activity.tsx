@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, RotateCcw, Save, Send, Wrench } from 'lucide-react';
 import { toneOf } from '../lib/theme';
 import { useI18n } from '../lib/i18n';
@@ -18,6 +18,10 @@ import { authMessage } from '../lib/auth';
 
 export default function ActivityPage() {
   const { courseId = 'cdo-5day', activityId = '' } = useParams();
+  // ?s=section-id: open the page at that section (links from other activities).
+  const [search] = useSearchParams();
+  const section = search.get('s');
+  useEffect(() => { if (!section) return; const t = setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); return () => clearTimeout(t); }, [section, activityId]);
   const { t, pick, pickS, lang } = useI18n();
   const { statuses, submissions, uid, role, grades, release } = useSession();
   const a = activityById(activityId);

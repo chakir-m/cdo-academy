@@ -9,12 +9,24 @@ const consider = (items: L10n[]): Block => ({ type: 'list', items });
 
 type PB = { n: string; id: string; mitre: string; tactic: L10n; sev: L10n; title: L10n; scenario: L10n; triage: L10n[] };
 
+// The alert examples for each playbook, in P7-2 · SOC workshop: alert reference (same playbook numbers).
+const ALERTS: Record<string, [string, string][]> = {
+  '01': [['Email gateway', 'Passerelle e-mail'], ['EDR process tree', 'Arbre des processus EDR'], ['SIEM correlation rule', 'Règle de corrélation SIEM']],
+  '02': [['SIEM file activity monitor', 'Surveillance des fichiers SIEM'], ['Shadow copy deletion (pre-encryption stage)', 'Suppression des clichés instantanés (avant chiffrement)'], ['Lateral spread via SMB', 'Propagation latérale via SMB']],
+  '03': [['LSASS memory access (credential theft)', 'Accès à la mémoire de LSASS (vol d’identifiants)'], ['Anomalous Type 3 logons (PtH in action)', 'Connexions de type 3 anormales (PtH en action)'], ['SIEM correlation (dump + lateral = PtH campaign)', 'Corrélation SIEM (vol + latéral = campagne PtH)']],
+};
+const ref = (n: string): Block => ({ type: 'callout', tone: 'checkpoint', title: b('Alerts to use for this playbook', 'Alertes à utiliser pour ce playbook'), text: {
+  en: `Work from the 3 alerts of Playbook ${n} in [P7-2 · SOC workshop: alert reference](/course/cdo-5day/activity/P7-2?s=pb-${n}): ${ALERTS[n].map(([en], i) => `Alert ${i + 1} · ${en}`).join('; ')}. Quote their fields (host, user, rule, time) in your trigger, triage and investigation answers.`,
+  fr: `Appuyez-vous sur les 3 alertes du Playbook ${n} dans [P7-2 · Atelier SOC : référentiel des alertes](/course/cdo-5day/activity/P7-2?s=pb-${n}) : ${ALERTS[n].map(([, fr], i) => `Alerte ${i + 1} · ${fr}`).join(' ; ')}. Citez leurs champs (hôte, utilisateur, règle, heure) dans vos réponses de déclencheur, de tri et d’investigation.`,
+} });
+
 const playbook = (p: PB): Block[] => {
   const k = `p71-${p.n}`;
   return [
     { type: 'h2', id: `pb-${p.n}`, text: p.title },
     { type: 'table', head: [b('Playbook ID', 'ID du playbook'), b('MITRE ATT&CK ID', 'ID MITRE ATT&CK'), b('Tactic', 'Tactique'), b('Severity', 'Gravité'), b('Revision', 'Révision')], rows: [[p.id, p.mitre, p.tactic, p.sev, b('v1.0 · Workshop', 'v1.0 · Atelier')]] },
     { type: 'callout', tone: 'warning', title: b('Scenario', 'Scénario'), text: p.scenario },
+    ref(p.n),
     { type: 'step', n: '1', title: b('Trigger', 'Déclencheur'), blocks: [
       { type: 'p', text: b('Describe the alert or condition that would trigger this playbook. Reference the MITRE technique and the detection source (EDR, SIEM, email gateway, etc.).', 'Décrivez l’alerte ou la condition qui déclencherait ce playbook. Citez la technique MITRE et la source de détection (EDR, SIEM, passerelle e-mail, etc.).') },
       q({ id: `${k}-trig-alert`, kind: 'long', prompt: b('Alert / condition', 'Alerte / condition') }),
@@ -81,7 +93,7 @@ export const p71Content: Block[] = [
     ['6', b('Recovery', 'Rétablissement'), b('Restore normal operations safely: validation, monitoring, communication.', 'Rétablir le fonctionnement normal en sécurité : validation, surveillance, communication.')],
     ['7', b('Post-incident', 'Après l’incident'), b('Lessons learned, detection tuning, playbook updates, stakeholder reporting.', 'Enseignements, ajustement des détections, mise à jour des playbooks, reporting aux parties prenantes.')],
   ] },
-  { type: 'callout', tone: 'tip', title: b('Before you begin', 'Avant de commencer'), text: b('Read each playbook scenario carefully before filling in the sections. Use the MITRE ATT&CK Navigator (https://attack.mitre.org/) to validate technique IDs. Log queries can be written for any SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Focus on practical, actionable steps, not theory: write as if the alert is firing RIGHT NOW. You have access to the alert reference logs (SIEM, EDR, firewall, AD/LDAP, email gateway) in P7-2 · SOC workshop: alert reference.', 'Lisez attentivement chaque scénario avant de remplir les sections. Utilisez le MITRE ATT&CK Navigator (https://attack.mitre.org/) pour valider les identifiants de techniques. Les requêtes peuvent être écrites pour n’importe quel SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Restez concret et opérationnel, pas théorique : écrivez comme si l’alerte se déclenchait MAINTENANT. Vous disposez des journaux de référence (SIEM, EDR, pare-feu, AD/LDAP, passerelle e-mail) dans P7-2 · Atelier SOC : référentiel des alertes.') },
+  { type: 'callout', tone: 'tip', title: b('Before you begin', 'Avant de commencer'), text: b('Read each playbook scenario carefully before filling in the sections. Use the MITRE ATT&CK Navigator (https://attack.mitre.org/) to validate technique IDs. Log queries can be written for any SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Focus on practical, actionable steps, not theory: write as if the alert is firing RIGHT NOW. You have access to the alert reference logs (SIEM, EDR, firewall, AD/LDAP, email gateway) in [P7-2 · SOC workshop: alert reference](/course/cdo-5day/activity/P7-2): keep it open next to this workshop. Each playbook below tells you which of its alerts to use.', 'Lisez attentivement chaque scénario avant de remplir les sections. Utilisez le MITRE ATT&CK Navigator (https://attack.mitre.org/) pour valider les identifiants de techniques. Les requêtes peuvent être écrites pour n’importe quel SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Restez concret et opérationnel, pas théorique : écrivez comme si l’alerte se déclenchait MAINTENANT. Vous disposez des journaux de référence (SIEM, EDR, pare-feu, AD/LDAP, passerelle e-mail) dans [P7-2 · Atelier SOC : référentiel des alertes](/course/cdo-5day/activity/P7-2) : gardez-le ouvert à côté de cet atelier. Chaque playbook ci-dessous indique lesquelles de ses alertes utiliser.') },
 
   { type: 'h2', id: 'reference', text: b('Quick reference · MITRE ATT&CK and key Windows event IDs', 'Référence rapide · MITRE ATT&CK et principaux Event ID Windows') },
   { type: 'h3', text: b('MITRE ATT&CK techniques referenced in this workshop', 'Techniques MITRE ATT&CK utilisées dans l’atelier') },

@@ -19,8 +19,7 @@ export function CreatorFooter({ className }: { className?: string }) {
     <footer className={cx('border-t border-line pt-4 text-xs text-muted', className)}>
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div className="max-w-md">
-          <span className="text-ink">{pick({ en: 'Created by', fr: 'Conçu par' })} <span className="font-semibold">{NAME}</span></span>
-          <span> · {pick({ en: 'author and trainer of the program', fr: 'auteur et formateur du programme' })}</span>
+          <span className="text-ink">{pick({ en: 'By', fr: 'Par' })} <span className="font-semibold">{NAME}</span></span>
         </div>
         <nav aria-label={pick({ en: 'Contact', fr: 'Contact' })} className="-mx-1.5 flex flex-wrap gap-x-0.5">
           <a className={link} href={`mailto:${mail()}`}><Mail size={13} aria-hidden /> {mail()}</a>

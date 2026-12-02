@@ -176,7 +176,13 @@ export function EmptyState({ children }: { children: ReactNode }) {
 }
 
 /** Renders `code` spans written with backticks inside plain text. */
+/** Text with `code` and internal links written [label](/path) (paths inside the site only). */
 export function RichText({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return <>{parts.map((p, i) => (p.startsWith('`') && p.endsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : <span key={i}>{p}</span>))}</>;
+  const parts = text.split(/(`[^`]+`|\[[^\]]+\]\(\/[^)\s]*\))/g);
+  return <>{parts.map((p, i) => {
+    if (p.startsWith('`') && p.endsWith('`')) return <code key={i}>{p.slice(1, -1)}</code>;
+    const m = /^\[([^\]]+)\]\((\/[^)\s]*)\)$/.exec(p);
+    if (m) return <Link key={i} to={m[2]} className="font-semibold text-accent underline underline-offset-2">{m[1]}</Link>;
+    return <span key={i}>{p}</span>;
+  })}</>;
 }
