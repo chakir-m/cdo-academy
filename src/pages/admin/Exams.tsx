@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, CheckCircle2, ClipboardCheck, Lock, RotateCcw, Unlock } from 'lucide-react';
+import { Award, CheckCircle2, ClipboardCheck, FileText, Lock, RotateCcw, Unlock } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { activities } from '../../data/activities';
@@ -82,6 +82,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
           <Button variant="secondary" disabled={!bank.length || !missing.length} onClick={() => void run({ en: 'Papers prepared', fr: 'Copies préparées' }, () => preparePapers(bank, missing.map((m) => m.id), paperIds, examId, d.course))}>{pick({ en: 'Prepare papers', fr: 'Préparer les copies' })} ({missing.length})</Button>
           <Button variant="secondary" disabled={!bank.length || !toMark.length} onClick={() => void run({ en: 'Marked', fr: 'Corrigés' }, () => markAll(bank, toMark, d.papers, examId, d.course))}>{pick({ en: 'Mark finished attempts', fr: 'Corriger les copies terminées' })} ({toMark.length})</Button>
           <Button disabled={!unreleased.length} onClick={() => void run({ en: 'Results released', fr: 'Résultats publiés' }, () => releaseResults(examId, unreleased.map((r) => r.id), true).then(() => unreleased.length))}>{pick({ en: 'Release results', fr: 'Publier les résultats' })} ({unreleased.length})</Button>
+          <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -103,7 +104,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
                   <td className="px-3 py-2">{p ? <CheckCircle2 size={16} className="text-ok" /> : <span className="text-muted">—</span>}</td>
                   <td className="px-3 py-2 text-muted">{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p?.questions.length ?? '?'}` : ''}</td>
                   <td className="px-3 py-2 tabular-nums">{r ? <><b>{r.score}/20</b> <span className="text-xs text-muted">{r.released ? pick({ en: 'released', fr: 'publié' }) : pick({ en: 'not released', fr: 'non publié' })}</span></> : '—'}</td>
-                  <td className="px-3 py-2 text-right">{(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => { if (window.confirm(pick({ en: `Give ${m.name} a new attempt? Their answers and result for this exam are deleted and a new paper is drawn.`, fr: `Donner une nouvelle tentative à ${m.name} ? Ses réponses et son résultat pour cet examen sont supprimés et une nouvelle copie est tirée.` }))) void run({ en: 'Reset', fr: 'Réinitialisé' }, () => resetAttempt(id)); }}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
+                  <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => { if (window.confirm(pick({ en: `Give ${m.name} a new attempt? Their answers and result for this exam are deleted and a new paper is drawn.`, fr: `Donner une nouvelle tentative à ${m.name} ? Ses réponses et son résultat pour cet examen sont supprimés et une nouvelle copie est tirée.` }))) void run({ en: 'Reset', fr: 'Réinitialisé' }, () => resetAttempt(id)); }}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
                 </tr>);
             })}</tbody>
           </table></div>)}

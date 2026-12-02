@@ -49,7 +49,7 @@ export const activities: Activity[] = [
     id: 'P4-1', moduleId: 'P4', kind: 'usecase', mode: 'interactive',
     title: { en: 'Use case 1: build your own defensible network' },
     summary: { en: 'Place every asset in the right zone, define the flows between zones and justify the controls at each boundary.' },
-    time: { en: '45 min' }, tools: [], files: [], hasKey: false,
+    time: { en: '45 min' }, tools: [], files: [], hasKey: true,
     content: p41Content,
   },
   {
@@ -57,7 +57,7 @@ export const activities: Activity[] = [
     title: { en: 'LAB1: defending the architecture' },
     summary: { en: 'Segment a network with an NGFW, then see how a simple rule hides a server from an attacker and how logging reveals the scan.' },
     time: { en: '30–45 min' }, level: { en: 'Intermediate' },
-    tools: ['PNETLab', 'FortiGate NGFW', 'Kali Linux', 'Ubuntu Server', 'Nmap'], files: [], hasKey: false,
+    tools: ['PNETLab', 'FortiGate NGFW', 'Kali Linux', 'Ubuntu Server', 'Nmap'], files: [], hasKey: true,
     content: p42Content,
   },
   {
@@ -73,20 +73,20 @@ export const activities: Activity[] = [
     summary: { en: 'Deploy an open-source Zero Trust network where a web service stays invisible until an enrolled identity is authenticated.' },
     time: { en: '45–60 min' }, level: { en: 'Intermediate' },
     tools: ['Ubuntu Server', 'Docker', 'OpenZiti all-in-one', 'Nginx', 'Ziti Desktop Edge', 'Windows 10/11'],
-    files: [], hasKey: false, content: lab2Content,
+    files: [], hasKey: true, content: lab2Content,
   },
   {
     id: 'P6-1', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
     title: { en: 'SOC exercise 1: build your SOC' },
     summary: { en: 'A 1,000-employee company, a budget of $500,000 a year: design the SOC component by component and defend your strategic choices.' },
-    time: { en: 'Team exercise, 30-min presentation' }, tools: ['MITRE ATT&CK'], files: [], hasKey: false,
+    time: { en: 'Team exercise, 30-min presentation' }, tools: ['MITRE ATT&CK'], files: [], hasKey: true,
     content: p61Content,
   },
   {
     id: 'P6-2', moduleId: 'P6', kind: 'exercise', mode: 'interactive',
     title: { en: 'SOC exercise 2: you are the Tier 1 analyst' },
     summary: { en: 'Five alerts on your shift: prioritise them, triage the top one, decide what to escalate and write the escalation message.' },
-    time: { en: '20 min individual + group debate' }, tools: ['SIEM', 'EDR', 'Threat intelligence', 'Firewall'], files: [], hasKey: false,
+    time: { en: '20 min individual + group debate' }, tools: ['SIEM', 'EDR', 'Threat intelligence', 'Firewall'], files: [], hasKey: true,
     content: p62Content,
   },
   {
@@ -94,13 +94,13 @@ export const activities: Activity[] = [
     title: { en: 'SOC exercise 3: incident response' },
     summary: { en: 'Work from packet capture and EDR evidence: identify the attack, extract the IOCs, apply the OODA loop, contain, and write a one-page incident summary.' },
     time: { en: '20 min individual + 15 min group' }, tools: ['Wireshark', 'EDR logs', 'VirusTotal'], content: p63Content,
-    files: [f('P6-3/P6-3-SOC_Exercise3_IncidentResponse_EVIDENCE_FILES_20261125.01.zip', '23 KB')], hasKey: false,
+    files: [f('P6-3/P6-3-SOC_Exercise3_IncidentResponse_EVIDENCE_FILES_20261125.01.zip', '23 KB')], hasKey: true,
   },
   {
     id: 'P7-1', moduleId: 'P7', kind: 'workshop', mode: 'interactive',
     title: { en: 'SOC playbook workshop: student workbook' },
     summary: { en: 'Write three incident response playbooks (phishing, ransomware, lateral movement by pass-the-hash) with the 7-section MITRE ATT&CK template.', fr: 'Rédigez trois playbooks de réponse aux incidents (phishing, rançongiciel, mouvement latéral par pass-the-hash) avec le modèle MITRE ATT&CK en 7 sections.' },
-    time: { en: '1–2 hours' }, level: { en: 'Intermediate (Tier 1 / Tier 2)' }, tools: ['MITRE ATT&CK', 'SIEM', 'EDR'], files: [], hasKey: false,
+    time: { en: '1–2 hours' }, level: { en: 'Intermediate (Tier 1 / Tier 2)' }, tools: ['MITRE ATT&CK', 'SIEM', 'EDR'], files: [], hasKey: true,
     content: p71Content,
   },
   {
@@ -113,21 +113,21 @@ export const activities: Activity[] = [
     id: 'P7-3', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
     title: { en: 'LAB3: build a Mini SOC' },
     summary: { en: 'Build the minimum viable SOC with Wazuh, DFIR-IRIS and a Kali attacker, and follow an alert from detection to case.' },
-    time: { en: '2–4 hours (full build)' }, level: { en: 'Intermediate' }, tools: ['Wazuh', 'DFIR-IRIS', 'Kali Linux', 'Sysmon', 'auditd', 'Docker'], files: [], hasKey: false, content: p73Content,
+    time: { en: '2–4 hours (full build)' }, level: { en: 'Intermediate' }, tools: ['Wazuh', 'DFIR-IRIS', 'Kali Linux', 'Sysmon', 'auditd', 'Docker'], files: [], hasKey: true, content: p73Content,
   },
   {
     id: 'P7-4', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
     title: { en: 'LAB3 add-on 1: Suricata IDS and MISP' },
     summary: { en: 'Add network detection with Suricata and threat-intelligence lookups with MISP to the Mini SOC.' },
     time: { en: '90–120 min (5-day) · instructor demo of task A (3-day)' }, level: { en: 'Intermediate' }, tools: ['Suricata', 'MISP', 'Wazuh'],
-    files: [f('P7-4/local.rules', '1 KB'), f('P7-4/custom-misp.py', '3 KB'), f('P7-4/lab3_suricata_rule_test.pcap', '10 KB')], hasKey: false, content: p74Content,
+    files: [f('P7-4/local.rules', '1 KB'), f('P7-4/custom-misp.py', '3 KB'), f('P7-4/lab3_suricata_rule_test.pcap', '10 KB')], hasKey: true, content: p74Content,
   },
   {
     id: 'P7-5', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',
     title: { en: 'LAB3 add-on 2: Shuffle SOAR and OpenCTI' },
     summary: { en: 'Automate the response with Shuffle (Wazuh alert to DFIR-IRIS case) and feed OpenCTI from MISP.' },
     time: { en: '75 min Shuffle + 45 min OpenCTI (optional)' }, level: { en: 'Intermediate' }, tools: ['Shuffle', 'OpenCTI', 'Wazuh', 'DFIR-IRIS'],
-    files: [f('P7-5/sample_wazuh_alert.json', '2 KB'), f('P7-5/send_test_alert.sh', '1 KB')], hasKey: false, content: p75Content,
+    files: [f('P7-5/sample_wazuh_alert.json', '2 KB'), f('P7-5/send_test_alert.sh', '1 KB')], hasKey: true, content: p75Content,
   },
 ];
 

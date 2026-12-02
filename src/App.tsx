@@ -1,4 +1,5 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { ExamReportPage } from './pages/admin/ExamReport';
 import { DEMO, useSession } from './lib/session';
 import { AccountGate } from './pages/Account';
 import { AdminRegistrations } from './pages/admin/Registrations';
@@ -14,9 +15,12 @@ import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses,
 
 function Gate() {
   const { role } = useSession();
+  const loc = useLocation();
   const block = AccountGate();
   if (DEMO ? !role : block) return DEMO ? <Login /> : block;
   if (!role) return <Login />;
+  // Exam reports print on their own page, without the menu.
+  if (role === 'professor' && loc.pathname.startsWith('/report/')) return <Routes><Route path="/report/:examId/:uid?" element={<ExamReportPage />} /></Routes>;
   return (
     <Layout>
       <Routes>
