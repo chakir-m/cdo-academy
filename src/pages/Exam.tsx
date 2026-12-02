@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { EXAMS, minutesOf, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type Result } from '../lib/exam';
+import { EXAMS, canStart, minutesOf, passMarkOf, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type Result } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -19,7 +19,7 @@ const NAMES: Record<ExamId, L10n> = {
 };
 const ABOUT: Record<ExamId, L10n> = {
   diagnostic: { en: '10 questions on the whole course, to see where you start. Not graded.', fr: '10 questions sur tout le cours, pour voir votre point de départ. Non noté.' },
-  final: { en: 'A random paper drawn for you from the question bank, with every Part represented. 10 / 20 to pass.', fr: 'Une copie tirée au hasard pour vous dans la banque de questions, avec toutes les Parties représentées. 10 / 20 pour réussir.' },
+  final: { en: 'A random paper drawn for you from the question bank, with every Part represented.', fr: 'Une copie tirée au hasard pour vous dans la banque de questions, avec toutes les Parties représentées.' },
 };
 
 function useExamState(examId: ExamId) {
@@ -28,7 +28,9 @@ function useExamState(examId: ExamId) {
   const id = uid ? `${uid}__${examId}` : null;
   const paper = useOne<Paper>(id && `papers/${id}`);
   const attempt = useOne<Attempt>(id && `attempts/${id}`);
-  const open = !!cfg?.[examId]?.open;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const open = canStart(cfg?.[examId] ?? undefined, now);
   // Results are readable only once released; re-ask when the attempt changes.
   const result = useOne<Result>(id && attempt?.status ? `results/${id}` : null, `${attempt?.status}|${cfg?.[examId]?.releasedAt?.toMillis()}`);
   return { uid, cfg, paper, attempt, result, open };
@@ -54,7 +56,10 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   const s = useExamState(examId);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const minutes = s.paper?.minutes ?? minutesOf(examId, s.cfg?.final?.course);
+  const st = s.cfg?.[examId] ?? undefined;
+  const minutes = s.paper?.minutes ?? minutesOf(examId, s.cfg?.final?.course, st);
+  const when = (t?: { toDate(): Date }) => t ? t.toDate().toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const future = (t?: { toMillis(): number }) => !!t && t.toMillis() > Date.now();
   const ended = s.attempt?.status === 'submitted' || (!!deadlineOf(s.attempt, s.paper) && Date.now() > deadlineOf(s.attempt, s.paper));
   const start = async () => {
     if (!s.uid) return;
@@ -66,13 +71,15 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   else if (s.result?.released) body = <><ScoreLine r={s.result} examId={examId} /><ButtonLink to="/results" variant="secondary" className="mt-4">{t('examSeeResults')}</ButtonLink></>;
   else if (ended) body = <p className="flex items-center gap-2 text-sm"><CheckCircle2 size={18} className="text-ok" /> {pick({ en: 'Submitted. Your score appears when the professor releases the results.', fr: 'Soumis. Votre note apparaîtra quand le professeur publiera les résultats.' })}</p>;
   else if (s.attempt) body = <Button onClick={onRun}>{pick({ en: 'Continue', fr: 'Continuer' })}</Button>;
-  else if (!s.open) body = <p className="flex items-center gap-2 text-sm text-muted"><Lock size={16} /> {pick({ en: 'Not open yet. The professor opens it in class.', fr: 'Pas encore ouvert. Le professeur l’ouvre en classe.' })}</p>;
+  else if (!s.open) body = <p className="flex items-center gap-2 text-sm text-muted"><Lock size={16} /> {st?.closesAt && !future(st.closesAt) ? pick({ en: `Closed since ${when(st.closesAt)}.`, fr: `Fermé depuis ${when(st.closesAt)}.` }) : future(st?.opensAt) ? pick({ en: `Opens ${when(st?.opensAt)}.`, fr: `Ouvre ${when(st?.opensAt)}.` }) : pick({ en: 'Not open yet. The professor opens it in class.', fr: 'Pas encore ouvert. Le professeur l’ouvre en classe.' })}</p>;
   else if (!s.paper) body = <p className="text-sm text-muted">{pick({ en: 'Your paper is not ready yet. Ask the professor to prepare the papers, then reload.', fr: 'Votre copie n’est pas encore prête. Demandez au professeur de préparer les copies, puis rechargez.' })}</p>;
   else body = <Button onClick={() => void start()} disabled={busy}>{t('examStart')}</Button>;
   return (
     <Card className="p-6">
       <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><h2 className="text-lg font-semibold">{pick(NAMES[examId])}</h2></div>
-      <p className="mt-2 text-sm text-muted">{pick(ABOUT[examId])}</p>
+      <p className="mt-2 text-sm text-muted">{pick(ABOUT[examId])}{examId === 'final' && ` ${pick({ en: `${passMarkOf(s.cfg?.final?.course, st)} / 20 to pass.`, fr: `${passMarkOf(s.cfg?.final?.course, st)} / 20 pour réussir.` })}`}</p>
+      {s.open && future(st?.closesAt) && !s.attempt && <p className="mt-1 text-xs text-muted">{pick({ en: `Start before ${when(st?.closesAt)}.`, fr: `À commencer avant ${when(st?.closesAt)}.` })}</p>}
+      {future(st?.resultsAt) && <p className="mt-1 text-xs text-muted">{pick({ en: `Results: ${when(st?.resultsAt)}.`, fr: `Résultats : ${when(st?.resultsAt)}.` })}</p>}
       <div className="mt-3 flex flex-wrap gap-6 text-sm">{s.paper && <span><b className="text-xl tabular-nums">{s.paper.questions.length}</b> {t('questions')}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
       <div className="mt-4">{body}</div>
       {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}

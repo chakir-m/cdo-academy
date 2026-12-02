@@ -2,7 +2,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CalendarDays, FlaskConical, Layers, Presentation, Wrench } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
-import { useOne, type ExamCfg } from '../lib/exam';
+import { canStart, useOne, type ExamCfg } from '../lib/exam';
 import { courses, courseById, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
@@ -71,7 +71,7 @@ export function Dashboard() {
   const pending = activities.filter((a) => ['submitted', 'under-evaluation'].includes(statuses[a.id]));
   const released = activities.filter((a) => statuses[a.id] === 'corrected');
   const examCfg = useOne<ExamCfg & { id: string }>(DEMO ? null : 'config/exam');
-  const examOpenNow = !!(examCfg?.final?.open || examCfg?.diagnostic?.open);
+  const examOpenNow = canStart(examCfg?.final) || canStart(examCfg?.diagnostic);
   const upcoming = activities.filter((a) => statuses[a.id] === 'locked').slice(0, 3);
   const doneMods = modules.filter((m) => moduleProgress(m.id, statuses) === 100).length;
   return (

@@ -41,7 +41,7 @@ export function ExamReportPage() {
 function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper; a?: Attempt; cohort: string; course: string }) {
   const final = r.examId === 'final';
   const c = courseById(course);
-  const pass = passMarkOf(course);
+  const pass = r.passMark ?? passMarkOf(course);
   const q = new Map(p.questions.map((x) => [x.id, x]));
   const parts = modules.map((mod, i) => {
     const ds = r.details.filter((dd) => q.get(dd.id)?.part === i + 1);

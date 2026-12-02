@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { logged } from './data';
 import { courseById } from '../data/courses';
@@ -18,12 +18,21 @@ export const EXAMS: ExamId[] = ['diagnostic', 'final'];
 
 /** fr: French text, when the question has been translated (the bank is in English). */
 export interface BankQ { id: string; part: number; tag: 'core' | 'deep'; stem: string; options: string[]; correct: number; why: string; source: string; fr?: { stem: string; options: string[]; why: string } }
-export interface PaperQ { id: string; part: number; stem: string; options: string[]; fr?: { stem: string; options: string[] } }
+/** order: when answer options are shuffled, order[k] is the bank index of the option shown at position k (it tells nothing about the correct one). */
+export interface PaperQ { id: string; part: number; stem: string; options: string[]; fr?: { stem: string; options: string[] }; order?: number[] }
 export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number }
 export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp }
 export interface ResultDetail { id: string; mine: number; correct: number; why: string; whyFr?: string; source: string }
-export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean }
-export interface ExamCfg { diagnostic?: { open?: boolean; releasedAt?: Timestamp }; final?: { open?: boolean; course?: string; releasedAt?: Timestamp } }
+export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number }
+/** Settings the professor changes in the console. Missing values fall back to the course defaults. */
+export interface ExamSettings {
+  perPart?: number[]; minutes?: number; passMark?: number; maxAttempts?: number;
+  opensAt?: Timestamp; closesAt?: Timestamp; resultsAt?: Timestamp; resultsDone?: Timestamp;
+  shuffleQuestions?: boolean; shuffleOptions?: boolean;
+}
+export interface ExamState extends ExamSettings { open?: boolean; releasedAt?: Timestamp; course?: string }
+export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
+export interface ExamHistory { id: string; uid: string; examId: ExamId; attempt?: Attempt; result?: Result; by: string; at?: Timestamp }
 export interface Certificate { id: string; uid: string; name: string; course: string; date: string; issuedAt?: Timestamp }
 export interface ActivityKey { url?: string; items?: Record<string, L10n>; notes?: L10n }
 
@@ -33,8 +42,19 @@ export const DIAGNOSTIC_MINUTES = 15;
 /** Questions per Part in a final paper (instructor blueprint). The executive paper uses Core questions only. */
 export const BLUEPRINT: Record<string, number[]> = { 'cdo-5day': [7, 4, 6, 4, 6, 9, 4], 'cdo-exec': [4, 2, 2, 2, 3, 5, 2] };
 
-export const minutesOf = (examId: ExamId, course = 'cdo-5day') => examId === 'diagnostic' ? DIAGNOSTIC_MINUTES : courseById(course)?.exam.minutes ?? 60;
-export const passMarkOf = (course = 'cdo-5day') => courseById(course)?.exam.passMark ?? 10;
+export const minutesOf = (examId: ExamId, course = 'cdo-5day', s?: ExamSettings) => s?.minutes ?? (examId === 'diagnostic' ? DIAGNOSTIC_MINUTES : courseById(course)?.exam.minutes ?? 60);
+export const passMarkOf = (course = 'cdo-5day', s?: ExamSettings) => s?.passMark ?? courseById(course)?.exam.passMark ?? 10;
+export const perPartOf = (course = 'cdo-5day', s?: ExamSettings) => s?.perPart?.length === 7 ? s.perPart : BLUEPRINT[course] ?? BLUEPRINT['cdo-5day'];
+export const maxAttemptsOf = (s?: ExamSettings) => s?.maxAttempts ?? 1;
+/** Same test as the rules: participants can start the exam (manual opening or opening date passed, closing date not passed). */
+export function canStart(c: ExamState | undefined, now = Date.now()) {
+  const until = c?.closesAt?.toMillis();
+  return !(until && now >= until) && isRunning(c, now);
+}
+/** Participants already in the exam can keep answering until their time limit, even after the closing date. */
+export const isRunning = (c: ExamState | undefined, now = Date.now()) => !!c?.open || (!!c?.opensAt && now >= c.opensAt.toMillis());
+/** Questions available per Part for a final paper (the diagnostic questions are never drawn). */
+export const poolPerPart = (bank: BankQ[], course: string) => [1, 2, 3, 4, 5, 6, 7].map((p) => bank.filter((q) => q.part === p && !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true)).length);
 
 function useLive<T>(make: () => ReturnType<typeof query> | null, deps: unknown[]): T[] {
   const [v, setV] = useState<T[]>([]);
@@ -64,25 +84,36 @@ export const useMine = <T,>(coll: string, uid: string | null, all: boolean, extr
 
 export const useBank = (enabled: boolean) => useLive<BankQ>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
 
-export const setExamCfg = (patch: ExamCfg) => logged(setDoc(doc(db, 'config', 'exam'), patch, { merge: true }), 'exam settings', { details: JSON.stringify(patch).slice(0, 300) });
+export const setExamCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', 'exam'), patch, { merge: true }), 'exam settings', { details: JSON.stringify(patch).slice(0, 300) });
 
 const shuffle = <T,>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-/** Draws one paper: the diagnostic is fixed; a final paper is random per Part, following the blueprint. */
-export function drawPaper(bank: BankQ[], examId: ExamId, course: string): PaperQ[] {
-  const strip = (q: BankQ): PaperQ => ({ id: q.id, part: q.part, stem: q.stem, options: q.options, ...(q.fr ? { fr: { stem: q.fr.stem, options: q.fr.options } } : {}) });
-  if (examId === 'diagnostic') return DIAGNOSTIC_IDS.map((id) => bank.find((q) => q.id === id)).filter((q): q is BankQ => !!q).map(strip);
-  const per = BLUEPRINT[course] ?? BLUEPRINT['cdo-5day'];
-  const pool = bank.filter((q) => !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true));
-  return per.flatMap((n, i) => shuffle(pool.filter((q) => q.part === i + 1)).slice(0, n).sort((a, b) => a.id.localeCompare(b.id))).map(strip);
+/** Writes a clear value or removes the field (merge writes). */
+export const orDelete = <T,>(v: T | undefined | null) => (v === undefined || v === null || (v as unknown) === '' ? deleteField() : v);
+
+/** Draws one paper: the diagnostic questions are fixed; a final paper is random per Part, following the settings.
+ *  Question order and answer order can be shuffled per participant. */
+export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: ExamSettings): PaperQ[] {
+  const strip = (q: BankQ): PaperQ => {
+    const order = s?.shuffleOptions ? shuffle(q.options.map((_, k) => k)) : null;
+    const re = (xs: string[]) => (order ? order.map((k) => xs[k]) : xs);
+    return { id: q.id, part: q.part, stem: q.stem, options: re(q.options), ...(q.fr ? { fr: { stem: q.fr.stem, options: re(q.fr.options) } } : {}), ...(order ? { order } : {}) };
+  };
+  let picked: BankQ[];
+  if (examId === 'diagnostic') picked = DIAGNOSTIC_IDS.map((id) => bank.find((q) => q.id === id)).filter((q): q is BankQ => !!q);
+  else {
+    const pool = bank.filter((q) => !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true));
+    picked = perPartOf(course, s).flatMap((n, i) => shuffle(pool.filter((q) => q.part === i + 1)).slice(0, n).sort((a, b) => a.id.localeCompare(b.id)));
+  }
+  return (s?.shuffleQuestions ? shuffle(picked) : picked).map(strip);
 }
 
 /** Writes a paper for each participant who has none yet. Returns how many were created. */
-export async function preparePapers(bank: BankQ[], uids: string[], existing: Set<string>, examId: ExamId, course: string) {
+export async function preparePapers(bank: BankQ[], uids: string[], existing: Set<string>, examId: ExamId, course: string, s?: ExamSettings) {
   const todo = uids.filter((u) => !existing.has(`${u}__${examId}`));
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, questions: drawPaper(bank, examId, course), minutes: minutesOf(examId, course), createdAt: serverTimestamp() });
+    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, questions: drawPaper(bank, examId, course, s), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
@@ -95,15 +126,23 @@ export const saveAnswer = (uid: string, examId: ExamId, qid: string, v: number) 
 export const submitAttempt = (uid: string, examId: ExamId) =>
   updateDoc(doc(db, 'attempts', `${uid}__${examId}`), { status: 'submitted', submittedAt: serverTimestamp(), updatedAt: serverTimestamp() });
 
-/** A new attempt for one participant: removes the attempt, the result and the paper, so a fresh paper is drawn. */
-export async function resetAttempt(id: string) {
-  await logged(Promise.all(['attempts', 'results', 'papers'].map((c) => deleteDoc(doc(db, c, id)))), 'exam new attempt', { uid: id.split('__')[0], details: id.split('__')[1] });
+/** A new attempt for one participant: the attempt and result are copied to examHistory, then the attempt,
+ *  the result and the paper are removed, so a fresh paper is drawn. */
+export async function resetAttempt(id: string, by: string, attempt?: Attempt, result?: Result) {
+  const [uid, examId] = id.split('__');
+  const batch = writeBatch(db);
+  if (attempt || result) {
+    const strip = <T extends { id: string }>(x?: T) => { if (!x) return undefined; const { id: _id, ...rest } = x; void _id; return rest; };
+    batch.set(doc(db, 'examHistory', `${id}__${Date.now()}`), { uid, examId, by, at: serverTimestamp(), ...(attempt ? { attempt: strip(attempt) } : {}), ...(result ? { result: strip(result) } : {}) });
+  }
+  ['attempts', 'results', 'papers'].forEach((c) => batch.delete(doc(db, c, id)));
+  await logged(batch.commit(), 'exam new attempt', { uid, details: examId });
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */
-export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, now = Date.now()) {
+export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now()) {
   const key = new Map(bank.map((q) => [q.id, q]));
-  const pass = passMarkOf(course);
+  const pass = passMarkOf(course, s);
   let n = 0;
   const batch = writeBatch(db);
   for (const a of attempts.filter((x) => x.examId === examId)) {
@@ -111,12 +150,14 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     if (!p) continue;
     const ended = a.status === 'submitted' || (a.startedAt && now > a.startedAt.toMillis() + p.minutes * 60000);
     if (!ended) continue;
-    const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); return { id: q.id, mine: a.answers?.[q.id] ?? -1, correct: k?.correct ?? -1, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
+    // Answers are kept in paper order: with shuffled options, the correct position is where the bank's correct option was placed.
+    const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: a.answers?.[q.id] ?? -1, correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
     const correct = details.filter((d) => d.mine === d.correct).length;
     const score = Math.round((correct / Math.max(1, details.length)) * 200) / 10;
-    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, passed: score >= pass, released: false, markedAt: serverTimestamp() }, { merge: true });
+    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, passed: score >= pass, passMark: pass, released: release, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
+  if (release && n) batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
   if (n) await batch.commit();
   return n;
 }
@@ -161,3 +202,18 @@ export async function runImport(f: ImportFile) {
   return { questions: f.bank.length, activities: Object.keys(f.activityKeys).length };
 }
 export const bankCount = async () => (await getDocs(collection(db, 'bank'))).size;
+
+/** Results date (professor console): once it has passed, marks every finished attempt of current participants and
+ *  releases all their results, once per date. Runs when a professor page is open at or after that time. */
+export async function autoRelease(examId: ExamId, st: ExamState, memberIds: string[]) {
+  const course = st.course ?? 'cdo-5day';
+  const get = async <T,>(c: string, byExam = true) => (await getDocs(byExam ? query(collection(db, c), where('examId', '==', examId)) : collection(db, c))).docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
+  const [bank, papers, attempts, results] = await Promise.all([get<BankQ>('bank', false), get<Paper>('papers'), get<Attempt>('attempts'), get<Result>('results')]);
+  const mine = (x: { uid: string }) => memberIds.includes(x.uid);
+  const toMark = attempts.filter(mine).filter((a) => !results.some((r) => r.id === a.id));
+  const marked = await markAll(bank, toMark, papers, examId, course, st, true);
+  const unreleased = results.filter(mine).filter((r) => !r.released).map((r) => r.id);
+  if (unreleased.length) await releaseResults(examId, unreleased, true);
+  await setDoc(doc(db, 'config', 'exam'), { [examId]: { resultsDone: st.resultsAt } }, { merge: true });
+  await logged(Promise.resolve(), 'exam results date', { details: `${examId} · ${marked} marked · ${marked + unreleased.length} released` });
+}

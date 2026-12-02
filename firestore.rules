@@ -238,9 +238,19 @@ service cloud.firestore {
     }
 
     // Exams. config/exam: { diagnostic: { open }, final: { open, course } }.
+    // An exam runs when the professor opened it, or its opening date has passed. New attempts can start only
+    // before its closing date; attempts already started continue until their own time limit.
+    function examRunning(examId) {
+      let cfg = get(/databases/$(database)/documents/config/exam).data;
+      let c = (examId in cfg) ? cfg[examId] : {};
+      return (('open' in c) && c.open == true)
+        || (('opensAt' in c) && c.opensAt is timestamp && request.time >= c.opensAt);
+    }
     function examOpen(examId) {
       let cfg = get(/databases/$(database)/documents/config/exam).data;
-      return (examId in cfg) && ('open' in cfg[examId]) && cfg[examId].open == true;
+      let c = (examId in cfg) ? cfg[examId] : {};
+      return examRunning(examId)
+        && !(('closesAt' in c) && c.closesAt is timestamp && request.time >= c.closesAt);
     }
 
     // papers/{uid}__{examId}: the questions one participant receives, without answers. Written by the professor.
@@ -275,11 +285,17 @@ service cloud.firestore {
         && request.resource.data.status in ['started', 'submitted']
         && (request.resource.data.status == 'started' || request.resource.data.submittedAt == request.time)
         && request.resource.data.updatedAt == request.time
-        && examOpen(resource.data.examId)
+        && examRunning(resource.data.examId)
         && request.time < resource.data.startedAt
              + duration.value(get(/databases/$(database)/documents/papers/$(aid)).data.minutes + 1, 'm');
 
       allow delete: if isProfessor();
+    }
+
+    // examHistory/{uid}__{examId}__{ms}: earlier exam attempts and results, kept when the professor gives a new attempt.
+    match /examHistory/{hid} {
+      allow read: if isProfessor();
+      allow create: if isProfessor();
     }
 
     // results/{uid}__{examId}: score and per-question explanation. Written by the professor; the participant reads

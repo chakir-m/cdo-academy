@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { EXAMS, autoRelease, useOne, type ExamCfg } from './exam';
 import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
@@ -114,6 +115,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     if (ready.length) void setRelease({ released: Object.fromEntries(ready.map((a) => [a.id, true])) }).catch(() => undefined);
   }, [role, members, submissions, release, opened, allAccess]);
+
+  // Exam results date: once it has passed, the professor's console marks the finished papers and releases them, once per date.
+  const examCfg = useOne<ExamCfg>(!DEMO && live && role === 'professor' ? 'config/exam' : null);
+  const autoBusy = useRef(false);
+  useEffect(() => {
+    if (!examCfg || autoBusy.current || !members.length) return;
+    const due = EXAMS.find((e) => { const c = examCfg[e]; return c?.resultsAt && tick >= c.resultsAt.toMillis() && c.resultsDone?.toMillis() !== c.resultsAt.toMillis(); });
+    if (!due) return;
+    autoBusy.current = true;
+    void autoRelease(due, examCfg[due]!, members.map((m) => m.id)).catch(() => undefined).finally(() => { autoBusy.current = false; });
+  }, [examCfg, tick, members]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
