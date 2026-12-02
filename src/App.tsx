@@ -1,3 +1,4 @@
+import type { MenuId } from './lib/data';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ExamReportPage } from './pages/admin/ExamReport';
 import { DEMO, useSession } from './lib/session';
@@ -14,8 +15,10 @@ import { AdminCertificates, AdminExams } from './pages/admin/Exams';
 import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
 
 function Gate() {
-  const { role } = useSession();
+  const { role, hiddenMenus } = useSession();
   const loc = useLocation();
+  // Menus hidden by the professor also close their pages for participants.
+  const H = (id: MenuId, el: JSX.Element) => role === 'participant' && hiddenMenus[id] ? <Navigate to="/" replace /> : el;
   const block = AccountGate();
   if (DEMO ? !role : block) return DEMO ? <Login /> : block;
   if (!role) return <Login />;
@@ -25,15 +28,15 @@ function Gate() {
     <Layout>
       <Routes>
         <Route path="/" element={<Dashboard />} />
-        <Route path="/courses" element={<Courses />} />
-        <Route path="/activities" element={<ActivitiesPage />} />
-        <Route path="/course/:courseId" element={<CoursePage />} />
-        <Route path="/course/:courseId/programme" element={<Programme />} />
+        <Route path="/courses" element={H('courses', <Courses />)} />
+        <Route path="/activities" element={H('activities', <ActivitiesPage />)} />
+        <Route path="/course/:courseId" element={H('courses', <CoursePage />)} />
+        <Route path="/course/:courseId/programme" element={H('programme', <Programme />)} />
         <Route path="/course/:courseId/module/:moduleId" element={<ModulePage />} />
         <Route path="/course/:courseId/activity/:activityId" element={<ActivityPage />} />
-        <Route path="/exam" element={<Exam />} />
-        <Route path="/results" element={<Results />} />
-        <Route path="/certificate" element={<Certificate />} />
+        <Route path="/exam" element={H('exam', <Exam />)} />
+        <Route path="/results" element={H('results', <Results />)} />
+        <Route path="/certificate" element={H('certificate', <Certificate />)} />
         {role === 'professor' && <>
           <Route path="/admin" element={<AdminOverview />} />
           <Route path="/admin/courses" element={<AdminCourses />} />

@@ -3,7 +3,7 @@ import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
-import { setLink, setOpen, statusOf, useDoc, useGrades, useMembers, useSubmissions, type Grade, type Member, type ReleaseCfg, type Submission } from './data';
+import { effectiveOpen, setLink, setOpen, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -33,6 +33,10 @@ interface Session {
   /** Which activities the professor opened. */
   opened: Record<string, boolean>;
   setOpened: (ids: string[], open: boolean) => Promise<void>;
+  /** Per-participant overrides: every participant's (professor) or my own (participant, under my uid). */
+  access: Record<string, AccessMap>;
+  /** Participant menus hidden by the professor. */
+  hiddenMenus: Partial<Record<MenuId, boolean>>;
   /** Private Drive links to each Part's full slides and each activity's handout (set by the professor). */
   slideLinks: Record<string, string>;
   setSlideLink: (part: string, url: string) => Promise<void>;
@@ -80,6 +84,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const members = useMembers(live && role === 'professor');
   const grades = useGrades(live ? uid : null, role === 'professor');
   const release = useDoc<ReleaseCfg>('config/release', live) ?? {};
+  const allAccess = useAllAccess(live && role === 'professor');
+  const myAccess = useDoc<{ acts?: AccessMap }>(`access/${uid ?? '_'}`, live && role === 'participant' && !!uid);
+  const access = useMemo(() => role === 'professor' ? allAccess : uid ? { [uid]: myAccess?.acts ?? {} } : {}, [role, allAccess, uid, myAccess]);
+  const ui = useDoc<{ hidden?: Partial<Record<MenuId, boolean>> }>('config/ui', live);
 
   const opened = DEMO ? demoOpened : cfgActs?.open ?? {};
   const statuses = useMemo<Record<string, ActivityStatus>>(() => {
@@ -87,8 +95,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (role === 'professor') return Object.fromEntries(activities.map((a) => [a.id, 'available' as ActivityStatus]));
     const mine = Object.fromEntries(submissions.map((s) => [s.activityId, s]));
     const graded = new Set(grades.filter((g) => g.released).map((g) => g.activityId));
-    return Object.fromEntries(activities.map((a) => [a.id, graded.has(a.id) ? 'corrected' : statusOf(!!opened[a.id], mine[a.id])]));
-  }, [role, submissions, opened, demoOpened, grades]);
+    return Object.fromEntries(activities.map((a) => [a.id, graded.has(a.id) ? 'corrected' : statusOf(effectiveOpen(opened, myAccess?.acts, a.id), mine[a.id])]));
+  }, [role, submissions, opened, demoOpened, grades, myAccess]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -117,11 +125,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, submissions, members, grades, release, opened, setOpened,
+    statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : ui?.hidden ?? {},
     slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
     docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs, access, ui]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

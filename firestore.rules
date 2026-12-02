@@ -23,10 +23,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
     }
 
-    // The professor opened this activity (config/activities.open[id] == true).
-    function isOpen(activityId) {
+    // The activity is open for me: my own exception (access/{uid}.acts[id]) wins, otherwise the
+    // setting for everyone (config/activities.open[id] == true).
+    function isOpenForAll(activityId) {
       let cfg = get(/databases/$(database)/documents/config/activities).data;
       return ('open' in cfg) && (activityId in cfg.open) && cfg.open[activityId] == true;
+    }
+    function isOpen(activityId) {
+      let path = /databases/$(database)/documents/access/$(request.auth.uid);
+      let acts = exists(path) ? get(path).data.get('acts', {}) : {};
+      return (activityId in acts) ? acts[activityId] == true : isOpenForAll(activityId);
     }
 
     function validName(v) { return v is string && v.size() >= 2 && v.size() <= 100; }
@@ -61,7 +67,15 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort'];
+      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui'];
+    }
+
+    // access/{uid}: the professor's per-participant exceptions { acts: { activityId: true | false } }.
+    match /access/{uid} {
+      allow read: if isProfessor() || (signedIn() && request.auth.uid == uid);
+      allow write: if isProfessor()
+        && request.resource.data.keys().hasOnly(['acts'])
+        && request.resource.data.acts is map;
     }
 
     // submissions/{uid}__{activityId}: a participant's answers to one activity.

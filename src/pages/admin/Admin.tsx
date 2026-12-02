@@ -6,7 +6,7 @@ import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { archiveCohort, useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, useBank, useOne, type ExamId } from '../../lib/exam';
 import { useExamData } from './Exams';
@@ -19,9 +19,9 @@ const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x
 
 /** Real cohort data for the console: approved participants, their submissions and each one's status per activity. */
 function useCohort() {
-  const { members, submissions, opened } = useSession();
+  const { members, submissions, opened, access } = useSession();
   const byKey = new Map(submissions.map((x) => [`${x.uid}__${x.activityId}`, x]));
-  const st = (m: Member, aId: string) => statusOf(!!opened[aId], byKey.get(`${m.id}__${aId}`));
+  const st = (m: Member, aId: string) => statusOf(effectiveOpen(opened, access[m.id], aId), byKey.get(`${m.id}__${aId}`));
   const rate = (a: Activity) => pct(members.filter((m) => DONE.includes(st(m, a.id))).length, members.length);
   const queue = submissions.filter((x) => x.status === 'submitted' && members.some((m) => m.id === x.uid))
     .sort((x, y) => (x.submittedAt?.toMillis() ?? 0) - (y.submittedAt?.toMillis() ?? 0));
@@ -191,6 +191,7 @@ export function AdminActivities() {
                 <span className="min-w-[12rem] flex-1 text-sm">{pick(a.title)}</span>
                 <ActivityCounts a={a} />
                 <ReleaseControls a={a} />
+                <PerPerson a={a} />
               </li>))}</ul>
           </Card>);
       })}</div>
@@ -281,10 +282,76 @@ function GradeForm({ sub, existing, onSaved, setMsg }: { sub: Submission; existi
   );
 }
 
+type Choice = 'all' | 'open' | 'closed';
+const choiceOf = (acc: Record<string, boolean> | undefined, aid: string): Choice => acc && aid in acc ? (acc[aid] ? 'open' : 'closed') : 'all';
+
+/** Follow everyone / open for this person / closed for this person. */
+function AccessSelect({ uid, aid, label }: { uid: string; aid: string; label: string }) {
+  const { pick } = useI18n();
+  const { access, opened } = useSession();
+  const [err, setErr] = useState('');
+  const v = choiceOf(access[uid], aid);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <select aria-label={label} value={v} onChange={(e) => { setErr(''); const c = e.target.value as Choice; setAccess([uid], aid, c === 'all' ? null : c === 'open').catch((x) => setErr(String(x.code ?? x))); }}
+        className={cx('rounded-lg border bg-surface px-2 py-1 text-sm', v === 'all' ? 'border-line' : v === 'open' ? 'border-ok text-ok' : 'border-red-500 text-red-600')}>
+        <option value="all">{pick({ en: `Like everyone (${opened[aid] ? 'open' : 'closed'})`, fr: `Comme tout le monde (${opened[aid] ? 'ouverte' : 'fermée'})` })}</option>
+        <option value="open">{pick({ en: 'Open for this person', fr: 'Ouverte pour cette personne' })}</option>
+        <option value="closed">{pick({ en: 'Closed for this person', fr: 'Fermée pour cette personne' })}</option>
+      </select>
+      {err && <span role="alert" className="text-xs text-red-600">{err}</span>}
+    </span>
+  );
+}
+
+/** Per-participant exceptions for one activity (Activities page). */
+function PerPerson({ a }: { a: Activity }) {
+  const { pick } = useI18n();
+  const { members, access } = useSession();
+  const [show, setShow] = useState(false);
+  const [q, setQ] = useState('');
+  const n = members.filter((m) => choiceOf(access[m.id], a.id) !== 'all').length;
+  if (!members.length) return null;
+  const rows = members.filter((m) => (m.name + ' ' + m.email + ' ' + m.organisation).toLowerCase().includes(q.toLowerCase()));
+  const all = (v: boolean | null) => setAccess(rows.map((m) => m.id), a.id, v);
+  return (
+    <div className="w-full sm:w-auto">
+      <button onClick={() => setShow(!show)} aria-expanded={show} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-raised hover:text-ink">
+        <UsersIcon size={15} /> {pick({ en: 'Per participant', fr: 'Par participant' })}{n > 0 && <span className="rounded-full bg-accent px-1.5 text-xs font-bold text-white">{n}</span>}
+      </button>
+      {show && (
+        <div className="mt-2 w-full rounded-xl border border-line bg-raised/40 p-3 sm:min-w-[32rem]">
+          <p className="mb-2 text-xs text-muted">{pick({ en: 'Exceptions to the setting for everyone. “Open for this person” works even when the activity is closed for the others.', fr: 'Exceptions au réglage pour tous. « Ouverte pour cette personne » fonctionne même si l’activité est fermée pour les autres.' })}</p>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={pick({ en: 'Search', fr: 'Rechercher' })} className="w-44 rounded-lg border border-line bg-surface px-2 py-1 text-sm" />
+            <span className="text-xs text-muted">{pick({ en: 'For the list shown:', fr: 'Pour la liste affichée :' })}</span>
+            <Button variant="ghost" className="py-1 text-xs" onClick={() => all(true)}>{pick({ en: 'Open', fr: 'Ouvrir' })}</Button>
+            <Button variant="ghost" className="py-1 text-xs" onClick={() => all(false)}>{pick({ en: 'Close', fr: 'Fermer' })}</Button>
+            <Button variant="ghost" className="py-1 text-xs" onClick={() => all(null)}>{pick({ en: 'Like everyone', fr: 'Comme tout le monde' })}</Button>
+          </div>
+          <ul className="max-h-72 space-y-1 overflow-y-auto">{rows.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{m.name} <span className="text-xs text-muted">{m.organisation}</span></span><AccessSelect uid={m.id} aid={a.id} label={`${a.id} ${m.name}`} /></li>))}</ul>
+        </div>)}
+    </div>
+  );
+}
+
+/** All activities for one participant (Participants page). */
+function MemberAccess({ m }: { m: Member }) {
+  const { pick } = useI18n();
+  return (
+    <div className="grid gap-x-6 gap-y-1.5 py-2 sm:grid-cols-2">{activities.map((a) => (
+      <div key={a.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate"><span className="font-mono text-xs font-semibold text-muted">{a.id}</span> {pick(a.title)}</span><AccessSelect uid={m.id} aid={a.id} label={`${a.id} ${m.name}`} /></div>))}
+    </div>
+  );
+}
+
 export function AdminParticipants() {
   const { t, pick } = useI18n();
   const c = useCohort();
+  const { access } = useSession();
   const [q, setQ] = useState('');
+  const [open, setOpenRow] = useState<string | null>(null);
   const rows = c.members.filter((p) => (p.name + ' ' + p.organisation + ' ' + p.email).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
@@ -292,15 +359,17 @@ export function AdminParticipants() {
       <div className="mb-4 flex flex-wrap gap-3"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-full max-w-xs rounded-lg border border-line bg-surface px-3 py-2 text-sm" /></div>
       {rows.length === 0 ? <Card className="p-8 text-center text-muted">{pick({ en: 'No approved participant yet.', fr: 'Aucun participant validé pour le moment.' })}</Card> : (
       <Card className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm">
-        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('email')}</th><th className="px-4 py-2">{pick({ en: 'Submitted', fr: 'Rendus' })}</th><th className="px-4 py-2">{t('progress')}</th></tr></thead>
+        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('email')}</th><th className="px-4 py-2">{pick({ en: 'Submitted', fr: 'Rendus' })}</th><th className="px-4 py-2">{t('progress')}</th><th className="px-4 py-2">{pick({ en: 'Access', fr: 'Accès' })}</th></tr></thead>
         <tbody>{rows.map((m) => {
           const done = activities.filter((a) => DONE.includes(c.st(m, a.id))).length;
-          return (
+          return ([
             <tr key={m.id} className="border-t border-line">
               <td className="px-4 py-2 font-medium">{m.name}</td><td className="px-4 py-2 text-muted">{m.organisation}</td><td className="px-4 py-2 text-muted">{m.email}</td>
               <td className="px-4 py-2 tabular-nums">{done} / {activities.length}</td>
               <td className="w-48 px-4 py-2"><ProgressBar value={pct(done, activities.length)} /></td>
-            </tr>);
+              <td className="px-4 py-2"><button onClick={() => setOpenRow(open === m.id ? null : m.id)} aria-expanded={open === m.id} className="whitespace-nowrap rounded-lg px-2 py-1 text-muted hover:bg-raised hover:text-ink">{pick({ en: 'Activities', fr: 'Activités' })}{Object.keys(access[m.id] ?? {}).length > 0 && <span className="ml-1.5 rounded-full bg-accent px-1.5 text-xs font-bold text-white">{Object.keys(access[m.id] ?? {}).length}</span>}</button></td>
+            </tr>,
+            open === m.id && <tr key={m.id + '-acc'} className="bg-raised/40"><td colSpan={6} className="px-4 py-2"><MemberAccess m={m} /></td></tr>]);
         })}</tbody>
       </table></Card>)}
     </>
@@ -457,6 +526,7 @@ export function AdminSettings() {
       <PageHeader title={t('navAdminSettings')} />
       <div className="grid max-w-read gap-4">
         <ImportCard />
+        <MenusCard />
         <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO Academy</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">{t('langList')}</p></Card>
@@ -477,6 +547,29 @@ export function AdminSettings() {
         </Card>
       </div>
     </>
+  );
+}
+
+const MENU_LABEL: Record<string, { en: string; fr: string }> = {
+  courses: { en: 'Courses', fr: 'Cours' }, activities: { en: 'Activities', fr: 'Activités' }, programme: { en: 'Programme', fr: 'Programme' },
+  exam: { en: 'Exams', fr: 'Examens' }, results: { en: 'Results', fr: 'Résultats' }, certificate: { en: 'Certificate', fr: 'Certificat' },
+};
+/** Show or hide participant menus. */
+function MenusCard() {
+  const { pick } = useI18n();
+  const { hiddenMenus } = useSession();
+  const [err, setErr] = useState('');
+  return (
+    <Card className="p-5"><div className="font-semibold">{pick({ en: 'Participant menus', fr: 'Menus des participants' })}</div>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'Hide a menu to remove it from every participant’s sidebar; its page is closed too. The dashboard always stays.', fr: 'Masquez un menu pour le retirer de la barre latérale de chaque participant ; sa page est aussi fermée. Le tableau de bord reste toujours.' })}</p>
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">{MENU_IDS.map((id) => { const on = !hiddenMenus[id]; return (
+        <li key={id}><label className="flex cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2">
+          <span className="relative inline-flex items-center"><input type="checkbox" className="peer sr-only" checked={on} onChange={(e) => { setErr(''); setMenuHidden(id, !e.target.checked).catch((x) => setErr(String(x.code ?? x))); }} />
+            <span className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-accent" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" /></span>
+          <span className="flex-1 text-sm">{pick(MENU_LABEL[id])}</span><span className="text-xs text-muted">{on ? pick({ en: 'Shown', fr: 'Affiché' }) : pick({ en: 'Hidden', fr: 'Masqué' })}</span>
+        </label></li>); })}</ul>
+      {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
+    </Card>
   );
 }
 

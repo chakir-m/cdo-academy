@@ -9,6 +9,7 @@ import { PartTile, cx } from './ui';
 import type { Dict } from '../lib/strings';
 import { CreatorFooter } from './Footer';
 import { usePendingCount } from '../pages/admin/Registrations';
+import type { MenuId } from '../lib/data';
 
 export function Logo() {
   return (
@@ -38,15 +39,15 @@ export function TopControls() {
   );
 }
 
-type NavItem = { to: string; key: keyof Dict; Icon: typeof BookOpen };
+type NavItem = { to: string; key: keyof Dict; Icon: typeof BookOpen; menu?: MenuId };
 const participantNav: NavItem[] = [
   { to: '/', key: 'navDashboard', Icon: LayoutDashboard },
-  { to: '/courses', key: 'navCourses', Icon: BookOpen },
-  { to: '/activities', key: 'navActivities', Icon: ListChecks },
-  { to: '/course/cdo-5day/programme', key: 'navProgramme', Icon: CalendarDays },
-  { to: '/exam', key: 'navExam', Icon: Timer },
-  { to: '/results', key: 'navResults', Icon: ClipboardCheck },
-  { to: '/certificate', key: 'navCertificate', Icon: Award },
+  { to: '/courses', key: 'navCourses', Icon: BookOpen , menu: 'courses' },
+  { to: '/activities', key: 'navActivities', Icon: ListChecks , menu: 'activities' },
+  { to: '/course/cdo-5day/programme', key: 'navProgramme', Icon: CalendarDays , menu: 'programme' },
+  { to: '/exam', key: 'navExam', Icon: Timer , menu: 'exam' },
+  { to: '/results', key: 'navResults', Icon: ClipboardCheck , menu: 'results' },
+  { to: '/certificate', key: 'navCertificate', Icon: Award , menu: 'certificate' },
 ];
 const adminNav: NavItem[] = [
   { to: '/admin', key: 'navAdminDashboard', Icon: LayoutDashboard },
@@ -65,8 +66,8 @@ const adminNav: NavItem[] = [
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t, pick } = useI18n();
-  const { role, statuses } = useSession();
-  const nav = role === 'professor' ? adminNav : participantNav;
+  const { role, statuses, hiddenMenus } = useSession();
+  const nav = role === 'professor' ? adminNav : participantNav.filter((n) => !n.menu || !hiddenMenus[n.menu]);
   const pending = usePendingCount(role === 'professor');
   return (
     <nav className="flex flex-col gap-6 p-4 text-[15px]" aria-label={t('menu')}>

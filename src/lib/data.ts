@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
 import type { ActivityStatus } from '../data/types';
 import type { Answers } from '../components/Content';
@@ -62,6 +62,36 @@ export function saveSubmission(uid: string, activityId: string, answers: Answers
 
 export const setOpen = (ids: string[], open: boolean) =>
   setDoc(doc(db, 'config', 'activities'), { open: Object.fromEntries(ids.map((i) => [i, open])) }, { merge: true });
+
+// Per-participant access (on top of the opening for everyone):
+// - access/{uid}  { acts: { 'P4-2': true | false } }  written by the professor, read by that participant only.
+//   true opens the activity for this person even if it is closed for everyone; false closes it for this person only.
+export type AccessMap = Record<string, boolean>;
+export const effectiveOpen = (global: Record<string, boolean>, mine: AccessMap | undefined, aid: string) =>
+  mine && aid in mine ? mine[aid] === true : !!global[aid];
+
+/** Every participant's overrides (professor). */
+export function useAllAccess(enabled: boolean): Record<string, AccessMap> {
+  const [v, setV] = useState<Record<string, AccessMap>>({});
+  useEffect(() => {
+    if (!enabled) { setV({}); return; }
+    return onSnapshot(collection(db, 'access'), (s) => setV(Object.fromEntries(s.docs.map((d) => [d.id, (d.data().acts ?? {}) as AccessMap]))), () => setV({}));
+  }, [enabled]);
+  return v;
+}
+
+/** null = follow the setting for everyone. */
+export const setAccess = (uids: string[], aid: string, v: boolean | null) => {
+  const batch = writeBatch(db);
+  uids.forEach((u) => batch.set(doc(db, 'access', u), { acts: { [aid]: v === null ? deleteField() : v } }, { merge: true }));
+  return batch.commit();
+};
+
+// Participant menus the professor can hide: config/ui { hidden: { exam: true, ... } }
+export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate'] as const;
+export type MenuId = typeof MENU_IDS[number];
+export const setMenuHidden = (id: MenuId, hidden: boolean) =>
+  setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true });
 
 export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
   setDoc(doc(db, 'config', 'links'), { [kind]: { [key]: url } }, { merge: true });

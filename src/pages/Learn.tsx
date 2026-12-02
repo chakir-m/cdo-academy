@@ -17,10 +17,15 @@ import { moduleProgress, overallProgress } from '../lib/progress';
 
 export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; courseId?: string; day?: L10n }) {
   const { pick, t } = useI18n();
-  const { statuses } = useSession();
+  const { statuses, role } = useSession();
   const Icon = a.kind === 'lab' ? FlaskConical : a.kind === 'workshop' ? Wrench : a.kind === 'reference' ? BookOpen : Layers;
+  // A participant cannot open a locked activity: the card is grey and not a link.
+  const locked = role === 'participant' && (statuses[a.id] ?? 'locked') === 'locked';
+  const Box = ({ children }: { children: React.ReactNode }) => locked
+    ? <div aria-disabled="true" title={t('locked')} className="flex cursor-not-allowed select-none items-start gap-3 rounded-2xl border border-dashed border-line bg-raised/50 p-4 opacity-60 grayscale">{children}</div>
+    : <Link to={`/course/${courseId}/activity/${a.id}`} className="card-hover flex items-start gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft hover:border-accent/50">{children}</Link>;
   return (
-    <Link to={`/course/${courseId}/activity/${a.id}`} className="card-hover flex items-start gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft hover:border-accent/50">
+    <Box>
       <span className={cx('grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(a.moduleId).grad)}><Icon size={20} aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -30,7 +35,7 @@ export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; co
         <div className="mt-1 line-clamp-2 text-sm text-muted">{pick(a.summary)}</div>
       </div>
       <StatusChip status={statuses[a.id] ?? 'locked'} />
-    </Link>
+    </Box>
   );
 }
 
@@ -100,11 +105,14 @@ export function Dashboard() {
 
 function MiniList({ title, items, icon, tone }: { title: string; items: Activity[]; icon: React.ReactNode; tone: string }) {
   const { t, pick } = useI18n();
+  const { statuses, role } = useSession();
   return (
     <Card className="card-hover min-w-0 p-5">
       <div className="mb-3 flex items-center gap-3"><span className={cx('grid h-8 w-8 place-items-center rounded-lg', tone)}>{icon}</span><span className="flex-1 font-semibold">{title}</span><span className="rounded-full bg-raised px-2.5 text-sm font-semibold tabular-nums">{items.length}</span></div>
       {items.length ? <ul className="space-y-2">{items.map((a) => (
-        <li key={a.id}><Link to={`/course/cdo-5day/activity/${a.id}`} className="flex min-w-0 gap-2 text-sm hover:text-accent"><span className="shrink-0 whitespace-nowrap font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></Link></li>))}</ul>
+        <li key={a.id}>{statuses[a.id] === 'locked' && role === 'participant'
+          ? <span aria-disabled="true" title={t('locked')} className="flex min-w-0 cursor-not-allowed gap-2 text-sm text-muted opacity-60"><span className="shrink-0 whitespace-nowrap font-mono font-semibold">{a.id}</span><span className="truncate">{pick(a.title)}</span></span>
+          : <Link to={`/course/cdo-5day/activity/${a.id}`} className="flex min-w-0 gap-2 text-sm hover:text-accent"><span className="shrink-0 whitespace-nowrap font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></Link>}</li>))}</ul>
         : <div className="text-sm text-muted">{t('noneYet')}</div>}
     </Card>
   );
