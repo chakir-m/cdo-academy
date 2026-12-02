@@ -13,6 +13,8 @@ import { Gallery } from '../components/Gallery';
 import { ExternalLink, FolderLock } from 'lucide-react';
 import { Award, CheckCheck, Hourglass, Sparkles, Timer } from 'lucide-react';
 import { ContentRenderer, tocOf } from '../components/Content';
+import { useSurveyOpen } from './Survey';
+import { useDoc } from '../lib/data';
 import { moduleProgress, overallProgress } from '../lib/progress';
 
 export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; courseId?: string; day?: L10n }) {
@@ -36,6 +38,21 @@ export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; co
       </div>
       <StatusChip status={statuses[a.id] ?? 'locked'} />
     </Box>
+  );
+}
+
+function SurveyBanner() {
+  const { pick } = useI18n();
+  const { uid, role } = useSession();
+  const live = !DEMO && role === 'participant' && !!uid;
+  const open = useSurveyOpen(live);
+  const mine = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live && open);
+  if (!open || !mine || mine.submittedAt) return null;
+  return (
+    <Card className="mb-4 flex flex-wrap items-center gap-3 border-accent/40 p-4">
+      <span className="flex-1 font-medium">{pick({ en: 'The course feedback survey is open. It takes about 3 minutes.', fr: 'Le questionnaire d’évaluation est ouvert. Comptez environ 3 minutes.' })}</span>
+      <ButtonLink to="/survey">{pick({ en: 'Give my feedback', fr: 'Donner mon avis' })}</ButtonLink>
+    </Card>
   );
 }
 
@@ -65,6 +82,7 @@ export function Dashboard() {
           </div>
         </div>
       </Hero>
+      <SurveyBanner />
       {next && (
         <Card className="card-hover relative mb-4 overflow-hidden p-5">
           <div className={cx('absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b', toneOf(next.moduleId).grad)} />

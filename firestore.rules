@@ -67,7 +67,20 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui'];
+      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey'];
+    }
+
+    // surveys/{uid}: end-of-course feedback, written once by the participant while config/survey.open is true.
+    match /surveys/{uid} {
+      allow read: if isProfessor() || (signedIn() && request.auth.uid == uid);
+      allow create: if isApproved() && request.auth.uid == uid
+        && get(/databases/$(database)/documents/config/survey).data.get('open', false) == true
+        && request.resource.data.keys().hasOnly(['ratings', 'nps', 'text', 'submittedAt'])
+        && request.resource.data.ratings is map && request.resource.data.ratings.size() <= 20
+        && request.resource.data.nps is int && request.resource.data.nps >= 0 && request.resource.data.nps <= 10
+        && request.resource.data.text is map && request.resource.data.text.size() <= 10
+        && request.resource.data.submittedAt == request.time;
+      allow delete: if isProfessor();
     }
 
     // attendance/{date}_{am|pm}: professor only.

@@ -1,4 +1,5 @@
 import type { MenuId } from './lib/data';
+import { AdminSurvey, SurveyPage } from './pages/Survey';
 import { AdminAttendance, AttendanceSheet } from './pages/admin/Attendance';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ExamReportPage } from './pages/admin/ExamReport';
@@ -38,12 +39,14 @@ function Gate() {
         <Route path="/exam" element={H('exam', <Exam />)} />
         <Route path="/results" element={H('results', <Results />)} />
         <Route path="/certificate" element={H('certificate', <Certificate />)} />
+        <Route path="/survey" element={<SurveyPage />} />
         {role === 'professor' && <>
           <Route path="/admin" element={<AdminOverview />} />
           <Route path="/admin/courses" element={<AdminCourses />} />
           <Route path="/admin/activities" element={<AdminActivities />} />
           <Route path="/admin/live" element={<AdminLive />} />
           <Route path="/admin/attendance" element={<AdminAttendance />} />
+          <Route path="/admin/survey" element={<AdminSurvey />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
           <Route path="/admin/exams" element={<AdminExams />} />
           <Route path="/admin/certificates" element={<AdminCertificates />} />

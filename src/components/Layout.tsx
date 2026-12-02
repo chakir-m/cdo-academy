@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -10,6 +10,7 @@ import type { Dict } from '../lib/strings';
 import { CreatorFooter } from './Footer';
 import { usePendingCount } from '../pages/admin/Registrations';
 import type { MenuId } from '../lib/data';
+import { useSurveyOpen } from '../pages/Survey';
 
 export function Logo() {
   return (
@@ -39,7 +40,7 @@ export function TopControls() {
   );
 }
 
-type NavItem = { to: string; key: keyof Dict; Icon: typeof BookOpen; menu?: MenuId };
+type NavItem = { to: string; key: keyof Dict; Icon: typeof BookOpen; menu?: MenuId; survey?: boolean };
 const participantNav: NavItem[] = [
   { to: '/', key: 'navDashboard', Icon: LayoutDashboard },
   { to: '/courses', key: 'navCourses', Icon: BookOpen , menu: 'courses' },
@@ -48,6 +49,7 @@ const participantNav: NavItem[] = [
   { to: '/exam', key: 'navExam', Icon: Timer , menu: 'exam' },
   { to: '/results', key: 'navResults', Icon: ClipboardCheck , menu: 'results' },
   { to: '/certificate', key: 'navCertificate', Icon: Award , menu: 'certificate' },
+  { to: '/survey', key: 'navSurvey', Icon: MessageSquareHeart, survey: true },
 ];
 const adminNav: NavItem[] = [
   { to: '/admin', key: 'navAdminDashboard', Icon: LayoutDashboard },
@@ -55,6 +57,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/activities', key: 'navAdminActivities', Icon: ListChecks },
   { to: '/admin/live', key: 'navAdminLive', Icon: Radio },
   { to: '/admin/attendance', key: 'navAdminAttendance', Icon: ClipboardList },
+  { to: '/admin/survey', key: 'navAdminSurvey', Icon: MessageSquareHeart },
   { to: '/admin/grading', key: 'navAdminGrading', Icon: GraduationCap },
   { to: '/admin/exams', key: 'navAdminExams', Icon: Timer },
   { to: '/admin/certificates', key: 'navAdminCertificates', Icon: Award },
@@ -69,7 +72,8 @@ const adminNav: NavItem[] = [
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t, pick } = useI18n();
   const { role, statuses, hiddenMenus } = useSession();
-  const nav = role === 'professor' ? adminNav : participantNav.filter((n) => !n.menu || !hiddenMenus[n.menu]);
+  const surveyOpen = useSurveyOpen(!DEMO && role === 'participant');
+  const nav = role === 'professor' ? adminNav : participantNav.filter((n) => (!n.menu || !hiddenMenus[n.menu]) && (!n.survey || surveyOpen));
   const pending = usePendingCount(role === 'professor');
   return (
     <nav className="flex flex-col gap-6 p-4 text-[15px]" aria-label={t('menu')}>
