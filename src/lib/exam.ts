@@ -20,15 +20,19 @@ export const EXAMS: ExamId[] = ['diagnostic', 'final'];
 export interface BankQ { id: string; part: number; tag: 'core' | 'deep'; stem: string; options: string[]; correct: number; why: string; source: string; fr?: { stem: string; options: string[]; why: string } }
 /** order: when answer options are shuffled, order[k] is the bank index of the option shown at position k (it tells nothing about the correct one). */
 export interface PaperQ { id: string; part: number; stem: string; options: string[]; fr?: { stem: string; options: string[] }; order?: number[] }
-export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number }
-export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp }
+/** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
+export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number }
+/** n: attempt number (missing = 1). */
+export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
 export interface ResultDetail { id: string; mine: number; correct: number; why: string; whyFr?: string; source: string }
-export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number }
+export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number }
 /** Settings the professor changes in the console. Missing values fall back to the course defaults. */
 export interface ExamSettings {
   perPart?: number[]; minutes?: number; passMark?: number; maxAttempts?: number;
   opensAt?: Timestamp; closesAt?: Timestamp; resultsAt?: Timestamp; resultsDone?: Timestamp;
   shuffleQuestions?: boolean; shuffleOptions?: boolean;
+  /** Participants who did not pass start their next attempt themselves, up to maxAttempts. */
+  selfRetake?: boolean;
 }
 export interface ExamState extends ExamSettings { open?: boolean; releasedAt?: Timestamp; course?: string }
 export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
@@ -46,6 +50,9 @@ export const minutesOf = (examId: ExamId, course = 'cdo-5day', s?: ExamSettings)
 export const passMarkOf = (course = 'cdo-5day', s?: ExamSettings) => s?.passMark ?? courseById(course)?.exam.passMark ?? 10;
 export const perPartOf = (course = 'cdo-5day', s?: ExamSettings) => s?.perPart?.length === 7 ? s.perPart : BLUEPRINT[course] ?? BLUEPRINT['cdo-5day'];
 export const maxAttemptsOf = (s?: ExamSettings) => s?.maxAttempts ?? 1;
+/** The paper document of attempt n of one exam (attempt 1 keeps the original id). */
+export const paperId = (id: string, n = 1) => (n > 1 ? `${id}__${n}` : id);
+export const paperOf = (papers: Paper[], id: string, n = 1) => papers.find((p) => p.id === paperId(id, n));
 /** Same test as the rules: participants can start the exam (manual opening or opening date passed, closing date not passed). */
 export function canStart(c: ExamState | undefined, now = Date.now()) {
   const until = c?.closesAt?.toMillis();
@@ -113,10 +120,38 @@ export async function preparePapers(bank: BankQ[], uids: string[], existing: Set
   const todo = uids.filter((u) => !existing.has(`${u}__${examId}`));
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, questions: drawPaper(bank, examId, course, s), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
+    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, attempt: 1, questions: drawPaper(bank, examId, course, s), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
+}
+
+/** Papers for attempts 2 … maxAttempts of the final exam (drawn now, each different), so participants can retake by themselves. */
+export function missingRetakePapers(uids: string[], existing: Set<string>, s?: ExamSettings) {
+  const out: { uid: string; n: number }[] = [];
+  for (const uid of uids) for (let n = 2; n <= maxAttemptsOf(s); n++) if (!existing.has(paperId(`${uid}__final`, n))) out.push({ uid, n });
+  return out;
+}
+export async function prepareRetakePapers(bank: BankQ[], todo: { uid: string; n: number }[], course: string, s?: ExamSettings) {
+  for (let i = 0; i < todo.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__final`, n)), { uid, examId: 'final', attempt: n, questions: drawPaper(bank, 'final', course, s), minutes: minutesOf('final', course, s), createdAt: serverTimestamp() });
+    await batch.commit();
+  }
+  return todo.length;
+}
+
+const stripId = <T extends { id: string }>(x: T) => { const { id: _id, ...rest } = x; void _id; return rest; };
+
+/** Participant: after a released result that did not pass, start the next attempt (the rules check every condition).
+ *  The previous attempt and result are copied to examHistory, the result is removed and the attempt starts again. */
+export async function selfRetake(a: Attempt, r: Result) {
+  const n = a.n ?? 1;
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'examHistory', `${a.id}__a${n}`), { uid: a.uid, examId: a.examId, by: 'participant', at: serverTimestamp(), attempt: stripId(a), result: stripId(r) });
+  batch.delete(doc(db, 'results', a.id));
+  batch.set(doc(db, 'attempts', a.id), { uid: a.uid, examId: a.examId, answers: {}, status: 'started', startedAt: serverTimestamp(), updatedAt: serverTimestamp(), n: n + 1 });
+  await batch.commit();
 }
 
 export const startAttempt = (uid: string, examId: ExamId) =>
@@ -136,6 +171,8 @@ export async function resetAttempt(id: string, by: string, attempt?: Attempt, re
     batch.set(doc(db, 'examHistory', `${id}__${Date.now()}`), { uid, examId, by, at: serverTimestamp(), ...(attempt ? { attempt: strip(attempt) } : {}), ...(result ? { result: strip(result) } : {}) });
   }
   ['attempts', 'results', 'papers'].forEach((c) => batch.delete(doc(db, c, id)));
+  // Retake papers are drawn again too, so a new series never reuses questions already seen.
+  for (let n = 2; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(id, n)));
   await logged(batch.commit(), 'exam new attempt', { uid, details: examId });
 }
 
@@ -146,7 +183,7 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
   let n = 0;
   const batch = writeBatch(db);
   for (const a of attempts.filter((x) => x.examId === examId)) {
-    const p = papers.find((x) => x.id === a.id);
+    const p = paperOf(papers, a.id, a.n ?? 1);
     if (!p) continue;
     const ended = a.status === 'submitted' || (a.startedAt && now > a.startedAt.toMillis() + p.minutes * 60000);
     if (!ended) continue;
@@ -154,7 +191,7 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: a.answers?.[q.id] ?? -1, correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
     const correct = details.filter((d) => d.mine === d.correct).length;
     const score = Math.round((correct / Math.max(1, details.length)) * 200) / 10;
-    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, passed: score >= pass, passMark: pass, released: release, markedAt: serverTimestamp() }, { merge: true });
+    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, passed: score >= pass, passMark: pass, n: a.n ?? 1, released: release, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
   if (release && n) batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });

@@ -5,7 +5,7 @@ import { useSession } from '../../lib/session';
 import { activities } from '../../data/activities';
 import { courseById, modules } from '../../data/courses';
 import { attemptOf, type Grade, type Member } from '../../lib/data';
-import { passMarkOf, useBank, type ExamId, type Paper, type Result } from '../../lib/exam';
+import { paperOf, passMarkOf, useBank, type ExamId, type Paper, type Result } from '../../lib/exam';
 import { downloadXlsx, type Cell } from '../../lib/xlsx';
 import { Button, Card, PageHeader, ProgressBar, Stat, cx } from '../../components/ui';
 import { downloadCsv, useCohort, useCohortName } from './Admin';
@@ -54,7 +54,7 @@ export function AdminAnalytics() {
   const qs = new Map<string, { n: number; wrong: number; blank: number; picks: number[] }>();
   const parts = modules.map(() => ({ n: 0, ok: 0 }));
   for (const r of finals) {
-    const p = d.papers.find((y) => y.id === r.id);
+    const p = paperOf(d.papers, r.id, r.n ?? 1);
     for (const dd of r.details) {
       const q = p?.questions.find((y) => y.id === dd.id);
       const s = qs.get(dd.id) ?? { n: 0, wrong: 0, blank: 0, picks: [0, 0, 0, 0] };
@@ -190,7 +190,7 @@ function Record({ m, x, cohort }: { m: Member; x: Records; cohort: string }) {
   const gs = activities.map((a) => ({ a, s: x.subOf(m.id, a.id), g: x.gradeOf(m.id, a.id), st: x.c.st(m, a.id) }));
   const graded = gs.filter((y): y is typeof y & { g: Grade } => !!y.g);
   const at = x.attendance(m.id);
-  const exam = (e: ExamId) => { const r: Result | undefined = x.result(m.id, e); const p: Paper | undefined = x.d.papers.find((y) => y.id === `${m.id}__${e}`); return { r, p, tries: x.tries(m.id, e) }; };
+  const exam = (e: ExamId) => { const r: Result | undefined = x.result(m.id, e); const p: Paper | undefined = paperOf(x.d.papers, `${m.id}__${e}`, r?.n ?? 1); return { r, p, tries: x.tries(m.id, e) }; };
   const fe = exam('final'), dg = exam('diagnostic');
   const cert = x.cert(m.id);
   const ref = `PR-${m.id.slice(0, 6).toUpperCase()}`;

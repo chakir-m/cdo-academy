@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { courseById, modules } from '../../data/courses';
-import { passMarkOf, type Attempt, type Paper, type Result } from '../../lib/exam';
+import { paperOf, passMarkOf, type Attempt, type Paper, type Result } from '../../lib/exam';
 import type { Member } from '../../lib/data';
 import { useExamData } from './Exams';
 import { useCohortName } from './Admin';
@@ -22,7 +22,7 @@ export function ExamReportPage() {
   const cohort = useCohortName();
   const list = d.results
     .filter((r) => r.examId === examId && (!uid || r.uid === uid))
-    .map((r) => ({ r, m: d.members.find((m) => m.id === r.uid), p: d.papers.find((p) => p.id === r.id), a: d.attempts.find((a) => a.id === r.id) }))
+    .map((r) => ({ r, m: d.members.find((m) => m.id === r.uid), p: paperOf(d.papers, r.id, r.n ?? 1), a: d.attempts.find((a) => a.id === r.id) }))
     .filter((x): x is { r: Result; m: Member; p: Paper; a: Attempt | undefined } => !!x.m && !!x.p)
     .sort((x, y) => x.m.name.localeCompare(y.m.name));
   return (

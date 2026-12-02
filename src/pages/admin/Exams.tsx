@@ -10,7 +10,7 @@ import { DONE } from '../../lib/progress';
 import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
-  EXAMS, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
+  EXAMS, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
   useBank, useMine, useOne, type Attempt, type BankQ, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
@@ -65,7 +65,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
   const resultsHere = d.results.filter((r) => r.examId === examId && d.members.some((m) => m.id === r.uid));
   const unreleased = resultsHere.filter((r) => !r.released);
   const finished = d.attempts.filter((a) => a.examId === examId && d.members.some((m) => m.id === a.uid)).filter((a) => {
-    const p = d.papers.find((x) => x.id === a.id);
+    const p = paperOf(d.papers, a.id, a.n ?? 1);
     return a.status === 'submitted' || (a.startedAt && p && now > a.startedAt.toMillis() + p.minutes * 60000);
   });
   const toMark = finished.filter((a) => !resultsHere.some((r) => r.id === a.id));
@@ -93,6 +93,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
   };
   const fmtTs = (t?: Timestamp) => t ? t.toDate().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const total = perPartOf(d.course, st).reduce((a, b) => a + b, 0);
+  const retakeTodo = examId === 'final' && maxA > 1 ? missingRetakePapers(d.members.map((m) => m.id), new Set(d.papers.map((p) => p.id)), st) : [];
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-raised/60 px-4 py-3">
@@ -119,6 +120,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
           <Button variant="secondary" disabled={!bank.length || !missing.length} onClick={() => void run({ en: 'Papers prepared', fr: 'Copies préparées' }, () => preparePapers(bank, missing.map((m) => m.id), paperIds, examId, d.course, st))}>{pick({ en: 'Prepare papers', fr: 'Préparer les copies' })} ({missing.length})</Button>
           <Button variant="secondary" disabled={!bank.length || !toMark.length} onClick={() => void run({ en: 'Marked', fr: 'Corrigés' }, () => markAll(bank, toMark, d.papers, examId, d.course, st, resultsDue))}>{pick({ en: 'Mark finished attempts', fr: 'Corriger les copies terminées' })} ({toMark.length})</Button>
           <Button disabled={!unreleased.length} onClick={() => void run({ en: 'Results released', fr: 'Résultats publiés' }, () => releaseResults(examId, unreleased.map((r) => r.id), true).then(() => unreleased.length))}>{pick({ en: 'Release results', fr: 'Publier les résultats' })} ({unreleased.length})</Button>
+          {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!bank.length || !retakeTodo.length} onClick={() => void run({ en: 'Retake papers prepared', fr: 'Copies de rattrapage préparées' }, () => prepareRetakePapers(bank, retakeTodo, d.course, st))}>{pick({ en: 'Prepare retake papers', fr: 'Préparer les copies de rattrapage' })} ({retakeTodo.length})</Button>}
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!failed.length} onClick={retakeFailed}><RotateCcw size={15} /> {pick({ en: 'New attempt for those who failed', fr: 'Nouvelle tentative pour les non-admis' })} ({failed.length})</Button>}
           <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
@@ -133,7 +135,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
           <div className="overflow-x-auto rounded-lg border border-line"><table className="w-full min-w-[640px] text-sm">
             <thead className="bg-raised text-left"><tr><th className="px-3 py-2">{pick({ en: 'Participant', fr: 'Participant' })}</th><th className="px-3 py-2">{pick({ en: 'Paper', fr: 'Copie' })}</th><th className="px-3 py-2">{pick({ en: 'Status', fr: 'État' })}</th><th className="px-3 py-2">{pick({ en: 'Score', fr: 'Note' })}</th><th className="px-3 py-2" /></tr></thead>
             <tbody>{d.members.map((m) => {
-              const id = idOf(m); const p = d.papers.find((x) => x.id === id); const a = d.attempts.find((x) => x.id === id); const r = d.results.find((x) => x.id === id);
+              const id = idOf(m); const a = d.attempts.find((x) => x.id === id); const p = paperOf(d.papers, id, a?.n ?? 1); const r = d.results.find((x) => x.id === id);
               const end = a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0;
               const st = !a ? pick({ en: 'not started', fr: 'non commencé' }) : a.status === 'submitted' ? pick({ en: 'submitted', fr: 'soumis' }) : now > end ? pick({ en: 'time up', fr: 'temps écoulé' }) : pick({ en: `in progress · ${Math.max(0, Math.ceil((end - now) / 60000))} min left`, fr: `en cours · ${Math.max(0, Math.ceil((end - now) / 60000))} min restantes` });
               return (
@@ -165,6 +167,7 @@ function ExamSettingsForm({ examId, st, course, bank, onSaved }: { examId: ExamI
   const [maxA, setMaxA] = useState(String(maxAttemptsOf(st)));
   const [shQ, setShQ] = useState(!!st?.shuffleQuestions);
   const [shO, setShO] = useState(!!st?.shuffleOptions);
+  const [selfR, setSelfR] = useState(!!st?.selfRetake);
   const [opens, setOpens] = useState(toInput(st?.opensAt));
   const [closes, setCloses] = useState(toInput(st?.closesAt));
   const [results, setResults] = useState(toInput(st?.resultsAt));
@@ -183,7 +186,7 @@ function ExamSettingsForm({ examId, st, course, bank, onSaved }: { examId: ExamI
     const patch: Record<string, unknown> = {
       minutes: m, shuffleQuestions: shQ, shuffleOptions: shO,
       opensAt: orDelete(fromInput(opens)), closesAt: orDelete(fromInput(closes)), resultsAt: orDelete(fromInput(results)),
-      ...(final ? { perPart: nums, passMark: pm, maxAttempts: ma } : {}),
+      ...(final ? { perPart: nums, passMark: pm, maxAttempts: ma, selfRetake: ma > 1 && selfR } : {}),
     };
     try { await setExamCfg({ [examId]: patch }); onSaved(pick({ en: 'Settings saved', fr: 'Paramètres enregistrés' })); } catch (e) { setErr(errText(e)); }
   };
@@ -204,6 +207,7 @@ function ExamSettingsForm({ examId, st, course, bank, onSaved }: { examId: ExamI
       <div className="flex flex-wrap gap-6">
         {check(shQ, setShQ, { en: 'Shuffle question order for each participant', fr: 'Mélanger l’ordre des questions pour chaque participant' })}
         {check(shO, setShO, { en: 'Shuffle answer order (A to D) for each participant', fr: 'Mélanger l’ordre des réponses (A à D) pour chaque participant' })}
+        {final && Number(maxA) > 1 && check(selfR, setSelfR, { en: 'Participants who did not pass start their next attempt themselves (after the result is released)', fr: 'Les non-admis lancent eux-mêmes leur tentative suivante (après publication du résultat)' })}
       </div>
       <div className="flex flex-wrap gap-4">
         <label className="flex flex-col text-sm">{pick({ en: 'Opens automatically', fr: 'Ouverture automatique' })}<input aria-label="opens" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} className={field} /></label>
@@ -211,8 +215,8 @@ function ExamSettingsForm({ examId, st, course, bank, onSaved }: { examId: ExamI
         <label className="flex flex-col text-sm">{pick({ en: 'Release results on', fr: 'Publier les résultats le' })}<input aria-label="results" type="datetime-local" value={results} onChange={(e) => setResults(e.target.value)} className={field} /></label>
       </div>
       <p className="max-w-read text-xs text-muted">{pick({
-        en: 'Question counts, duration and shuffling apply to papers prepared from now on. The pass mark applies when you mark. Participants who started before the closing date keep their full time. On the results date, finished papers are marked and results released automatically the next time this console is open (from that time on).',
-        fr: 'Le nombre de questions, la durée et le mélange s’appliquent aux copies préparées à partir de maintenant. Le seuil s’applique au moment de la correction. Les participants ayant commencé avant la fermeture gardent tout leur temps. À la date des résultats, les copies terminées sont corrigées et les résultats publiés automatiquement dès que cette console est ouverte (à partir de cette heure).' })}</p>
+        en: 'Question counts, duration and shuffling apply to papers prepared from now on. With more than one attempt, click “Prepare retake papers” so each attempt has its own paper, drawn in advance. The pass mark applies when you mark. Participants who started before the closing date keep their full time. On the results date, finished papers are marked and results released automatically the next time this console is open (from that time on).',
+        fr: 'Le nombre de questions, la durée et le mélange s’appliquent aux copies préparées à partir de maintenant. Avec plus d’une tentative, cliquez sur « Préparer les copies de rattrapage » pour que chaque tentative ait sa propre copie, tirée à l’avance. Le seuil s’applique au moment de la correction. Les participants ayant commencé avant la fermeture gardent tout leur temps. À la date des résultats, les copies terminées sont corrigées et les résultats publiés automatiquement dès que cette console est ouverte (à partir de cette heure).' })}</p>
       <div className="flex items-center gap-3"><Button onClick={() => void save()}>{pick({ en: 'Save settings', fr: 'Enregistrer' })}</Button>{err && <span role="alert" className="text-sm text-red-600">{err}</span>}</div>
     </div>
   );

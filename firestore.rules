@@ -275,8 +275,16 @@ service cloud.firestore {
     }
 
     // papers/{uid}__{examId}: the questions one participant receives, without answers. Written by the professor.
+    // A participant can read a paper only once the matching attempt has started (no preview of the questions
+    // before the timer runs). Attempt n > 1 uses papers/{uid}__{examId}__{n}.
+    function paperPath(aid, n) {
+      return /databases/$(database)/documents/papers/$(n == 1 ? aid : aid + '__' + string(n));
+    }
     match /papers/{pid} {
-      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid
+        && exists(/databases/$(database)/documents/attempts/$(request.auth.uid + '__' + resource.data.examId))
+        && get(/databases/$(database)/documents/attempts/$(request.auth.uid + '__' + resource.data.examId)).data.get('n', 1)
+             >= resource.data.get('attempt', 1));
       allow write: if isProfessor();
     }
 
@@ -308,15 +316,60 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && examRunning(resource.data.examId)
         && request.time < resource.data.startedAt
-             + duration.value(get(/databases/$(database)/documents/papers/$(aid)).data.minutes + 1, 'm');
+             + duration.value(get(paperPath(aid, resource.data.get('n', 1))).data.minutes + 1, 'm');
+
+      // Self-retake (final exam): the professor allows it, the released result did not pass, attempts are left,
+      // the exam is open, the paper for the next attempt exists, and the old attempt and result are copied to
+      // examHistory and the result removed in the same batch. The new attempt starts now, empty.
+      allow update: if isApproved()
+        && resource.data.uid == request.auth.uid
+        && aid == request.auth.uid + '__final'
+        && retakeAllowed(aid, resource.data.get('n', 1))
+        && request.resource.data.keys().hasOnly(['uid', 'examId', 'answers', 'status', 'startedAt', 'updatedAt', 'n'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.examId == 'final'
+        && request.resource.data.status == 'started'
+        && request.resource.data.answers is map && request.resource.data.answers.size() == 0
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.n == resource.data.get('n', 1) + 1
+        && exists(paperPath(aid, resource.data.get('n', 1) + 1))
+        && existsAfter(/databases/$(database)/documents/examHistory/$(aid + '__a' + string(resource.data.get('n', 1))))
+        && !existsAfter(/databases/$(database)/documents/results/$(aid));
 
       allow delete: if isProfessor();
+    }
+
+    function retakeAllowed(aid, n) {
+      let c = get(/databases/$(database)/documents/config/exam).data.get('final', {});
+      let r = /databases/$(database)/documents/results/$(aid);
+      return c.get('selfRetake', false) == true
+        && n + 1 <= c.get('maxAttempts', 1)
+        && examOpen('final')
+        && exists(r) && get(r).data.released == true && get(r).data.passed == false;
+    }
+    // True when this batch starts the next self-retake of this final exam attempt.
+    function retaking(aid) {
+      let a = /databases/$(database)/documents/attempts/$(aid);
+      return exists(a) && existsAfter(a)
+        && getAfter(a).data.get('n', 1) == get(a).data.get('n', 1) + 1;
     }
 
     // examHistory/{uid}__{examId}__{ms}: earlier exam attempts and results, kept when the professor gives a new attempt.
     match /examHistory/{hid} {
       allow read: if isProfessor();
       allow create: if isProfessor();
+      // Participant, during a self-retake: an exact copy of their current attempt and result.
+      allow create: if isApproved()
+        && retaking(request.auth.uid + '__final')
+        && hid == request.auth.uid + '__final__a' + string(get(/databases/$(database)/documents/attempts/$(request.auth.uid + '__final')).data.get('n', 1))
+        && request.resource.data.keys().hasOnly(['uid', 'examId', 'by', 'at', 'attempt', 'result'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.examId == 'final'
+        && request.resource.data.by == 'participant'
+        && request.resource.data.at == request.time
+        && request.resource.data.attempt == get(/databases/$(database)/documents/attempts/$(request.auth.uid + '__final')).data
+        && request.resource.data.result == get(/databases/$(database)/documents/results/$(request.auth.uid + '__final')).data;
     }
 
     // results/{uid}__{examId}: score and per-question explanation. Written by the professor; the participant reads
@@ -325,6 +378,7 @@ service cloud.firestore {
       allow read: if isProfessor()
         || (signedIn() && resource.data.uid == request.auth.uid && resource.data.released == true);
       allow write: if isProfessor();
+      allow delete: if isApproved() && resource.data.uid == request.auth.uid && rid == request.auth.uid + '__final' && retaking(rid);
     }
 
     // certificates/{number}: anyone can check one number (public verification page); nobody can list them,

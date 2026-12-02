@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { EXAMS, canStart, minutesOf, passMarkOf, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type Result } from '../lib/exam';
+import { EXAMS, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type Result } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -26,14 +26,17 @@ function useExamState(examId: ExamId) {
   const { uid } = useSession();
   const cfg = useOne<ExamCfg & { id: string }>('config/exam');
   const id = uid ? `${uid}__${examId}` : null;
-  const paper = useOne<Paper>(id && `papers/${id}`);
   const attempt = useOne<Attempt>(id && `attempts/${id}`);
+  // The paper is readable only once the attempt has started: ask again when it starts or moves to the next attempt.
+  // Before the attempt exists there is nothing to read (and no denied listener to keep around).
+  const paper = useOne<Paper>(id && attempt ? `papers/${paperId(id, attempt.n ?? 1)}` : null);
+  const paperState = attempt === undefined ? undefined : paper;
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
   const open = canStart(cfg?.[examId] ?? undefined, now);
   // Results are readable only once released; re-ask when the attempt changes.
   const result = useOne<Result>(id && attempt?.status ? `results/${id}` : null, `${attempt?.status}|${cfg?.[examId]?.releasedAt?.toMillis()}`);
-  return { uid, cfg, paper, attempt, result, open };
+  return { uid, cfg, paper: paperState, attempt, result, open };
 }
 
 const deadlineOf = (a?: Attempt | null, p?: Paper | null) => a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0;
@@ -64,15 +67,30 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   const start = async () => {
     if (!s.uid) return;
     setBusy(true); setErr('');
-    try { if (!s.attempt) await startAttempt(s.uid, examId); onRun(); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); } finally { setBusy(false); }
+    try { if (!s.attempt) await startAttempt(s.uid, examId); onRun(); } catch (e) {
+      const code = (e as { code?: string }).code ?? String(e);
+      setErr(code === 'permission-denied' ? pick({ en: 'Your paper is not ready yet, or the exam has just closed. Ask the professor, then try again.', fr: 'Votre copie n’est pas encore prête, ou l’examen vient de fermer. Demandez au professeur, puis réessayez.' }) : authMessage(code, lang));
+    } finally { setBusy(false); }
+  };
+  const n = s.attempt?.n ?? 1;
+  const canRetake = examId === 'final' && !!st?.selfRetake && !!s.result?.released && !s.result.passed && n < maxAttemptsOf(st) && s.open;
+  const retake = async () => {
+    if (!s.attempt || !s.result) return;
+    if (!window.confirm(pick({ en: `Start attempt ${n + 1} of ${maxAttemptsOf(st)} now? A new paper opens and the timer starts at once. Your previous result stays on record.`, fr: `Commencer maintenant la tentative ${n + 1} sur ${maxAttemptsOf(st)} ? Une nouvelle copie s’ouvre et le chronomètre démarre aussitôt. Votre résultat précédent reste enregistré.` }))) return;
+    setBusy(true); setErr('');
+    try { await selfRetake(s.attempt, s.result); onRun(); } catch (e) {
+      const code = (e as { code?: string }).code ?? String(e);
+      setErr(code === 'permission-denied' ? pick({ en: 'The next attempt is not available yet (paper not prepared, or exam closed). Ask the professor.', fr: 'La tentative suivante n’est pas encore disponible (copie non préparée ou examen fermé). Demandez au professeur.' }) : authMessage(code, lang));
+    } finally { setBusy(false); }
   };
   let body: React.ReactNode;
   if (s.cfg === undefined || s.paper === undefined || s.attempt === undefined) body = <p className="text-sm text-muted">…</p>;
-  else if (s.result?.released) body = <><ScoreLine r={s.result} examId={examId} /><ButtonLink to="/results" variant="secondary" className="mt-4">{t('examSeeResults')}</ButtonLink></>;
+  else if (s.result?.released) body = <><ScoreLine r={s.result} examId={examId} />
+    {examId === 'final' && maxAttemptsOf(st) > 1 && <p className="mt-2 text-xs text-muted">{pick({ en: `Attempt ${n} of ${maxAttemptsOf(st)}.`, fr: `Tentative ${n} sur ${maxAttemptsOf(st)}.` })}{!s.result.passed && n < maxAttemptsOf(st) && !st?.selfRetake ? ` ${pick({ en: 'Ask the professor for your next attempt.', fr: 'Demandez votre prochaine tentative au professeur.' })}` : ''}</p>}
+    <div className="mt-4 flex flex-wrap gap-2"><ButtonLink to="/results" variant="secondary">{t('examSeeResults')}</ButtonLink>{canRetake && <Button onClick={() => void retake()} disabled={busy}>{pick({ en: `Start attempt ${n + 1}`, fr: `Commencer la tentative ${n + 1}` })}</Button>}</div></>;
   else if (ended) body = <p className="flex items-center gap-2 text-sm"><CheckCircle2 size={18} className="text-ok" /> {pick({ en: 'Submitted. Your score appears when the professor releases the results.', fr: 'Soumis. Votre note apparaîtra quand le professeur publiera les résultats.' })}</p>;
   else if (s.attempt) body = <Button onClick={onRun}>{pick({ en: 'Continue', fr: 'Continuer' })}</Button>;
   else if (!s.open) body = <p className="flex items-center gap-2 text-sm text-muted"><Lock size={16} /> {st?.closesAt && !future(st.closesAt) ? pick({ en: `Closed since ${when(st.closesAt)}.`, fr: `Fermé depuis ${when(st.closesAt)}.` }) : future(st?.opensAt) ? pick({ en: `Opens ${when(st?.opensAt)}.`, fr: `Ouvre ${when(st?.opensAt)}.` }) : pick({ en: 'Not open yet. The professor opens it in class.', fr: 'Pas encore ouvert. Le professeur l’ouvre en classe.' })}</p>;
-  else if (!s.paper) body = <p className="text-sm text-muted">{pick({ en: 'Your paper is not ready yet. Ask the professor to prepare the papers, then reload.', fr: 'Votre copie n’est pas encore prête. Demandez au professeur de préparer les copies, puis rechargez.' })}</p>;
   else body = <Button onClick={() => void start()} disabled={busy}>{t('examStart')}</Button>;
   return (
     <Card className="p-6">
@@ -80,7 +98,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
       <p className="mt-2 text-sm text-muted">{pick(ABOUT[examId])}{examId === 'final' && ` ${pick({ en: `${passMarkOf(s.cfg?.final?.course, st)} / 20 to pass.`, fr: `${passMarkOf(s.cfg?.final?.course, st)} / 20 pour réussir.` })}`}</p>
       {s.open && future(st?.closesAt) && !s.attempt && <p className="mt-1 text-xs text-muted">{pick({ en: `Start before ${when(st?.closesAt)}.`, fr: `À commencer avant ${when(st?.closesAt)}.` })}</p>}
       {future(st?.resultsAt) && <p className="mt-1 text-xs text-muted">{pick({ en: `Results: ${when(st?.resultsAt)}.`, fr: `Résultats : ${when(st?.resultsAt)}.` })}</p>}
-      <div className="mt-3 flex flex-wrap gap-6 text-sm">{s.paper && <span><b className="text-xl tabular-nums">{s.paper.questions.length}</b> {t('questions')}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
+      <div className="mt-3 flex flex-wrap gap-6 text-sm"><span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examId === 'diagnostic' ? 10 : perPartOf(s.cfg?.final?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span><span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
       <div className="mt-4">{body}</div>
       {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
     </Card>
