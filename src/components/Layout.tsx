@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -53,6 +53,7 @@ const adminNav: NavItem[] = [
   { to: '/admin', key: 'navAdminDashboard', Icon: LayoutDashboard },
   { to: '/admin/courses', key: 'navAdminCourses', Icon: BookOpen },
   { to: '/admin/activities', key: 'navAdminActivities', Icon: ListChecks },
+  { to: '/admin/live', key: 'navAdminLive', Icon: Radio },
   { to: '/admin/grading', key: 'navAdminGrading', Icon: GraduationCap },
   { to: '/admin/exams', key: 'navAdminExams', Icon: Timer },
   { to: '/admin/certificates', key: 'navAdminCertificates', Icon: Award },

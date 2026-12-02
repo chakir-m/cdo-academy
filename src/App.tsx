@@ -12,7 +12,7 @@ import ActivitiesPage from './pages/Activities';
 import { Exam, Results } from './pages/Exam';
 import Certificate, { VerifyPage } from './pages/Certificate';
 import { AdminCertificates, AdminExams } from './pages/admin/Exams';
-import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
+import { AdminActivities, AdminLive, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
 
 function Gate() {
   const { role, hiddenMenus } = useSession();
@@ -41,6 +41,7 @@ function Gate() {
           <Route path="/admin" element={<AdminOverview />} />
           <Route path="/admin/courses" element={<AdminCourses />} />
           <Route path="/admin/activities" element={<AdminActivities />} />
+          <Route path="/admin/live" element={<AdminLive />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
           <Route path="/admin/exams" element={<AdminExams />} />
           <Route path="/admin/certificates" element={<AdminCertificates />} />

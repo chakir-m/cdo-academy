@@ -199,6 +199,66 @@ export function AdminActivities() {
   );
 }
 
+const ago = (ms: number, fr: boolean) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? (fr ? 'à l’instant' : 'just now') : m < 60 ? (fr ? `il y a ${m} min` : `${m} min ago`) : (fr ? `il y a ${Math.floor(m / 60)} h` : `${Math.floor(m / 60)} h ago`); };
+const filled = (x?: Submission) => Object.values(parseAnswers(x)).filter((v) => v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.values(v as object).some(Boolean))).length;
+
+/** Live view for the classroom: who has started, saved and submitted one activity, updated in real time. */
+export function AdminLive() {
+  const { pick, lang } = useI18n();
+  const c = useCohort();
+  const fr = lang === 'fr';
+  const firstOpen = activities.find((a) => c.opened[a.id])?.id ?? activities[0].id;
+  const [aid, setAid] = useState<string>('');
+  const id = aid || firstOpen;
+  const a = activityById(id)!;
+  const [hide, setHide] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const byKey = new Map(c.submissions.map((x) => [`${x.uid}__${x.activityId}`, x]));
+  const order: Record<string, number> = { 'in-progress': 0, available: 1, locked: 3, submitted: 2, corrected: 2 };
+  const rows = c.members.map((m) => ({ m, st: c.st(m, id), sub: byKey.get(`${m.id}__${id}`) }))
+    .sort((x, y) => (order[x.st] ?? 4) - (order[y.st] ?? 4) || x.m.name.localeCompare(y.m.name));
+  const n = (f: (s: string) => boolean) => rows.filter((r) => f(r.st)).length;
+  const sub = n((s) => s === 'submitted' || s === 'corrected'), prog = n((s) => s === 'in-progress'), todo = n((s) => s === 'available'), shut = n((s) => s === 'locked');
+  const stale = (r: typeof rows[number]) => r.st === 'in-progress' && !!r.sub?.updatedAt && now - r.sub.updatedAt.toMillis() > 10 * 60000;
+  const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+  const tone: Record<string, string> = { submitted: 'border-ok/50 bg-ok-soft/50', corrected: 'border-ok/50 bg-ok-soft/50', 'in-progress': 'border-warn/50 bg-warn/10', available: 'border-line bg-surface', locked: 'border-dashed border-line bg-raised/50 opacity-60' };
+  return (
+    <>
+      <PageHeader title={pick({ en: 'Live class view', fr: 'Vue en direct de la classe' })}>{pick({ en: 'Follow one activity during class: who has started, how far they are and who has submitted. It updates by itself.', fr: 'Suivez une activité pendant le cours : qui a commencé, où en est chacun et qui a rendu. La page se met à jour toute seule.' })}</PageHeader>
+      <Card className="mb-4 flex flex-wrap items-center gap-3 p-4">
+        <label className="flex items-center gap-2 text-sm"><span className="text-muted">{pick({ en: 'Activity', fr: 'Activité' })}</span>
+          <select value={id} onChange={(e) => setAid(e.target.value)} className="max-w-[26rem] rounded-lg border border-line bg-surface px-2 py-1.5 text-sm">
+            {modules.map((mod) => <optgroup key={mod.id} label={`${mod.id} · ${pick(mod.title)}`}>{activitiesOf(mod.id).map((x) => <option key={x.id} value={x.id}>{x.id} · {pick(x.title)}{c.opened[x.id] ? '' : fr ? ' (fermée pour tous)' : ' (closed for everyone)'}</option>)}</optgroup>)}
+          </select></label>
+        <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> {pick({ en: 'Initials only (for the projector)', fr: 'Initiales seulement (pour le projecteur)' })}</label>
+        <Link to="/admin/grading" className="text-sm text-accent underline">{pick({ en: 'Grade submissions', fr: 'Corriger les rendus' })}</Link>
+      </Card>
+      {c.members.length === 0 ? <Card className="p-8 text-center text-muted">{pick({ en: 'No approved participant yet.', fr: 'Aucun participant validé pour le moment.' })}</Card> : <>
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label={pick({ en: 'Submitted', fr: 'Rendus' })} value={`${sub} / ${rows.length}`} />
+        <Stat label={pick({ en: 'Working on it', fr: 'En cours' })} value={String(prog)} />
+        <Stat label={pick({ en: 'Not started', fr: 'Pas commencé' })} value={String(todo)} />
+        <Stat label={pick({ en: 'Closed for them', fr: 'Fermée pour eux' })} value={String(shut)} />
+      </div>
+      <div className="mb-5"><ProgressBar value={pct(sub, rows.length - shut)} /></div>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{rows.map(({ m, st, sub: x }) => (
+        <li key={m.id} className={cx('rounded-xl border p-3', tone[st] ?? 'border-line', stale({ m, st, sub: x }) && 'ring-2 ring-red-500/60')}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0"><div className="truncate font-semibold">{hide ? initials(m.name) : m.name}</div>{!hide && <div className="truncate text-xs text-muted">{m.organisation || m.email}</div>}</div>
+            <StatusChip status={st} />
+          </div>
+          <div className="mt-2 text-xs text-muted">
+            {x ? <>{pick({ en: `Answers filled: ${filled(x)}`, fr: `Réponses remplies : ${filled(x)}` })} · {x.status === 'submitted' && x.submittedAt ? pick({ en: 'submitted ', fr: 'rendu ' }) + ago(now - x.submittedAt.toMillis(), fr) : x.updatedAt ? pick({ en: 'last saved ', fr: 'dernier enregistrement ' }) + ago(now - x.updatedAt.toMillis(), fr) : ''}</> : st === 'locked' ? pick({ en: 'Activity closed for this person', fr: 'Activité fermée pour cette personne' }) : pick({ en: 'Has not opened it yet', fr: 'Ne l’a pas encore ouverte' })}
+            {stale({ m, st, sub: x }) && <div className="mt-1 font-semibold text-red-600">{pick({ en: 'No progress for 10 min: maybe stuck?', fr: 'Aucun progrès depuis 10 min : bloqué ?' })}</div>}
+          </div>
+        </li>))}</ul>
+      <p className="mt-4 text-xs text-muted">{pick({ en: `${a.id}: answers are saved automatically every few seconds while participants type.`, fr: `${a.id} : les réponses s’enregistrent automatiquement toutes les quelques secondes pendant la saisie.` })}</p>
+      </>}
+    </>
+  );
+}
+
 export function AdminGrading() {
   const { t, pick } = useI18n();
   const c = useCohort();
