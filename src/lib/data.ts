@@ -125,7 +125,7 @@ export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
 export interface Grade {
   id: string; uid: string; activityId: string; grade: number; rubric: number[]; feedback: string; released: boolean; gradedAt?: Timestamp; attempt?: number;
 }
-export type ReleaseRule = 'manual' | 'immediate' | 'date';
+export type ReleaseRule = 'manual' | 'immediate' | 'date' | 'all';
 export interface ReleaseCfg { rule?: Record<string, ReleaseRule>; released?: Record<string, boolean>; date?: Record<string, Timestamp> }
 
 /** My released grades (participant), or every grade (professor). */

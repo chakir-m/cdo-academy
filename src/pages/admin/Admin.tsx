@@ -120,9 +120,28 @@ function ActivityCounts({ a }: { a: Activity }) {
   );
 }
 
-const RULES: ReleaseRule[] = ['manual', 'immediate', 'date'];
+const RULES: ReleaseRule[] = ['manual', 'immediate', 'date', 'all'];
 
 /** Per activity: release grades, and for activities with an answer key, the key link and its release rule. */
+/** One click: release every correction and every grade of a Part, or of the whole course. */
+function BulkRelease({ ids, label }: { ids: string[]; label: string }) {
+  const { pick } = useI18n();
+  const { grades, release } = useSession();
+  const [msg, setMsg] = useState('');
+  const keyed = ids.filter((i) => activityById(i)?.hasKey && !(((release.rule?.[i] ?? 'manual') === 'manual' || release.rule?.[i] === 'all') && release.released?.[i]));
+  const pending = grades.filter((g) => ids.includes(g.activityId) && !g.released);
+  const go = async () => {
+    if (!window.confirm(pick({ en: `Release now, for ${label}: ${keyed.length} correction(s) and ${pending.length} grade(s)? Participants see them at once.`, fr: `Publier maintenant, pour ${label} : ${keyed.length} correction(s) et ${pending.length} note(s) ? Les participants les voient aussitôt.` }))) return;
+    setMsg('…');
+    try {
+      if (keyed.length) await setRelease({ rule: Object.fromEntries(keyed.map((i) => [i, 'manual' as ReleaseRule])), released: Object.fromEntries(keyed.map((i) => [i, true])) });
+      if (pending.length) await releaseGrades(pending.map((g) => g.id));
+      setMsg(pick({ en: 'Released', fr: 'Publié' }));
+    } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
+  };
+  return <span className="inline-flex items-center gap-2"><Button variant="ghost" className="py-1.5" disabled={!keyed.length && !pending.length} onClick={() => void go()}><SendIcon size={15} /> {pick({ en: 'Release all', fr: 'Tout publier' })}{ids.length > 1 && label.length > 3 ? ` · ${label}` : ''} ({keyed.length + pending.length})</Button>{msg && <span className="text-xs text-muted" role="status">{msg}</span>}</span>;
+}
+
 function ReleaseControls({ a }: { a: Activity }) {
   const { t, pick } = useI18n();
   const { grades, release } = useSession();
@@ -147,6 +166,7 @@ function ReleaseControls({ a }: { a: Activity }) {
           {RULES.map((r) => <option key={r} value={r}>{t('releaseRule')}: {t(`rule_${r}` as never)}</option>)}
         </select>
         {rule === 'date' && <input type="datetime-local" defaultValue={local} onBlur={(e) => e.target.value && run(setRelease({ date: { [a.id]: new Date(e.target.value) } }))} aria-label={t('rule_date')} className="rounded-lg border border-line bg-bg px-2 py-1" />}
+        {rule === 'all' && <span className={cx('text-xs', released ? 'text-ok' : 'text-muted')}>{released ? pick({ en: 'Released: everyone has submitted', fr: 'Publiée : tout le monde a rendu' }) : pick({ en: 'Released automatically when the last participant submits (while this console is open)', fr: 'Publiée automatiquement quand le dernier participant rend (console ouverte)' })}</span>}
         {rule === 'manual' && <Button variant={released ? 'ghost' : 'primary'} className="py-1" disabled={!key?.url && !key?.items} onClick={() => run(setRelease({ released: { [a.id]: !released } }))}>
           {released ? pick({ en: 'Released · withdraw', fr: 'Publiée · retirer' }) : t('releaseCorrections')}</Button>}
       </>}
@@ -172,6 +192,8 @@ export function AdminActivities() {
         <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
         <Button variant="ghost" onClick={() => setOpened(ids((a) => a.kind === 'lab'), true)}>{t('open')}: {t('bulkLabs')}</Button>
         <Button variant="ghost" onClick={() => setOpened(ids((a) => a.kind !== 'lab'), true)}>{t('open')}: {t('bulkExercises')}</Button>
+        <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
+        <BulkRelease ids={activities.map((a) => a.id)} label={pick({ en: 'Whole course', fr: 'Tout le cours' })} />
       </Card>
       <div className="space-y-4">{modules.map((m) => {
         const acts = activitiesOf(m.id);
@@ -180,6 +202,7 @@ export function AdminActivities() {
           <Card key={m.id} className="overflow-hidden">
             <div className="flex flex-wrap items-center gap-3 border-b border-line bg-raised/60 px-4 py-3">
               <PartTile id={m.id} size="sm" /><span className="flex-1 font-semibold">{pick(m.title)}</span>
+              <BulkRelease ids={acts.map((a) => a.id)} label={m.id} />
               <ScheduleEditor ids={acts.map((a) => a.id)} label={pick({ en: 'Dates for the whole Part', fr: 'Dates pour toute la Partie' })} />
               <Button variant="secondary" className="py-1.5" onClick={() => setOpened(acts.map((a) => a.id), !allOpen)}>{allOpen ? <><Lock size={15} /> {t('closeAll')}</> : <><Unlock size={15} /> {t('openModule')}</>}</Button>
             </div>

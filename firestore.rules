@@ -212,7 +212,8 @@ service cloud.firestore {
     function keyReleased(aid) {
       let r = get(/databases/$(database)/documents/config/release).data;
       let rule = ('rule' in r && aid in r.rule) ? r.rule[aid] : 'manual';
-      return (rule == 'manual' && 'released' in r && aid in r.released && r.released[aid] == true)
+      // 'all' (when everyone has submitted) is released by the professor's console, like 'manual'.
+      return (rule in ['manual', 'all'] && 'released' in r && aid in r.released && r.released[aid] == true)
         || (rule == 'immediate'
             && get(/databases/$(database)/documents/submissions/$(request.auth.uid + '__' + aid)).data.status == 'submitted')
         || (rule == 'date' && 'date' in r && aid in r.date && request.time > r.date[aid]);

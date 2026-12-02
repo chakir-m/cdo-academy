@@ -3,7 +3,7 @@ import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
-import { effectiveOpen, openForAll, setLink, setOpen, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
+import { effectiveOpen, openForAll, setLink, setOpen, setRelease, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -103,6 +103,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const graded = new Set(grades.filter((g) => g.released && mine[g.activityId]?.status === 'submitted' && (g.attempt ?? 1) === (mine[g.activityId]?.attempt ?? 1)).map((g) => g.activityId));
     return Object.fromEntries(activities.map((a) => [a.id, graded.has(a.id) ? 'corrected' : statusOf(effectiveOpen(opened, myAccess?.acts, a.id), mine[a.id])]));
   }, [role, submissions, opened, demoOpened, grades, myAccess]);
+
+  // Rule “when everyone has submitted”: the professor's console releases the correction once every
+  // approved participant who can see the activity has submitted it.
+  useEffect(() => {
+    if (DEMO || role !== 'professor' || !members.length) return;
+    const ready = activities.filter((a) => a.hasKey && release.rule?.[a.id] === 'all' && !release.released?.[a.id]).filter((a) => {
+      const who = members.filter((m) => effectiveOpen(opened, allAccess[m.id], a.id) || submissions.some((x) => x.id === `${m.id}__${a.id}`));
+      return who.length > 0 && who.every((m) => submissions.some((x) => x.id === `${m.id}__${a.id}` && x.status === 'submitted'));
+    });
+    if (ready.length) void setRelease({ released: Object.fromEntries(ready.map((a) => [a.id, true])) }).catch(() => undefined);
+  }, [role, members, submissions, release, opened, allAccess]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
