@@ -60,8 +60,29 @@ export function saveSubmission(uid: string, activityId: string, answers: Answers
   });
 }
 
-export const setOpen = (ids: string[], open: boolean) =>
-  setDoc(doc(db, 'config', 'activities'), { open: Object.fromEntries(ids.map((i) => [i, open])) }, { merge: true });
+// Schedule: config/activities.schedule[id] = { from?: Timestamp, until?: Timestamp }.
+// An activity is open for everyone when (switched on, or the "from" date has passed) and the "until" date has not passed.
+export type Schedule = Record<string, { from?: Timestamp; until?: Timestamp }>;
+export interface ActivitiesCfg { open?: Record<string, boolean>; schedule?: Schedule }
+export const openForAll = (cfg: ActivitiesCfg | undefined, id: string, now = Date.now()) => {
+  const sch = cfg?.schedule?.[id] ?? {};
+  const started = !!cfg?.open?.[id] || (!!sch.from && sch.from.toMillis() <= now);
+  return started && !(sch.until && sch.until.toMillis() <= now);
+};
+
+/** Switching on keeps the closing date if it is still ahead; switching off also cancels a planned opening. */
+export const setOpen = (ids: string[], open: boolean, cfg?: ActivitiesCfg) => {
+  const now = Date.now();
+  const sch = Object.fromEntries(ids.flatMap((i): [string, object][] => {
+    const c = cfg?.schedule?.[i];
+    if (!open) return c?.from ? [[i, { from: deleteField() }]] : [];
+    return c?.until && c.until.toMillis() <= now ? [[i, { until: deleteField() }]] : [];
+  }));
+  return setDoc(doc(db, 'config', 'activities'), { open: Object.fromEntries(ids.map((i) => [i, open])), ...(Object.keys(sch).length ? { schedule: sch } : {}) }, { merge: true });
+};
+
+export const setSchedule = (id: string, from: Date | null, until: Date | null) =>
+  setDoc(doc(db, 'config', 'activities'), { schedule: { [id]: { from: from ?? deleteField(), until: until ?? deleteField() } } }, { merge: true });
 
 // Per-participant access (on top of the opening for everyone):
 // - access/{uid}  { acts: { 'P4-2': true | false } }  written by the professor, read by that participant only.

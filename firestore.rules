@@ -25,9 +25,14 @@ service cloud.firestore {
 
     // The activity is open for me: my own exception (access/{uid}.acts[id]) wins, otherwise the
     // setting for everyone (config/activities.open[id] == true).
+    // Switched on (or past its planned opening date) and not past its planned closing date.
     function isOpenForAll(activityId) {
       let cfg = get(/databases/$(database)/documents/config/activities).data;
-      return ('open' in cfg) && (activityId in cfg.open) && cfg.open[activityId] == true;
+      let sch = cfg.get('schedule', {}).get(activityId, {});
+      let started = cfg.get('open', {}).get(activityId, false) == true
+        || ('from' in sch && sch.from is timestamp && request.time >= sch.from);
+      let ended = 'until' in sch && sch.until is timestamp && request.time >= sch.until;
+      return started && !ended;
     }
     function isOpen(activityId) {
       let path = /databases/$(database)/documents/access/$(request.auth.uid);

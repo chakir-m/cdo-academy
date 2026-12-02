@@ -3,7 +3,7 @@ import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
-import { effectiveOpen, setLink, setOpen, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
+import { effectiveOpen, openForAll, setLink, setOpen, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -37,6 +37,8 @@ interface Session {
   access: Record<string, AccessMap>;
   /** Participant menus hidden by the professor. */
   hiddenMenus: Partial<Record<MenuId, boolean>>;
+  /** Planned opening and closing dates per activity. */
+  schedule: Schedule;
   /** Private Drive links to each Part's full slides and each activity's handout (set by the professor). */
   slideLinks: Record<string, string>;
   setSlideLink: (part: string, url: string) => Promise<void>;
@@ -78,7 +80,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [demoOpened, setDemoOpened] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])));
   const [demoLinks, setDemoLinks] = useState<{ slides: Record<string, string>; docs: Record<string, string> }>({ slides: {}, docs: {} });
 
-  const cfgActs = useDoc<{ open?: Record<string, boolean> }>('config/activities', live);
+  const cfgActs = useDoc<ActivitiesCfg>('config/activities', live);
+  // Re-check scheduled opening and closing dates every 30 seconds.
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setTick(Date.now()), 30000); return () => clearInterval(t); }, []);
   const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>('config/links', live);
   const submissions = useSubmissions(live ? uid : null, role === 'professor');
   const members = useMembers(live && role === 'professor');
@@ -89,7 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const access = useMemo(() => role === 'professor' ? allAccess : uid ? { [uid]: myAccess?.acts ?? {} } : {}, [role, allAccess, uid, myAccess]);
   const ui = useDoc<{ hidden?: Partial<Record<MenuId, boolean>> }>('config/ui', live);
 
-  const opened = DEMO ? demoOpened : cfgActs?.open ?? {};
+  const opened = useMemo(() => DEMO ? demoOpened : Object.fromEntries(activities.map((a) => [a.id, openForAll(cfgActs, a.id, tick)])), [cfgActs, tick, demoOpened]);
   const statuses = useMemo<Record<string, ActivityStatus>>(() => {
     if (DEMO) return Object.fromEntries(activities.map((a) => [a.id, demoOpened[a.id] ? (demoStatuses[a.id] === 'locked' ? 'available' : demoStatuses[a.id]) : 'locked']));
     if (role === 'professor') return Object.fromEntries(activities.map((a) => [a.id, 'available' as ActivityStatus]));
@@ -111,8 +116,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const setOpened = useCallback(async (ids: string[], open: boolean) => {
     if (DEMO) { setDemoOpened((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, open])) })); return; }
-    await setOpen(ids, open);
-  }, []);
+    await setOpen(ids, open, cfgActs);
+  }, [cfgActs]);
   const setSlideLink = useCallback(async (k: string, url: string) => {
     if (DEMO) { setDemoLinks((p) => ({ ...p, slides: { ...p.slides, [k]: url } })); return; }
     await setLink('slides', k, url);
@@ -125,7 +130,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : ui?.hidden ?? {},
+    statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : ui?.hidden ?? {}, schedule: cfgActs?.schedule ?? {},
     slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
     docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
     loaded: DEMO || !live || cfgActs !== undefined,

@@ -19,7 +19,13 @@ import { moduleProgress, overallProgress } from '../lib/progress';
 
 export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; courseId?: string; day?: L10n }) {
   const { pick, t } = useI18n();
-  const { statuses, role } = useSession();
+  const { statuses, role, schedule } = useSession();
+  const { lang } = useI18n();
+  const sch = schedule[a.id];
+  const now = Date.now();
+  const when = (ms: number) => new Date(ms).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const dateNote = sch?.from && sch.from.toMillis() > now && statuses[a.id] === 'locked' ? pick({ en: 'Opens ', fr: 'Ouvre ' }) + when(sch.from.toMillis())
+    : sch?.until && sch.until.toMillis() > now && ['available', 'in-progress'].includes(statuses[a.id]) ? pick({ en: 'Closes ', fr: 'Ferme ' }) + when(sch.until.toMillis()) : '';
   const Icon = a.kind === 'lab' ? FlaskConical : a.kind === 'workshop' ? Wrench : a.kind === 'reference' ? BookOpen : Layers;
   // A participant cannot open a locked activity: the card is grey and not a link.
   const locked = role === 'participant' && (statuses[a.id] ?? 'locked') === 'locked';
@@ -35,6 +41,7 @@ export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; co
         </div>
         <div className="mt-0.5 font-semibold leading-snug">{pick(a.title)}</div>
         <div className="mt-1 line-clamp-2 text-sm text-muted">{pick(a.summary)}</div>
+        {dateNote && <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent"><CalendarDays size={12} aria-hidden />{dateNote}</div>}
       </div>
       <StatusChip status={statuses[a.id] ?? 'locked'} />
     </Box>

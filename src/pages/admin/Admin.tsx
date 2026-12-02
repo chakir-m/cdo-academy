@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
+import { CalendarClock, AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, useBank, useOne, type ExamId } from '../../lib/exam';
 import { useExamData } from './Exams';
@@ -179,6 +179,7 @@ export function AdminActivities() {
           <Card key={m.id} className="overflow-hidden">
             <div className="flex flex-wrap items-center gap-3 border-b border-line bg-raised/60 px-4 py-3">
               <PartTile id={m.id} size="sm" /><span className="flex-1 font-semibold">{pick(m.title)}</span>
+              <ScheduleEditor ids={acts.map((a) => a.id)} label={pick({ en: 'Dates for the whole Part', fr: 'Dates pour toute la Partie' })} />
               <Button variant="secondary" className="py-1.5" onClick={() => setOpened(acts.map((a) => a.id), !allOpen)}>{allOpen ? <><Lock size={15} /> {t('closeAll')}</> : <><Unlock size={15} /> {t('openModule')}</>}</Button>
             </div>
             <ul className="divide-y divide-line">{acts.map((a) => (
@@ -191,6 +192,7 @@ export function AdminActivities() {
                 <span className="min-w-[12rem] flex-1 text-sm">{pick(a.title)}</span>
                 <ActivityCounts a={a} />
                 <ReleaseControls a={a} />
+                <ScheduleEditor ids={[a.id]} />
                 <PerPerson a={a} />
               </li>))}</ul>
           </Card>);
@@ -338,6 +340,48 @@ function GradeForm({ sub, existing, onSaved, setMsg }: { sub: Submission; existi
         <Button variant="secondary" onClick={() => save(false)}>{pick({ en: 'Save without releasing', fr: 'Enregistrer sans publier' })}</Button>
         <Button variant="ghost" onClick={reopen}>{pick({ en: 'Reopen for the participant', fr: 'Rouvrir pour le participant' })}</Button>
       </div>
+    </div>
+  );
+}
+
+const toLocal = (ms?: number) => { if (!ms) return ''; const d = new Date(ms); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+export const fmtWhen = (ms: number, fr: boolean) => new Date(ms).toLocaleString(fr ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Planned opening and closing dates for one activity, or for every activity of a Part. */
+function ScheduleEditor({ ids, label }: { ids: string[]; label?: string }) {
+  const { pick, lang } = useI18n();
+  const { schedule } = useSession();
+  const fr = lang === 'fr';
+  const first = schedule[ids[0]] ?? {};
+  const same = ids.every((i) => (schedule[i]?.from?.toMillis() ?? 0) === (first.from?.toMillis() ?? 0) && (schedule[i]?.until?.toMillis() ?? 0) === (first.until?.toMillis() ?? 0));
+  const [show, setShow] = useState(false);
+  const [from, setFrom] = useState(''); const [until, setUntil] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { if (show) { setFrom(same ? toLocal(first.from?.toMillis()) : ''); setUntil(same ? toLocal(first.until?.toMillis()) : ''); setErr(''); } }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async (f: string, u: string) => {
+    const fd = f ? new Date(f) : null, ud = u ? new Date(u) : null;
+    if (fd && ud && ud <= fd) { setErr(pick({ en: 'The closing date must be after the opening date.', fr: 'La date de fermeture doit suivre la date d’ouverture.' })); return; }
+    try { await Promise.all(ids.map((i) => setSchedule(i, fd, ud))); setShow(false); } catch (e) { setErr(String((e as { code?: string }).code ?? e)); }
+  };
+  const now = Date.now();
+  const chip = ids.length === 1 && (first.from || first.until) ? [
+    first.from && first.from.toMillis() > now ? pick({ en: 'opens ', fr: 'ouvre ' }) + fmtWhen(first.from.toMillis(), fr) : '',
+    first.until ? (first.until.toMillis() > now ? pick({ en: 'closes ', fr: 'ferme ' }) : pick({ en: 'closed ', fr: 'fermée ' })) + fmtWhen(first.until.toMillis(), fr) : '',
+  ].filter(Boolean).join(' · ') : '';
+  return (
+    <div className={ids.length === 1 ? 'w-full sm:w-auto' : ''}>
+      <button onClick={() => setShow(!show)} aria-expanded={show} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-raised hover:text-ink">
+        <CalendarClock size={15} /> {label ?? pick({ en: 'Dates', fr: 'Dates' })}{chip && <span className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{chip}</span>}
+      </button>
+      {show && (
+        <div className="mt-2 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-raised/40 p-3">
+          <label className="text-sm"><span className="mb-1 block text-xs text-muted">{pick({ en: 'Opens automatically at', fr: 'Ouvre automatiquement le' })}</span><input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm" /></label>
+          <label className="text-sm"><span className="mb-1 block text-xs text-muted">{pick({ en: 'Closes automatically at', fr: 'Ferme automatiquement le' })}</span><input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm" /></label>
+          <Button className="py-1.5" onClick={() => void save(from, until)}>{pick({ en: 'Save', fr: 'Enregistrer' })}</Button>
+          <Button variant="ghost" className="py-1.5" onClick={() => void save('', '')}>{pick({ en: 'Remove dates', fr: 'Retirer les dates' })}</Button>
+          <p className="w-full text-xs text-muted">{pick({ en: 'Leave a field empty for no date. The switch still works: switching off cancels a planned opening. When it closes, drafts are kept but can no longer be changed.', fr: 'Laissez un champ vide pour ne pas fixer de date. L’interrupteur fonctionne toujours : l’éteindre annule une ouverture prévue. À la fermeture, les brouillons sont conservés mais ne peuvent plus être modifiés.' })}</p>
+          {err && <p role="alert" className="w-full text-sm text-red-600">{err}</p>}
+        </div>)}
     </div>
   );
 }
