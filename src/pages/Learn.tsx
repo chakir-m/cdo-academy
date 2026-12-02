@@ -1,7 +1,8 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CalendarDays, FlaskConical, Layers, Presentation, Wrench } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
-import { useSession } from '../lib/session';
+import { DEMO, useSession } from '../lib/session';
+import { useOne, type ExamCfg } from '../lib/exam';
 import { courses, courseById, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
@@ -40,6 +41,8 @@ export function Dashboard() {
   const next = activities.find((a) => statuses[a.id] === 'in-progress') ?? activities.find((a) => statuses[a.id] === 'available');
   const pending = activities.filter((a) => ['submitted', 'under-evaluation'].includes(statuses[a.id]));
   const released = activities.filter((a) => statuses[a.id] === 'corrected');
+  const examCfg = useOne<ExamCfg & { id: string }>(DEMO ? null : 'config/exam');
+  const examOpenNow = !!(examCfg?.final?.open || examCfg?.diagnostic?.open);
   const upcoming = activities.filter((a) => statuses[a.id] === 'locked').slice(0, 3);
   const doneMods = modules.filter((m) => moduleProgress(m.id, statuses) === 100).length;
   return (
@@ -87,8 +90,8 @@ export function Dashboard() {
             </Link>))}</div>
         </Card>
         <div className="space-y-4">
-          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
-          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{t('notYetOpen')}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{t('navCertificate')} →</Link></Card>
+          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{examOpenNow ? pick({ en: 'Open now', fr: 'Ouvert maintenant' }) : t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
+          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{pick({ en: 'Requirements and download', fr: 'Conditions et téléchargement' })}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{t('navCertificate')} →</Link></Card>
         </div>
       </div>
     </>

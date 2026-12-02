@@ -1,0 +1,10 @@
+{
+  "name": "cdo-notify",
+  "private": true,
+  "type": "module",
+  "description": "Emails the professor about new registrations (run by .github/workflows/notify.yml).",
+  "dependencies": {
+    "firebase-admin": "13.0.2",
+    "nodemailer": "6.9.16"
+  }
+}

@@ -336,7 +336,7 @@ export const frContent: Record<string, string> = {
   'Create a second identity without access': 'Créer une deuxième identité sans accès',
   'Add malory.jwt as a second identity. Does Malory see web-service? Why or why not?': 'Ajoutez malory.jwt comme deuxième identité. Malory voit-elle web-service ? Pourquoi ?',
   'Deliverable: screenshot of nmap showing the closed port, and of successful access through Ziti.': 'Livrable : capture d’écran de nmap montrant le port fermé, et de l’accès réussi via Ziti.',
-  // Diagnostic
+  // Diagnostic questions (the explanations come with the released result, from Firestore)
   'Ransomware encrypts the file server and the business cannot work for two days. Which property of the CIA triad is mainly affected?': 'Un ransomware chiffre le serveur de fichiers et l’entreprise ne peut pas travailler pendant deux jours. Quelle propriété de la triade CIA est principalement touchée ?',
   'Confidentiality': 'Confidentialité',
   'Availability': 'Disponibilité',
@@ -382,16 +382,6 @@ export const frContent: Record<string, string> = {
   'They block all attacks automatically': 'Ils bloquent automatiquement toutes les attaques',
   'Almost any interaction with them is malicious, so they produce very few false positives': 'Presque toute interaction avec eux est malveillante, ils produisent donc très peu de faux positifs',
   'They improve network speed': 'Ils accélèrent le réseau',
-  'Data still exists but cannot be used: availability. Exfiltration before encryption would also hit confidentiality.': 'Les données existent toujours mais sont inutilisables : disponibilité. Une exfiltration avant le chiffrement toucherait aussi la confidentialité.',
-  'Threat = who wants to hurt us; vulnerability = a weakness we have; impact = what happens if it is exploited.': 'Menace = qui veut nous nuire ; vulnérabilité = une faiblesse que nous avons ; impact = ce qui arrive si elle est exploitée.',
-  'CVE identifies, CWE classifies the weakness type, KEV lists vulnerabilities known to be exploited, CVSS scores severity.': 'CVE identifie, CWE classe le type de faiblesse, KEV liste les vulnérabilités connues comme exploitées, CVSS note la gravité.',
-  'Supervised learning learns from labelled examples.': 'L’apprentissage supervisé apprend à partir d’exemples étiquetés.',
-  'You never “just reboot” a plant: stopping the process can be dangerous and costly.': 'On ne « redémarre » jamais simplement une usine : arrêter le procédé peut être dangereux et coûteux.',
-  'The legacy model trusts everything inside the perimeter.': 'Le modèle classique fait confiance à tout ce qui est dans le périmètre.',
-  'Authentication = who are you; Authorization = what may you do; Accounting = what you did.': 'Authentification = qui êtes-vous ; Autorisation = que pouvez-vous faire ; Traçabilité = ce que vous avez fait.',
-  'MFA needs factors of different types: something you know, have or are.': 'La MFA exige des facteurs de types différents : ce que vous savez, possédez ou êtes.',
-  'MTTR measures discovery to containment.': 'Le MTTR mesure le temps entre la découverte et le confinement.',
-  'A fake passwords.xlsx that someone opens is a high-confidence alert.': 'Un faux fichier passwords.xlsx que quelqu’un ouvre est une alerte de haute confiance.',
   // code block titles
   'Display filter': 'Filtre d’affichage',
   'Install Docker on Ubuntu': 'Installer Docker sur Ubuntu',

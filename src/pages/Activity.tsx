@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, Save, Send, Wrench } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, Save, Send, Wrench } from 'lucide-react';
 import { toneOf } from '../lib/theme';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -29,7 +29,9 @@ export default function ActivityPage() {
   const [confirm, setConfirm] = useState(false);
   const loadedFor = useRef<string | null>(null);
   const myGrade = role === 'participant' ? grades.find((g) => g.activityId === activityId && g.released) : undefined;
-  const keyUrl = useKey(activityId, role === 'participant' && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
+  const key = useKey(activityId, role === 'participant' && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
+  const keyUrl = key?.url ?? '';
+  const corrections = key?.items && Object.keys(key.items).length ? key.items : undefined;
   // Load my saved answers once they arrive from Firestore.
   useEffect(() => {
     if (role !== 'participant' || !mine || loadedFor.current === activityId) return;
@@ -98,13 +100,17 @@ export default function ActivityPage() {
                 <div className="flex flex-wrap items-baseline gap-3"><span className="font-semibold">{pick({ en: 'Your grade', fr: 'Votre note' })}</span><span className="text-3xl font-semibold tabular-nums text-ok">{myGrade.grade}<span className="text-base text-muted"> / 20</span></span></div>
                 {myGrade.feedback && <p className="mt-2 whitespace-pre-line text-sm"><b>{pick({ en: 'Professor’s comment:', fr: 'Commentaire du professeur :' })}</b> {myGrade.feedback}</p>}
               </Card>)}
-            {keyUrl && /^https:\/\//.test(keyUrl) && (
-              <Card className="mb-4 flex max-w-read flex-wrap items-center gap-3 p-5">
-                <div className="min-w-0 flex-1"><div className="font-semibold">{pick({ en: 'Correction available', fr: 'Correction disponible' })}</div><div className="text-sm text-muted">{pick({ en: 'The professor released the answer key for this activity.', fr: 'Le professeur a publié le corrigé de cette activité.' })}</div></div>
-                <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{pick({ en: 'Open the correction', fr: 'Ouvrir la correction' })} <ExternalLink size={15} /></a>
+            {(corrections || /^https:\/\//.test(keyUrl)) && (
+              <Card className="mb-4 max-w-read border-ok/40 p-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <CheckCircle2 className="shrink-0 text-ok" />
+                  <div className="min-w-0 flex-1"><div className="font-semibold">{pick({ en: 'Correction available', fr: 'Correction disponible' })}</div><div className="text-sm text-muted">{corrections ? pick({ en: 'The professor released the correction. Each question now shows the expected answer and why, under your own answer.', fr: 'Le professeur a publié la correction. Chaque question affiche maintenant la réponse attendue et son explication, sous votre réponse.' }) : pick({ en: 'The professor released the answer key for this activity.', fr: 'Le professeur a publié le corrigé de cette activité.' })}</div></div>
+                  {/^https:\/\//.test(keyUrl) && <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{pick({ en: 'Open the full key', fr: 'Ouvrir le corrigé complet' })} <ExternalLink size={15} /></a>}
+                </div>
+                {key?.notes && pick(key.notes) && <div className="mt-4 border-t border-line pt-3 text-sm"><div className="mb-1 font-semibold">{pick({ en: 'Debrief: what to remember', fr: 'Débriefing : à retenir' })}</div><p className="whitespace-pre-line text-muted">{pick(key.notes)}</p></div>}
               </Card>)}
             {submittedAt && <Callout tone="checkpoint" title={t('submittedTitle')}>{t('submittedText', { time: submittedAt })}</Callout>}
-            {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />
+            {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (
               <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">

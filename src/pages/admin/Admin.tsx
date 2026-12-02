@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Unlock, Users as UsersIcon } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { archiveCohort, useKey, parseAnswers, releaseGrades, reopenSubmission, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
+import { checkImport, runImport, useBank, useOne, type ExamId } from '../../lib/exam';
+import { useExamData } from './Exams';
 import type { Activity } from '../../data/types';
 import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
@@ -30,25 +31,19 @@ function useCohort() {
 const when = (x: Submission) => x.submittedAt?.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) ?? '';
 const COHORT = '5-Day Program in Cybersecurity: Cyber Defense Operations';
 
-function Toast({ show }: { show: boolean }) {
-  const { t } = useI18n();
-  return show ? createPortal(<div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm text-bg shadow-lg" role="status">{t('demoAction')}</div>, document.body) : null;
-}
-function useToast() {
-  const [show, setShow] = useState(false);
-  return { show, ping: () => { setShow(true); setTimeout(() => setShow(false), 2200); } };
-}
-
 export function AdminOverview() {
   const { t, pick } = useI18n();
   const c = useCohort();
   const open = activities.filter((a) => c.opened[a.id]);
   const rate = avg(open.map(c.rate));
   const hardest = [...open].sort((a, b) => c.rate(a) - c.rate(b)).slice(0, 4);
+  const cohortName = useCohortName();
+  const d = useExamData();
+  const finals = d.results.filter((r) => r.examId === 'final' && c.members.some((m) => m.id === r.uid));
   return (
     <>
       <Hero className="bg-gradient-to-br from-stone-800 via-red-800 to-orange-600">
-        <div className="text-sm font-medium text-white/80">{t('cohort')}: {COHORT}</div>
+        <div className="text-sm font-medium text-white/80">{t('cohort')}: {cohortName}</div>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{t('adminTitle')}</h1>
         <p className="mt-2 max-w-lg text-white/85">{t('toGrade')}: {c.queue.length} · {t('submissionRate')}: {rate}%</p>
       </Hero>
@@ -56,7 +51,7 @@ export function AdminOverview() {
         <Stat label={t('participants')} value={c.members.length} icon={<UsersIcon size={16} />} />
         <Stat label={t('submissionRate')} value={`${rate}%`} icon={<SendIcon size={16} />} />
         <Stat label={t('toGrade')} value={c.queue.length} icon={<ClipboardList size={16} />} />
-        <Stat label={t('averageScore')} value="—" hint={t('notYetOpen')} icon={<Gauge size={16} />} />
+        <Stat label={t('averageScore')} value={finals.length ? `${avg(finals.map((r) => r.score))}/20` : '—'} hint={finals.length ? pick({ en: `final exam · ${finals.length} marked`, fr: `examen final · ${finals.length} corrigés` }) : t('notYetOpen')} icon={<Gauge size={16} />} />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
@@ -145,12 +140,13 @@ function ReleaseControls({ a }: { a: Activity }) {
       {a.hasKey && <>
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
         <span className="text-muted">{pick({ en: 'Correction:', fr: 'Correction :' })}</span>
-        <LinkInput value={key ?? ''} save={(v) => setKeyUrl(a.id, v)} />
+        <LinkInput value={key?.url ?? ''} save={(v) => setKeyUrl(a.id, v)} />
+        <span className={cx('text-xs', key?.items ? 'text-ok' : 'text-muted')}>{key?.items ? pick({ en: `${Object.keys(key.items).length} answers imported`, fr: `${Object.keys(key.items).length} réponses importées` }) : pick({ en: 'no answers imported', fr: 'aucune réponse importée' })}</span>
         <select value={rule} onChange={(e) => run(setRelease({ rule: { [a.id]: e.target.value as ReleaseRule } }))} aria-label={t('releaseRule')} className="rounded-lg border border-line bg-bg px-2 py-1.5">
           {RULES.map((r) => <option key={r} value={r}>{t('releaseRule')}: {t(`rule_${r}` as never)}</option>)}
         </select>
         {rule === 'date' && <input type="datetime-local" defaultValue={local} onBlur={(e) => e.target.value && run(setRelease({ date: { [a.id]: new Date(e.target.value) } }))} aria-label={t('rule_date')} className="rounded-lg border border-line bg-bg px-2 py-1" />}
-        {rule === 'manual' && <Button variant={released ? 'ghost' : 'primary'} className="py-1" disabled={!key} onClick={() => run(setRelease({ released: { [a.id]: !released } }))}>
+        {rule === 'manual' && <Button variant={released ? 'ghost' : 'primary'} className="py-1" disabled={!key?.url && !key?.items} onClick={() => run(setRelease({ released: { [a.id]: !released } }))}>
           {released ? pick({ en: 'Released · withdraw', fr: 'Publiée · retirer' }) : t('releaseCorrections')}</Button>}
       </>}
       {msg && <span className="text-xs text-muted" role="status">{msg}</span>}
@@ -312,17 +308,29 @@ export function AdminParticipants() {
 }
 
 export function AdminBank() {
-  const { t } = useI18n();
-  const total = bankSummary.reduce((s, b) => s + b.total, 0);
+  const { t, pick } = useI18n();
+  const bank = useBank(true);
+  const [part, setPart] = useState(0);
+  const rows = [1, 2, 3, 4, 5, 6, 7].map((n) => { const q = bank.filter((x) => x.part === n); const ref = bankSummary[n - 1]; return { part: n, core: q.length ? q.filter((x) => x.tag === 'core').length : ref.core, deep: q.length ? q.filter((x) => x.tag === 'deep').length : ref.deep, total: q.length || ref.total }; });
+  const total = rows.reduce((s, b) => s + b.total, 0);
+  const list = bank.filter((q) => q.part === part).sort((x, y) => x.id.localeCompare(y.id));
   return (
     <>
       <PageHeader title={t('navAdminBank')}>{t('bankNote', { n: total })}</PageHeader>
+      <Card className={cx('mb-4 p-4 text-sm', bank.length ? 'border-ok/40' : 'border-warn/40')}>{bank.length
+        ? pick({ en: `${bank.length} questions imported in the private database. Only you can read them; participants receive their own paper without answers.`, fr: `${bank.length} questions importées dans la base privée. Vous seul pouvez les lire ; les participants reçoivent leur copie sans les réponses.` })
+        : <>{pick({ en: 'Not imported yet: the counts below come from the instructor document. Import the private file in', fr: 'Pas encore importée : les chiffres ci-dessous viennent du document formateur. Importez le fichier privé dans' })} <Link to="/admin/settings" className="font-semibold text-accent underline">{pick({ en: 'Settings', fr: 'Paramètres' })}</Link>.</>}</Card>
       <Card className="overflow-x-auto"><table className="w-full min-w-[480px] text-sm">
         <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('core')}</th><th className="px-4 py-2">{t('deep')}</th><th className="px-4 py-2">{t('total')}</th><th className="px-4 py-2 w-1/3" /></tr></thead>
-        <tbody>{bankSummary.map((b) => (
-          <tr key={b.part} className="border-t border-line"><td className="px-4 py-2 font-mono font-semibold">P{b.part}</td><td className="px-4 py-2 tabular-nums">{b.core}</td><td className="px-4 py-2 tabular-nums">{b.deep}</td><td className="px-4 py-2 font-semibold tabular-nums">{b.total}</td>
+        <tbody>{rows.map((b) => (
+          <tr key={b.part} className={cx('border-t border-line', bank.length > 0 && 'cursor-pointer hover:bg-raised', part === b.part && 'bg-accent-soft')} onClick={() => bank.length && setPart(part === b.part ? 0 : b.part)}><td className="px-4 py-2 font-mono font-semibold">P{b.part}</td><td className="px-4 py-2 tabular-nums">{b.core}</td><td className="px-4 py-2 tabular-nums">{b.deep}</td><td className="px-4 py-2 font-semibold tabular-nums">{b.total}</td>
             <td className="px-4 py-2"><div className="flex h-2 overflow-hidden rounded-full bg-raised"><div className="bg-accent" style={{ width: `${pct(b.core, 30)}%` }} /><div className="bg-accent/40" style={{ width: `${pct(b.deep, 30)}%` }} /></div></td></tr>))}</tbody>
       </table></Card>
+      {bank.length > 0 && <p className="mt-2 text-xs text-muted">{pick({ en: 'Click a Part to see its questions with the answer.', fr: 'Cliquez sur une Partie pour voir ses questions avec la réponse.' })}</p>}
+      {list.length > 0 && <div className="mt-4 space-y-2">{list.map((q) => (
+        <Card key={q.id} className="p-4 text-sm"><div className="font-semibold"><span className="mr-2 font-mono text-muted">{q.id}</span>{q.stem} <Chip className="ml-1">{q.tag === 'core' ? t('core') : t('deep')}</Chip></div>
+          <ol className="mt-2 space-y-0.5">{q.options.map((o, k) => <li key={k} className={k === q.correct ? 'font-semibold text-ok' : 'text-muted'}>{String.fromCharCode(65 + k)}. {o}</li>)}</ol>
+          <p className="mt-2 text-muted">{q.why} <span className="whitespace-nowrap">({q.source})</span></p></Card>))}</div>}
     </>
   );
 }
@@ -336,29 +344,85 @@ export function AdminAnalytics() {
       <Card className="mb-4 p-5"><div className="mb-4 font-semibold">{t('submissionRate')}</div>
         <div className="space-y-3">{activities.map((a) => <div key={a.id} className="grid grid-cols-[3.5rem_1fr] items-center gap-3 sm:grid-cols-[3.5rem_16rem_1fr]"><span className="font-mono text-sm font-semibold text-muted">{a.id}</span><span className="hidden truncate text-sm sm:block">{pick(a.title)}</span><ProgressBar value={c.rate(a)} /></div>)}</div>
       </Card>
-      <Card className="flex flex-wrap items-center gap-3 p-5"><span className="mr-auto font-semibold">{t('export')}</span>{[t('exportCsv'), t('exportXlsx'), t('exportPdf')].map((x) => <Button key={x} variant="secondary" disabled title={t('phaseNote', { n: 5 })}><Download size={16} /> {x}</Button>)}<span className="w-full text-xs text-muted">{t('phaseNote', { n: 5 })}</span></Card>
+      <Exports />
     </>
   );
 }
 
-export function AdminCohorts() {
-  const { t } = useI18n();
+/** CSV files for Excel (UTF-8 with BOM, semicolons, as French and Moroccan Excel expect). */
+function Exports() {
+  const { pick } = useI18n();
   const c = useCohort();
+  const { grades } = useSession();
+  const d = useExamData();
+  const g = (uid: string, aid: string) => grades.find((x) => x.uid === uid && x.activityId === aid);
+  const r = (uid: string, e: string) => d.results.find((x) => x.id === `${uid}__${e}`);
+  const cert = (uid: string) => d.certs.find((x) => x.uid === uid);
+  const head = ['Name', 'Organisation', 'Email', ...activities.flatMap((a) => [`${a.id} status`, `${a.id} grade`]), 'Activities average', 'Diagnostic /20', 'Final exam /20', 'Final passed', 'Certificate'];
+  const rows = c.members.map((m) => {
+    const gs = activities.map((a) => g(m.id, a.id)).filter((x): x is Grade => !!x);
+    const f = r(m.id, 'final');
+    return [m.name, m.organisation, m.email, ...activities.flatMap((a) => [c.st(m, a.id), g(m.id, a.id)?.grade ?? '']), gs.length ? avg(gs.map((x) => x.grade)) : '', r(m.id, 'diagnostic')?.score ?? '', f?.score ?? '', f ? (f.passed ? 'yes' : 'no') : '', cert(m.id)?.id ?? ''];
+  });
+  const exam = (e: ExamId) => [['Name', 'Email', 'Score /20', 'Correct', 'Questions', 'Released', ...Array.from({ length: e === 'final' ? 40 : 10 }, (_, i) => `Q${i + 1}`)],
+    ...c.members.map((m) => { const x = r(m.id, e); return [m.name, m.email, x?.score ?? '', x?.correct ?? '', x?.total ?? '', x ? (x.released ? 'yes' : 'no') : '', ...(x?.details ?? []).map((q) => `${q.id} ${q.mine >= 0 ? 'ABCD'[q.mine] : '-'}${q.mine === q.correct ? ' ok' : ` (${'ABCD'[q.correct]})`}`)]; })];
+  const stamp = new Date().toISOString().slice(0, 10);
+  const files = [
+    { l: { en: 'Participants and grades', fr: 'Participants et notes' }, f: `cdo-participants-${stamp}.csv`, rows: [head, ...rows] },
+    { l: { en: 'Final exam results', fr: 'Résultats de l’examen final' }, f: `cdo-final-exam-${stamp}.csv`, rows: exam('final') },
+    { l: { en: 'Diagnostic results', fr: 'Résultats du diagnostic' }, f: `cdo-diagnostic-${stamp}.csv`, rows: exam('diagnostic') },
+  ];
+  return (
+    <Card className="flex flex-wrap items-center gap-3 p-5"><span className="mr-auto font-semibold">{pick({ en: 'Export (CSV for Excel)', fr: 'Exporter (CSV pour Excel)' })}</span>
+      {files.map((x) => <Button key={x.f} variant="secondary" disabled={!c.members.length} onClick={() => downloadCsv(x.f, x.rows)}><Download size={16} /> {pick(x.l)}</Button>)}
+      <span className="w-full text-xs text-muted">{pick({ en: `${c.members.length} approved participants. Files are made in your browser; nothing is sent anywhere.`, fr: `${c.members.length} participants validés. Les fichiers sont créés dans votre navigateur ; rien n’est envoyé ailleurs.` })}</span></Card>
+  );
+}
+
+export function downloadCsv(name: string, rows: (string | number)[][]) {
+  const cell = (v: string | number) => { const s = String(v); return /[";\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s; };
+  const csv = '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** The current cohort's name (config/cohort), editable on the Cohorts page. */
+export function useCohortName() {
+  return useOne<{ id: string; name?: string }>('config/cohort')?.name || COHORT;
+}
+
+export function AdminCohorts() {
+  const { t, pick } = useI18n();
+  const c = useCohort();
+  const name = useCohortName();
+  const { release } = useSession();
   const [typed, setTyped] = useState('');
-  const toast = useToast();
+  const [next, setNext] = useState('');
+  const [msg, setMsg] = useState('');
+  const start = async () => {
+    setMsg('…');
+    try {
+      await archiveCohort(c.members.map((m) => m.id), { name: next.trim(), rule: release.rule ?? {} });
+      setTyped(''); setNext('');
+      setMsg(pick({ en: 'New cohort started. Past participants are in Registrations → Past cohorts.', fr: 'Nouveau groupe démarré. Les anciens participants sont dans Inscriptions → Anciens groupes.' }));
+    } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
+  };
   return (
     <>
       <PageHeader title={t('navAdminCohorts')} />
-      <Card className="mb-4 p-5"><div className="text-sm text-muted">{t('cohort')}</div><div className="text-lg font-semibold">{COHORT}</div><div className="text-sm text-muted">{c.members.length} {t('participants').toLowerCase()}</div></Card>
+      <Card className="mb-4 p-5"><div className="text-sm text-muted">{t('cohort')}</div><div className="text-lg font-semibold">{name}</div><div className="text-sm text-muted">{c.members.length} {t('participants').toLowerCase()}</div></Card>
+      <div className="mb-4 max-w-read"><Exports /></div>
       <Card className="max-w-read border-bad/40 p-5">
         <div className="flex items-center gap-2 font-semibold text-bad"><AlertTriangle size={18} /> {t('newCohort')}</div>
-        <p className="mt-2 text-sm text-muted">{t('newCohortText')}</p>
-        <Button variant="secondary" className="mt-4" onClick={toast.ping}><Download size={16} /> {t('exportFirst')}</Button>
-        <label className="mt-4 block text-sm font-medium">{t('typeToConfirm')}: <span className="font-mono">{COHORT}</span>
+        <p className="mt-2 text-sm text-muted">{pick({ en: 'Every approved participant of this cohort moves to “Past cohorts” and can no longer open the course (they keep their certificate). All activities and exams are closed and released corrections are withdrawn, so the next group starts clean. Their work stays in the database. Export the files above first.', fr: 'Chaque participant validé de ce groupe passe dans « Anciens groupes » et ne peut plus ouvrir le cours (il garde son certificat). Toutes les activités et les examens sont fermés et les corrections publiées sont retirées, pour que le groupe suivant démarre à neuf. Leur travail reste dans la base. Exportez d’abord les fichiers ci-dessus.' })}</p>
+        <label className="mt-4 block text-sm font-medium">{pick({ en: 'Name of the new cohort', fr: 'Nom du nouveau groupe' })}
+          <input value={next} onChange={(e) => setNext(e.target.value)} placeholder={pick({ en: 'e.g. 5-Day Program · March 2027', fr: 'ex. Programme 5 jours · mars 2027' })} maxLength={120} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
+        <label className="mt-4 block text-sm font-medium">{t('typeToConfirm')}: <span className="font-mono">{name}</span>
           <input value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
-        <Button variant="danger" className="mt-4" disabled={typed !== COHORT} onClick={toast.ping}>{t('newCohort')}</Button>
+        <Button variant="danger" className="mt-4" disabled={typed !== name || next.trim().length < 3} onClick={() => void start()}>{t('newCohort')}</Button>
+        {msg && <p className="mt-3 text-sm" role="status">{msg}</p>}
       </Card>
-      <Toast show={toast.show} />
     </>
   );
 }
@@ -392,6 +456,7 @@ export function AdminSettings() {
     <>
       <PageHeader title={t('navAdminSettings')} />
       <div className="grid max-w-read gap-4">
+        <ImportCard />
         <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO Academy</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">{t('langList')}</p></Card>
@@ -412,5 +477,32 @@ export function AdminSettings() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Loads the private instructor file (question bank and per-question corrections) into Firestore. */
+function ImportCard() {
+  const { pick } = useI18n();
+  const bank = useBank(true);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const onFile = async (f?: File) => {
+    if (!f) return;
+    setMsg({ ok: true, text: '…' });
+    try {
+      const r = await runImport(checkImport(JSON.parse(await f.text())));
+      setMsg({ ok: true, text: pick({ en: `Imported ${r.questions} questions and the corrections of ${r.activities} activities.`, fr: `${r.questions} questions et les corrections de ${r.activities} activités importées.` }) });
+    } catch (e) { setMsg({ ok: false, text: String((e as { code?: string; message?: string }).code ?? (e as Error).message ?? e) }); }
+  };
+  return (
+    <Card className="p-5">
+      <div className="font-semibold">{pick({ en: 'Answer keys and question bank', fr: 'Corrigés et banque de questions' })}</div>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'Load the private file cdo-import-….json. It holds the 159 exam questions with their answers and the per-question corrections of P1-1, P2-1, P3-1 and P5-1. It goes into the private database only; participants see a correction only once you release it (Activities page) and exam answers only in their released result. Loading it again replaces the previous version.', fr: 'Chargez le fichier privé cdo-import-….json. Il contient les 159 questions d’examen avec leurs réponses et les corrections question par question de P1-1, P2-1, P3-1 et P5-1. Il va uniquement dans la base privée ; les participants ne voient une correction qu’une fois publiée (page Activités) et les réponses d’examen que dans leur résultat publié. Le recharger remplace la version précédente.' })}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white"><Upload size={16} /> {pick({ en: 'Choose the file', fr: 'Choisir le fichier' })}
+          <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
+        <span className={cx('text-sm', bank.length ? 'text-ok' : 'text-muted')}>{bank.length ? pick({ en: `${bank.length} questions in the database`, fr: `${bank.length} questions dans la base` }) : pick({ en: 'Nothing imported yet', fr: 'Rien d’importé pour le moment' })}</span>
+      </div>
+      {msg && <p className={cx('mt-2 text-sm', msg.ok ? 'text-ok' : 'text-red-600')} role="status">{msg.text}</p>}
+    </Card>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, UserCheck, Users, X } from 'lucide-react';
+import { CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -44,6 +44,7 @@ const participantNav: NavItem[] = [
   { to: '/courses', key: 'navCourses', Icon: BookOpen },
   { to: '/activities', key: 'navActivities', Icon: ListChecks },
   { to: '/course/cdo-5day/programme', key: 'navProgramme', Icon: CalendarDays },
+  { to: '/exam', key: 'navExam', Icon: Timer },
   { to: '/results', key: 'navResults', Icon: ClipboardCheck },
   { to: '/certificate', key: 'navCertificate', Icon: Award },
 ];
@@ -52,6 +53,8 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', key: 'navAdminCourses', Icon: BookOpen },
   { to: '/admin/activities', key: 'navAdminActivities', Icon: ListChecks },
   { to: '/admin/grading', key: 'navAdminGrading', Icon: GraduationCap },
+  { to: '/admin/exams', key: 'navAdminExams', Icon: Timer },
+  { to: '/admin/certificates', key: 'navAdminCertificates', Icon: Award },
   { to: '/admin/registrations', key: 'navAdminRegistrations', Icon: UserCheck },
   { to: '/admin/participants', key: 'navAdminParticipants', Icon: Users },
   { to: '/admin/bank', key: 'navAdminBank', Icon: Database },
@@ -112,7 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
   useEffect(() => { window.scrollTo(0, 0); setOpen(false); }, [loc.pathname]);
   return (
     <div className="min-h-screen">
-      <div className="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">{DEMO ? t('demoBanner') : t('previewBanner')}</div>
+      {DEMO && <div className="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">{t('demoBanner')}</div>}
       <header className="glass sticky top-0 z-30 border-b border-line">
         <div className="flex h-14 items-center gap-3 px-4">
           <button className="rounded-lg p-2 hover:bg-raised lg:hidden" onClick={() => setOpen(true)} aria-label={t('menu')}><Menu size={20} /></button>

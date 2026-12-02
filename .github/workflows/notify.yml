@@ -1,0 +1,40 @@
+name: Email new registrations
+
+# Every 15 minutes, emails the professor about accounts waiting for approval (free on a public repository).
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT  the JSON key of a Firebase service account (Project settings → Service accounts)
+#   GMAIL_APP_PASSWORD        a Google app password for the sending Gmail account
+# Optional secret NOTIFY_EMAIL: the address that sends and receives the email (default: the professor's address).
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/notify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: scripts/notify
+        run: npm ci --no-audit --no-fund
+      - name: Send
+        working-directory: scripts/notify
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+        run: node notify.mjs

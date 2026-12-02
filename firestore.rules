@@ -1,8 +1,9 @@
 rules_version = '2';
 
 // CDO Academy security rules. Paste into Firebase console → Firestore Database → Rules → Publish.
-// Collections: users (accounts), config (activity opening, Drive links, release rules), submissions (answers),
-// grades (professor's marks), keys (answer key links, readable only once released).
+// Collections: users (accounts), config (activity opening, Drive links, release rules, exams, cohort), submissions (answers),
+// grades (professor's marks), keys (answer keys, readable only once released), bank (exam questions with answers: professor only),
+// papers / attempts / results (exams), certificates (public check by number).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -48,7 +49,7 @@ service cloud.firestore {
       allow update: if
         (isProfessor()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
-          && request.resource.data.status in ['pending', 'approved', 'rejected'])
+          && request.resource.data.status in ['pending', 'approved', 'rejected', 'archived'])
         || (signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation'])
           && validName(request.resource.data.name)
@@ -60,7 +61,7 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links', 'release'];
+      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort'];
     }
 
     // submissions/{uid}__{activityId}: a participant's answers to one activity.
@@ -125,14 +126,85 @@ service cloud.firestore {
         || (rule == 'date' && 'date' in r && aid in r.date && request.time > r.date[aid]);
     }
 
-    // keys/{activityId}: { url } link to the answer key (a private Drive file shared by link).
+    // keys/{activityId}: { url, items, notes }: Drive link to the key and the per-question corrections.
     match /keys/{aid} {
       allow read: if isProfessor() || (isApproved() && keyReleased(aid));
       allow write: if isProfessor()
-        && request.resource.data.keys().hasOnly(['url'])
-        && request.resource.data.url is string
-        && request.resource.data.url.size() <= 500
-        && (request.resource.data.url == '' || request.resource.data.url.matches('https://.*'));
+        && request.resource.data.keys().hasOnly(['url', 'items', 'notes'])
+        && (!('url' in request.resource.data) || (request.resource.data.url is string
+            && request.resource.data.url.size() <= 500
+            && (request.resource.data.url == '' || request.resource.data.url.matches('https://.*'))))
+        && (!('items' in request.resource.data) || request.resource.data.items is map)
+        && (!('notes' in request.resource.data) || request.resource.data.notes is map);
+      allow delete: if isProfessor();
+    }
+
+    // bank/{questionId}: the exam questions with the correct answer. Only the professor reads or writes them.
+    match /bank/{qid} {
+      allow read, write: if isProfessor();
+    }
+
+    // Exams. config/exam: { diagnostic: { open }, final: { open, course } }.
+    function examOpen(examId) {
+      let cfg = get(/databases/$(database)/documents/config/exam).data;
+      return (examId in cfg) && ('open' in cfg[examId]) && cfg[examId].open == true;
+    }
+
+    // papers/{uid}__{examId}: the questions one participant receives, without answers. Written by the professor.
+    match /papers/{pid} {
+      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if isProfessor();
+    }
+
+    // attempts/{uid}__{examId}: the participant's answers. Created once while the exam is open and a paper exists;
+    // updated only by its owner, while the exam is open, before submitting and before the time limit (+1 min of grace).
+    // The professor may delete it to allow a new attempt.
+    match /attempts/{aid} {
+      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isApproved()
+        && aid == request.auth.uid + '__' + request.resource.data.examId
+        && request.resource.data.keys().hasOnly(['uid', 'examId', 'answers', 'status', 'startedAt', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.examId in ['diagnostic', 'final']
+        && request.resource.data.status == 'started'
+        && request.resource.data.answers is map && request.resource.data.answers.size() == 0
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && examOpen(request.resource.data.examId)
+        && exists(/databases/$(database)/documents/papers/$(aid));
+
+      allow update: if isApproved()
+        && resource.data.uid == request.auth.uid
+        && resource.data.status == 'started'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'status', 'updatedAt', 'submittedAt'])
+        && request.resource.data.answers is map && request.resource.data.answers.size() <= 60
+        && request.resource.data.status in ['started', 'submitted']
+        && (request.resource.data.status == 'started' || request.resource.data.submittedAt == request.time)
+        && request.resource.data.updatedAt == request.time
+        && examOpen(resource.data.examId)
+        && request.time < resource.data.startedAt
+             + duration.value(get(/databases/$(database)/documents/papers/$(aid)).data.minutes + 1, 'm');
+
+      allow delete: if isProfessor();
+    }
+
+    // results/{uid}__{examId}: score and per-question explanation. Written by the professor; the participant reads
+    // their own only once released.
+    match /results/{rid} {
+      allow read: if isProfessor()
+        || (signedIn() && resource.data.uid == request.auth.uid && resource.data.released == true);
+      allow write: if isProfessor();
+    }
+
+    // certificates/{number}: anyone can check one number (public verification page); nobody can list them,
+    // except the professor and the holder (their own). Only the professor issues or revokes.
+    match /certificates/{num} {
+      allow get: if true;
+      allow list: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isProfessor()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'course', 'date', 'issuedAt'])
+        && num.matches('CDO-[0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}');
       allow delete: if isProfessor();
     }
 

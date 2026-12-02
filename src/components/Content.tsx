@@ -1,15 +1,19 @@
-import type { Block, Question } from '../data/types';
+import type { Block, L10n, Question } from '../data/types';
 import { useI18n } from '../lib/i18n';
 import { Callout, RichText, cx } from './ui';
 import { CodeBlock, OutputBlock } from './CodeBlock';
 
 export type Answers = Record<string, unknown>;
+/** Released corrections, by question id (from keys/{activityId}.items). */
+export type Corrections = Record<string, L10n>;
+type Extra = { answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean; corrections?: Corrections };
 
-export function ContentRenderer({ blocks, answers, onAnswer, readOnly }: { blocks: Block[]; answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean }) {
-  return <div className="prose-cdo max-w-read">{blocks.map((b, i) => <BlockView key={i} b={b} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />)}</div>;
+export function ContentRenderer({ blocks, ...x }: { blocks: Block[] } & Extra) {
+  return <div className="prose-cdo max-w-read">{blocks.map((b, i) => <BlockView key={i} b={b} {...x} />)}</div>;
 }
 
-function BlockView({ b, answers, onAnswer, readOnly }: { b: Block; answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean }) {
+function BlockView({ b, ...x }: { b: Block } & Extra) {
+  const { answers, onAnswer, readOnly, corrections } = x;
   const { pick, pickS } = useI18n();
   switch (b.type) {
     case 'h2': return <h2 id={b.id} className="mt-10 mb-3 scroll-mt-24 text-[22px] font-semibold tracking-tight">{pick(b.text)}</h2>;
@@ -51,19 +55,24 @@ function BlockView({ b, answers, onAnswer, readOnly }: { b: Block; answers?: Ans
           <span className="rounded-md bg-accent px-2 py-0.5 font-mono text-xs font-semibold text-accent-ink">{b.n}</span>
           <h3 className="text-[17px] font-semibold leading-snug">{pick(b.title)}</h3>
         </div>
-        {b.blocks.map((x, i) => <BlockView key={i} b={x} answers={answers} onAnswer={onAnswer} readOnly={readOnly} />)}
+        {b.blocks.map((y, i) => <BlockView key={i} b={y} {...x} />)}
       </section>
     );
-    case 'question': return <QuestionBlock q={b.q} value={answers?.[b.q.id]} onChange={(v) => onAnswer?.(b.q.id, v)} readOnly={readOnly} />;
+    case 'question': return <QuestionBlock q={b.q} value={answers?.[b.q.id]} onChange={(v) => onAnswer?.(b.q.id, v)} readOnly={readOnly} correction={corrections?.[b.q.id]} />;
   }
 }
 
 const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none disabled:opacity-70';
 
-export function QuestionBlock({ q, value, onChange, readOnly }: { q: Question; value: unknown; onChange: (v: unknown) => void; readOnly?: boolean }) {
+export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q: Question; value: unknown; onChange: (v: unknown) => void; readOnly?: boolean; correction?: L10n }) {
   const { pick, t } = useI18n();
   const label = <div className="mb-2 font-medium"><RichText text={pick(q.prompt)} /></div>;
-  const wrap = (c: React.ReactNode) => <div className="my-4 rounded-xl border border-accent/30 bg-accent-soft/50 p-4">{label}{c}</div>;
+  const fix = correction && pick(correction) ? (
+    <div className="mt-3 rounded-lg border border-ok/40 bg-ok-soft/60 px-3 py-2 text-[15px]" data-correction={q.id}>
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ok">{pick({ en: 'Correction', fr: 'Correction' })}</div>
+      <div className="whitespace-pre-line break-words">{pick(correction)}</div>
+    </div>) : null;
+  const wrap = (c: React.ReactNode) => <div className="my-4 rounded-xl border border-accent/30 bg-accent-soft/50 p-4">{label}{c}{fix}</div>;
   switch (q.kind) {
     case 'single':
     case 'multi': {

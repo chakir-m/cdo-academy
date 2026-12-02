@@ -24,6 +24,7 @@ const TABS: { id: AccountStatus; en: string; fr: string }[] = [
   { id: 'pending', en: 'Waiting for approval', fr: 'En attente de validation' },
   { id: 'approved', en: 'Approved', fr: 'Validés' },
   { id: 'rejected', en: 'Rejected', fr: 'Refusés' },
+  { id: 'archived', en: 'Past cohorts', fr: 'Anciens groupes' },
 ];
 
 export function AdminRegistrations() {

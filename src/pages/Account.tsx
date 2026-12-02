@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Clock, Loader2, MailCheck, ShieldX, TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Clock, GraduationCap, Loader2, MailCheck, ShieldX, TriangleAlert } from 'lucide-react';
+import { useMine, type Certificate } from '../lib/exam';
 import { useI18n } from '../lib/i18n';
 import { authMessage, useAuth } from '../lib/auth';
 import { PROFESSOR_EMAIL } from '../lib/firebase';
@@ -78,6 +80,14 @@ export function AccountGate(): JSX.Element | null {
   if (a.profile.status === 'rejected') {
     return <Panel icon={<ShieldX size={22} />} title={pick({ en: 'Registration not approved', fr: 'Inscription non approuvée' })}><p>{pick({ en: 'The professor did not approve this registration. If you think this is a mistake, contact the professor using the details below.', fr: 'Le professeur n’a pas approuvé cette inscription. Si vous pensez qu’il s’agit d’une erreur, contactez-le avec les coordonnées ci-dessous.' })}</p></Panel>;
   }
+  if (a.profile.status === 'archived') {
+    return (
+      <Panel icon={<GraduationCap size={22} />} title={pick({ en: 'Your session has ended', fr: 'Votre session est terminée' })}>
+        <p>{pick({ en: `Thank you for taking part, ${a.profile.name}. The professor has closed your group, so the course pages are no longer open to this account.`, fr: `Merci pour votre participation, ${a.profile.name}. Le professeur a clôturé votre groupe : les pages du cours ne sont plus ouvertes à ce compte.` })}</p>
+        <MyCertificateLink uid={a.user.uid} />
+      </Panel>
+    );
+  }
   if (a.profile.status !== 'approved') {
     return (
       <Panel icon={<Clock size={22} />} title={pick({ en: 'Your registration is waiting for approval', fr: 'Votre inscription attend une validation' })}>
@@ -87,4 +97,11 @@ export function AccountGate(): JSX.Element | null {
     );
   }
   return null;
+}
+
+/** For an archived account: a link to its certificate, if one was issued. */
+function MyCertificateLink({ uid }: { uid: string }) {
+  const { pick } = useI18n();
+  const c = useMine<Certificate>('certificates', uid, false)[0];
+  return c ? <p className="mt-3">{pick({ en: 'Your certificate:', fr: 'Votre certificat :' })} <Link to={`/verify/${c.id}`} className="font-mono font-semibold text-accent underline">{c.id}</Link></p> : null;
 }

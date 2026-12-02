@@ -9,7 +9,7 @@ import { setLink, setOpen, statusOf, useDoc, useGrades, useMembers, useSubmissio
 export const DEMO = import.meta.env.VITE_DEMO === '1';
 
 // Session for the pages: the role comes from the real account (auth.tsx); activity opening, answers and links come
-// from Firestore (data.ts). Only the exam answers are still kept in memory until the exam step.
+// from Firestore (data.ts). Exams and certificates live in exam.ts.
 
 type Theme = 'light' | 'dark';
 
@@ -33,8 +33,6 @@ interface Session {
   /** Which activities the professor opened. */
   opened: Record<string, boolean>;
   setOpened: (ids: string[], open: boolean) => Promise<void>;
-  examAnswers: Record<string, number>;
-  setExamAnswers: (a: Record<string, number>) => void;
   /** Private Drive links to each Part's full slides and each activity's handout (set by the professor). */
   slideLinks: Record<string, string>;
   setSlideLink: (part: string, url: string) => Promise<void>;
@@ -75,7 +73,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [demoOpened, setDemoOpened] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])));
   const [demoLinks, setDemoLinks] = useState<{ slides: Record<string, string>; docs: Record<string, string> }>({ slides: {}, docs: {} });
-  const [examAnswers, setExamAnswers] = useState<Record<string, number>>({});
 
   const cfgActs = useDoc<{ open?: Record<string, boolean> }>('config/activities', live);
   const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>('config/links', live);
@@ -120,11 +117,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, submissions, members, grades, release, opened, setOpened, examAnswers, setExamAnswers,
+    statuses, submissions, members, grades, release, opened, setOpened,
     slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
     docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, examAnswers, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

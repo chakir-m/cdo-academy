@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where, type Timestamp } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
 import type { ActivityStatus } from '../data/types';
 import type { Answers } from '../components/Content';
+import type { ActivityKey } from './exam';
 
 // Firestore data used by the pages (rules in firestore.rules):
 // - config/activities  { open: { 'P1-1': true, ... } }            written by the professor, read by approved users
@@ -67,7 +68,7 @@ export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
 
 // Grades and corrections (step 3):
 // - grades/{uid}__{activityId}  { grade /20, rubric [0-5 x4], feedback, released }  participants read their own only once released
-// - keys/{activityId}           { url }  Drive link to the answer key; readable by participants only when config/release allows
+// - keys/{activityId}           { url, items, notes }  Drive link and per-question corrections; readable by participants only when config/release allows
 // - config/release              { rule: { id: manual | immediate | date }, released: { id: true }, date: { id: Timestamp } }
 
 export interface Grade {
@@ -95,17 +96,32 @@ export const releaseGrades = (ids: string[]) => Promise.all(ids.map((id) => setD
 export const reopenSubmission = (uid: string, activityId: string) =>
   setDoc(doc(db, 'submissions', `${uid}__${activityId}`), { status: 'draft' }, { merge: true });
 
-export const setKeyUrl = (activityId: string, url: string) => setDoc(doc(db, 'keys', activityId), { url });
+export const setKeyUrl = (activityId: string, url: string) => setDoc(doc(db, 'keys', activityId), { url }, { merge: true });
 
 export const setRelease = (patch: Partial<{ rule: Record<string, ReleaseRule>; released: Record<string, boolean>; date: Record<string, Date> }>) =>
   setDoc(doc(db, 'config', 'release'), patch, { merge: true });
 
-/** The answer key link for one activity, or null if not released to me (the rules decide). */
-export function useKey(activityId: string, enabled: boolean, retrigger: unknown): string | null {
-  const [v, setV] = useState<string | null>(null);
+/** The answer key of one activity (Drive link and per-question corrections), or null if not released to me (the rules decide). */
+export function useKey(activityId: string, enabled: boolean, retrigger: unknown): ActivityKey | null {
+  const [v, setV] = useState<ActivityKey | null>(null);
   useEffect(() => {
     if (!enabled) { setV(null); return; }
-    return onSnapshot(doc(db, 'keys', activityId), (s) => setV((s.get('url') as string) || null), () => setV(null));
+    return onSnapshot(doc(db, 'keys', activityId), (s) => setV(s.exists() ? (s.data() as ActivityKey) : null), () => setV(null));
   }, [activityId, enabled, retrigger]);
   return v;
+}
+
+/** Ends the current cohort: participants move to "archived", activities and exams close, released corrections are withdrawn. */
+export async function archiveCohort(uids: string[], o: { name: string; rule: Record<string, ReleaseRule> }) {
+  for (let i = 0; i < uids.length; i += 400) {
+    const batch = writeBatch(db);
+    uids.slice(i, i + 400).forEach((u) => batch.update(doc(db, 'users', u), { status: 'archived', decidedAt: serverTimestamp() }));
+    await batch.commit();
+  }
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'config', 'activities'), { open: {} });
+  batch.set(doc(db, 'config', 'release'), { rule: o.rule });
+  batch.set(doc(db, 'config', 'exam'), { diagnostic: { open: false }, final: { open: false } }, { merge: true });
+  batch.set(doc(db, 'config', 'cohort'), { name: o.name, startedAt: serverTimestamp() });
+  await batch.commit();
 }

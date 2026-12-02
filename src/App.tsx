@@ -8,7 +8,8 @@ import { CoursePage, Courses, Dashboard, ModulePage, Programme } from './pages/L
 import ActivityPage from './pages/Activity';
 import ActivitiesPage from './pages/Activities';
 import { Exam, Results } from './pages/Exam';
-import Certificate from './pages/Certificate';
+import Certificate, { VerifyPage } from './pages/Certificate';
+import { AdminCertificates, AdminExams } from './pages/admin/Exams';
 import { AdminActivities, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
 
 function Gate() {
@@ -34,6 +35,8 @@ function Gate() {
           <Route path="/admin/courses" element={<AdminCourses />} />
           <Route path="/admin/activities" element={<AdminActivities />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
+          <Route path="/admin/exams" element={<AdminExams />} />
+          <Route path="/admin/certificates" element={<AdminCertificates />} />
           <Route path="/admin/registrations" element={<AdminRegistrations />} />
           <Route path="/admin/participants" element={<AdminParticipants />} />
           <Route path="/admin/bank" element={<AdminBank />} />
@@ -48,5 +51,12 @@ function Gate() {
 }
 
 export default function App() {
-  return <HashRouter><Gate /></HashRouter>;
+  return (
+    <HashRouter>
+      <Routes>
+        <Route path="/verify/:number?" element={<VerifyPage />} />
+        <Route path="/*" element={<Gate />} />
+      </Routes>
+    </HashRouter>
+  );
 }

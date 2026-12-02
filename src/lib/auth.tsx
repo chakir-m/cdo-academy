@@ -9,7 +9,7 @@ import { auth, db, PROFESSOR_EMAIL } from './firebase';
 // Real accounts (Firebase Auth) and the participant profile in Firestore (users/{uid}).
 // A new participant starts as "pending" and can use the platform only after the professor approves the account.
 
-export type AccountStatus = 'pending' | 'approved' | 'rejected';
+export type AccountStatus = 'pending' | 'approved' | 'rejected' | 'archived';
 export interface Profile { name: string; organisation: string; email: string; status: AccountStatus }
 
 interface AuthState {

@@ -1,74 +1,171 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, Clock, Lock, Timer, XCircle } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
-import { diagnosticCorrection, diagnosticPaper } from '../data/demo';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
+import { authMessage } from '../lib/auth';
+import { EXAMS, minutesOf, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type Result } from '../lib/exam';
+import type { L10n } from '../data/types';
 
-const MINUTES = 15;
+// Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
+// attempts/{uid}__{examId} on each click. Correct answers reach the browser only in results/, once the professor releases them.
+
+const NAMES: Record<ExamId, L10n> = {
+  diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' },
+  final: { en: 'Final exam', fr: 'Examen final' },
+};
+const ABOUT: Record<ExamId, L10n> = {
+  diagnostic: { en: '10 questions on the whole course, to see where you start. Not graded.', fr: '10 questions sur tout le cours, pour voir votre point de départ. Non noté.' },
+  final: { en: 'A random paper drawn for you from the question bank, with every Part represented. 10 / 20 to pass.', fr: 'Une copie tirée au hasard pour vous dans la banque de questions, avec toutes les Parties représentées. 10 / 20 pour réussir.' },
+};
+
+function useExamState(examId: ExamId) {
+  const { uid } = useSession();
+  const cfg = useOne<ExamCfg & { id: string }>('config/exam');
+  const id = uid ? `${uid}__${examId}` : null;
+  const paper = useOne<Paper>(id && `papers/${id}`);
+  const attempt = useOne<Attempt>(id && `attempts/${id}`);
+  const open = !!cfg?.[examId]?.open;
+  // Results are readable only once released; re-ask when the attempt changes.
+  const result = useOne<Result>(id && attempt?.status ? `results/${id}` : null, `${attempt?.status}|${cfg?.[examId]?.releasedAt?.toMillis()}`);
+  return { uid, cfg, paper, attempt, result, open };
+}
+
+const deadlineOf = (a?: Attempt | null, p?: Paper | null) => a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0;
 
 export function Exam() {
   const { t, pick } = useI18n();
-  const { examAnswers, setExamAnswers } = useSession();
-  const nav = useNavigate();
-  const [started, setStarted] = useState(false);
-  const [done, setDone] = useState(false);
-  const [i, setI] = useState(0);
-  const [left, setLeft] = useState(MINUTES * 60);
-  useEffect(() => {
-    if (!started || done) return;
-    const id = setInterval(() => setLeft((s) => { if (s <= 1) { setDone(true); return 0; } return s - 1; }), 1000);
-    return () => clearInterval(id);
-  }, [started, done]);
-  const q = diagnosticPaper[i];
-  const total = diagnosticPaper.length;
-  const answered = Object.keys(examAnswers).length;
-
-  if (!started) return (
+  const [run, setRun] = useState<ExamId | null>(null);
+  if (run) return <ExamRun examId={run} onExit={() => setRun(null)} />;
+  return (
     <>
       <PageHeader title={t('examTitle')}>{t('examIntro')}</PageHeader>
-      <Card className="max-w-read p-6">
-        <div className="flex flex-wrap gap-6 text-sm"><span><b className="text-2xl tabular-nums">{total}</b> {t('questions')}</span><span><b className="text-2xl tabular-nums">{MINUTES}</b> min</span></div>
-        <Button className="mt-6" onClick={() => { setExamAnswers({}); setStarted(true); }}>{t('examStart')}</Button>
-      </Card>
+      <div className="grid max-w-4xl gap-4 md:grid-cols-2">{EXAMS.map((e) => <ExamCard key={e} examId={e} onRun={() => setRun(e)} />)}</div>
+      <p className="mt-6 max-w-read text-sm text-muted">{pick({ en: 'Once you start, the timer keeps running even if you close the page. When time is up, the answers you saved are the ones marked.', fr: 'Une fois commencé, le chronomètre continue même si vous fermez la page. À la fin du temps, ce sont les réponses enregistrées qui sont corrigées.' })}</p>
     </>
   );
+}
+
+function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
+  const { t, pick, lang } = useI18n();
+  const s = useExamState(examId);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const minutes = s.paper?.minutes ?? minutesOf(examId, s.cfg?.final?.course);
+  const ended = s.attempt?.status === 'submitted' || (!!deadlineOf(s.attempt, s.paper) && Date.now() > deadlineOf(s.attempt, s.paper));
+  const start = async () => {
+    if (!s.uid) return;
+    setBusy(true); setErr('');
+    try { if (!s.attempt) await startAttempt(s.uid, examId); onRun(); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); } finally { setBusy(false); }
+  };
+  let body: React.ReactNode;
+  if (s.cfg === undefined || s.paper === undefined || s.attempt === undefined) body = <p className="text-sm text-muted">…</p>;
+  else if (s.result?.released) body = <><ScoreLine r={s.result} examId={examId} /><ButtonLink to="/results" variant="secondary" className="mt-4">{t('examSeeResults')}</ButtonLink></>;
+  else if (ended) body = <p className="flex items-center gap-2 text-sm"><CheckCircle2 size={18} className="text-ok" /> {pick({ en: 'Submitted. Your score appears when the professor releases the results.', fr: 'Soumis. Votre note apparaîtra quand le professeur publiera les résultats.' })}</p>;
+  else if (s.attempt) body = <Button onClick={onRun}>{pick({ en: 'Continue', fr: 'Continuer' })}</Button>;
+  else if (!s.open) body = <p className="flex items-center gap-2 text-sm text-muted"><Lock size={16} /> {pick({ en: 'Not open yet. The professor opens it in class.', fr: 'Pas encore ouvert. Le professeur l’ouvre en classe.' })}</p>;
+  else if (!s.paper) body = <p className="text-sm text-muted">{pick({ en: 'Your paper is not ready yet. Ask the professor to prepare the papers, then reload.', fr: 'Votre copie n’est pas encore prête. Demandez au professeur de préparer les copies, puis rechargez.' })}</p>;
+  else body = <Button onClick={() => void start()} disabled={busy}>{t('examStart')}</Button>;
+  return (
+    <Card className="p-6">
+      <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><h2 className="text-lg font-semibold">{pick(NAMES[examId])}</h2></div>
+      <p className="mt-2 text-sm text-muted">{pick(ABOUT[examId])}</p>
+      <div className="mt-3 flex flex-wrap gap-6 text-sm">{s.paper && <span><b className="text-xl tabular-nums">{s.paper.questions.length}</b> {t('questions')}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
+      <div className="mt-4">{body}</div>
+      {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
+    </Card>
+  );
+}
+
+function ScoreLine({ r, examId }: { r: Result; examId: ExamId }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-baseline gap-4">
+      <span className="text-3xl font-semibold tabular-nums">{r.score}<span className="text-base text-muted"> {t('outOf20')}</span></span>
+      <span className="text-sm">{t('correctCount', { n: r.correct, total: r.total })}</span>
+      {examId === 'final' && <span className={cx('text-sm font-semibold', r.passed ? 'text-ok' : 'text-bad')}>{r.passed ? t('passed') : t('failed')}</span>}
+    </div>
+  );
+}
+
+function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
+  const { t, pick, lang } = useI18n();
+  const s = useExamState(examId);
+  const [i, setI] = useState(0);
+  const [local, setLocal] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(Date.now());
+  const [confirm, setConfirm] = useState(false);
+  const [err, setErr] = useState('');
+  const seeded = useRef(false);
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  useEffect(() => { if (s.attempt && !seeded.current) { seeded.current = true; setLocal(s.attempt.answers ?? {}); } }, [s.attempt]);
+  const deadline = deadlineOf(s.attempt, s.paper);
+  const left = deadline ? Math.max(0, Math.round((deadline - now) / 1000)) : null;
+  const done = s.attempt?.status === 'submitted' || left === 0;
+  const qs = s.paper?.questions ?? [];
+  const answered = Object.keys(local).length;
+  if (s.paper === undefined || s.attempt === undefined) return <Card className="max-w-read p-6 text-muted">…</Card>;
+  if (!s.paper || !s.attempt) return <Card className="max-w-read p-6"><p className="text-muted">{pick({ en: 'This exam is not available.', fr: 'Cet examen n’est pas disponible.' })}</p><Button className="mt-4" onClick={onExit}>{t('cancel')}</Button></Card>;
   if (done) return (
     <Card className="max-w-read p-6">
       <CheckCircle2 className="text-ok" size={32} />
       <h1 className="mt-3 text-2xl font-semibold">{t('examDone')}</h1>
-      <p className="mt-2 text-muted">{t('examDoneText')}</p>
-      <Button className="mt-6" onClick={() => nav('/results')}>{t('examSeeResults')}</Button>
+      <p className="mt-2 text-muted">{left === 0 && s.attempt.status !== 'submitted' ? pick({ en: 'Time is up. The answers you saved are kept and will be marked.', fr: 'Le temps est écoulé. Les réponses enregistrées sont conservées et seront corrigées.' }) : t('examDoneText')}</p>
+      <Button className="mt-6" onClick={onExit}>{t('examTitle')}</Button>
     </Card>
   );
-  const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0');
+  const q = qs[i];
+  const fr = lang === 'fr';
+  const choose = (k: number) => {
+    setLocal((p) => ({ ...p, [q.id]: k }));
+    if (s.uid) saveAnswer(s.uid, examId, q.id, k).then(() => setErr(''), (e) => setErr(authMessage(e.code ?? String(e), lang)));
+  };
+  const submit = async () => {
+    setConfirm(false);
+    if (!s.uid) return;
+    try { await submitAttempt(s.uid, examId); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
+  };
+  const mm = String(Math.floor((left ?? 0) / 60)).padStart(2, '0'), ss = String((left ?? 0) % 60).padStart(2, '0');
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_14rem]">
       <div className="max-w-read">
+        <div className="mb-1 text-sm font-semibold">{pick(NAMES[examId])}</div>
         <div className="mb-4 flex items-center justify-between text-sm text-muted">
-          <span>{t('examQuestion', { n: i + 1, total })}</span>
-          <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1 font-mono font-semibold tabular-nums', left < 120 ? 'bg-bad-soft text-bad' : 'bg-raised text-ink')} aria-live="polite"><Clock size={14} /> {mm}:{ss}</span>
+          <span>{t('examQuestion', { n: i + 1, total: qs.length })} · <span className="font-mono">P{q.part}</span></span>
+          <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1 font-mono font-semibold tabular-nums', (left ?? 999) < 120 ? 'bg-bad-soft text-bad' : 'bg-raised text-ink')} aria-live="polite"><Clock size={14} /> {mm}:{ss}</span>
         </div>
         <Card className="p-6">
-          <h1 className="text-lg font-semibold leading-snug">{pick(q.stem)}</h1>
+          <h1 className="text-lg font-semibold leading-snug">{fr && q.fr ? q.fr.stem : q.stem}</h1>
           <div className="mt-4 space-y-2">{q.options.map((o, k) => (
-            <label key={k} className={cx('flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3', examAnswers[q.id] === k ? 'border-accent bg-accent-soft' : 'border-line hover:bg-raised')}>
-              <input type="radio" name={q.id} checked={examAnswers[q.id] === k} onChange={() => setExamAnswers({ ...examAnswers, [q.id]: k })} className="mt-1 accent-[rgb(var(--accent))]" />
-              <span><b className="mr-2 font-mono">{String.fromCharCode(65 + k)}</b>{pick(o)}</span>
+            <label key={k} className={cx('flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3', local[q.id] === k ? 'border-accent bg-accent-soft' : 'border-line hover:bg-raised')}>
+              <input type="radio" name={q.id} checked={local[q.id] === k} onChange={() => choose(k)} className="mt-1 accent-[rgb(var(--accent))]" />
+              <span><b className="mr-2 font-mono">{String.fromCharCode(65 + k)}</b>{fr && q.fr ? q.fr.options[k] : o}</span>
             </label>))}</div>
         </Card>
+        {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
         <div className="mt-4 flex justify-between gap-3">
           <Button variant="secondary" disabled={i === 0} onClick={() => setI(i - 1)}>{t('examPrev')}</Button>
-          {i < total - 1 ? <Button onClick={() => setI(i + 1)}>{t('examNext')}</Button> : <Button onClick={() => setDone(true)}>{t('examFinish')}</Button>}
+          {i < qs.length - 1 ? <Button onClick={() => setI(i + 1)}>{t('examNext')}</Button> : <Button onClick={() => setConfirm(true)}>{t('examFinish')}</Button>}
         </div>
+        {fr && !q.fr && <p className="mt-4 text-xs text-muted">Les questions de l’examen final sont rédigées en anglais, comme les diapositives.</p>}
       </div>
       <aside>
         <div className="mb-2 text-sm font-semibold">{t('examMap')} <span className="font-normal text-muted">· {t('examAnswered', { n: answered })}</span></div>
-        <div className="grid grid-cols-5 gap-2">{diagnosticPaper.map((p, k) => (
-          <button key={p.id} onClick={() => setI(k)} aria-label={t('examQuestion', { n: k + 1, total })} className={cx('h-10 rounded-lg border text-sm font-semibold tabular-nums', k === i ? 'border-accent ring-2 ring-accent/30' : 'border-line', examAnswers[p.id] !== undefined ? 'bg-accent text-accent-ink' : 'bg-surface')}>{k + 1}</button>))}</div>
+        <div className="grid grid-cols-5 gap-2">{qs.map((p, k) => (
+          <button key={p.id} onClick={() => setI(k)} aria-label={t('examQuestion', { n: k + 1, total: qs.length })} className={cx('h-10 rounded-lg border text-sm font-semibold tabular-nums', k === i ? 'border-accent ring-2 ring-accent/30' : 'border-line', local[p.id] !== undefined ? 'bg-accent text-accent-ink' : 'bg-surface')}>{k + 1}</button>))}</div>
+        <Button variant="secondary" className="mt-4 w-full" onClick={() => setConfirm(true)}>{t('examFinish')}</Button>
       </aside>
+      {confirm && createPortal(
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="ex-title">
+          <Card className="w-full max-w-md p-6">
+            <h2 id="ex-title" className="text-lg font-semibold">{t('submitConfirmTitle')}</h2>
+            <p className="mt-2 text-sm text-muted">{pick({ en: `You answered ${answered} of ${qs.length} questions. After submitting you cannot change your answers.`, fr: `Vous avez répondu à ${answered} questions sur ${qs.length}. Après la soumission, vous ne pourrez plus modifier vos réponses.` })}</p>
+            <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setConfirm(false)}>{t('cancel')}</Button><Button onClick={() => void submit()}>{t('confirmSubmit')}</Button></div>
+          </Card>
+        </div>, document.body)}
     </div>
   );
 }
@@ -90,41 +187,46 @@ function ActivityGrades() {
   );
 }
 
+function ExamResult({ examId }: { examId: ExamId }) {
+  const { t, pick, lang } = useI18n();
+  const fr = lang === 'fr';
+  const s = useExamState(examId);
+  const byId = useMemo(() => new Map((s.paper?.questions ?? []).map((q) => [q.id, q])), [s.paper]);
+  const r = s.result;
+  const opt = (q: PaperQ | undefined, k: number) => (fr && q?.fr ? q.fr.options[k] : q?.options[k]) ?? '';
+  return (
+    <section className="mb-8">
+      <h2 className="mb-3 text-lg font-semibold">{pick(NAMES[examId])}</h2>
+      {!r?.released ? <Card className="max-w-read p-5 text-sm text-muted">{s.attempt ? pick({ en: 'Waiting for the professor to release the results.', fr: 'En attente de la publication des résultats par le professeur.' }) : t('noneYet')}</Card> : (
+        <>
+          <Card className="mb-4 max-w-read p-6"><div className="text-sm text-muted">{t('score')}</div><ScoreLine r={r} examId={examId} /></Card>
+          <div className="max-w-read space-y-3">{r.details.map((d, k) => {
+            const q = byId.get(d.id);
+            const ok = d.mine === d.correct;
+            return (
+              <Card key={d.id} className="p-5">
+                <div className="flex gap-3">{ok ? <CheckCircle2 className="shrink-0 text-ok" /> : <XCircle className="shrink-0 text-bad" />}
+                  <div className="min-w-0"><div className="font-semibold">{k + 1}. {(fr && q?.fr ? q.fr.stem : q?.stem) ?? d.id}</div>
+                    <div className="mt-2 grid gap-1 text-sm">
+                      <div><span className="text-muted">{t('yourChoice')}: </span>{d.mine >= 0 ? `${String.fromCharCode(65 + d.mine)}. ${opt(q, d.mine)}` : '—'}</div>
+                      {!ok && <div><span className="text-muted">{t('correctAnswer')}: </span><b>{String.fromCharCode(65 + d.correct)}. {opt(q, d.correct)}</b></div>}
+                      <div className="mt-1 text-muted"><b className="text-ink">{t('why')}:</b> {fr && d.whyFr ? d.whyFr : d.why} {d.source && <span className="whitespace-nowrap">({t('source')}: {d.source})</span>}</div>
+                    </div></div></div>
+              </Card>);
+          })}</div>
+        </>)}
+    </section>
+  );
+}
+
 export function Results() {
-  const { t, pick } = useI18n();
-  const { examAnswers } = useSession();
-  const has = Object.keys(examAnswers).length > 0;
-  const correct = diagnosticCorrection.filter((c) => examAnswers[c.id] === c.correct).length;
-  const total = diagnosticPaper.length;
-  const score = Math.round((correct / total) * 200) / 10;
+  const { t } = useI18n();
+  const { role } = useSession();
   return (
     <>
       <PageHeader title={t('resultsTitle')} />
       <ActivityGrades />
-      <h2 className="mb-3 text-lg font-semibold">{t('examTitle')}</h2>
-      {!has ? <Card className="max-w-read p-6"><p className="text-muted">{t('noneYet')}</p><ButtonLink to="/exam" className="mt-4">{t('examStart')}</ButtonLink></Card> : (
-        <>
-          <Card className="mb-6 flex max-w-read flex-wrap items-center gap-6 p-6">
-            <div><div className="text-sm text-muted">{t('score')}</div><div className="text-4xl font-semibold tabular-nums">{score}<span className="text-lg text-muted"> {t('outOf20')}</span></div></div>
-            <div className="text-sm"><div>{t('correctCount', { n: correct, total })}</div><div className={cx('mt-1 font-semibold', score >= 10 ? 'text-ok' : 'text-bad')}>{score >= 10 ? t('passed') : t('failed')}</div></div>
-          </Card>
-          <div className="max-w-read space-y-3">{diagnosticPaper.map((q, k) => {
-            const c = diagnosticCorrection.find((x) => x.id === q.id)!;
-            const mine = examAnswers[q.id];
-            const ok = mine === c.correct;
-            return (
-              <Card key={q.id} className="p-5">
-                <div className="flex gap-3">{ok ? <CheckCircle2 className="shrink-0 text-ok" /> : <XCircle className="shrink-0 text-bad" />}
-                  <div className="min-w-0"><div className="font-semibold">{k + 1}. {pick(q.stem)}</div>
-                    <div className="mt-2 grid gap-1 text-sm">
-                      <div><span className="text-muted">{t('yourChoice')}: </span>{mine !== undefined ? pick(q.options[mine]) : '—'}</div>
-                      {!ok && <div><span className="text-muted">{t('correctAnswer')}: </span><b>{pick(q.options[c.correct])}</b></div>}
-                      <div className="mt-1 text-muted"><b className="text-ink">{t('why')}:</b> {pick(c.why)} <span className="whitespace-nowrap">({t('source')}: {c.ref})</span></div>
-                    </div></div></div>
-              </Card>);
-          })}</div>
-        </>
-      )}
+      {role === 'participant' && <>{(['final', 'diagnostic'] as ExamId[]).map((e) => <ExamResult key={e} examId={e} />)}</>}
       <p className="mt-6 max-w-read text-xs text-muted"><Link to="/exam" className="underline">{t('examTitle')}</Link></p>
     </>
   );
