@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EXAMS, autoRelease, useOne, type ExamCfg } from './exam';
+import { EXAMS, autoRelease, useCertCfg, useOne, type ExamCfg } from './exam';
 import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
@@ -116,6 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (ready.length) void setRelease({ released: Object.fromEntries(ready.map((a) => [a.id, true])) }).catch(() => undefined);
   }, [role, members, submissions, release, opened, allAccess]);
 
+  const certCfg = useCertCfg(!DEMO && live);
   // Exam results date: once it has passed, the professor's console marks the finished papers and releases them, once per date.
   const examCfg = useOne<ExamCfg>(!DEMO && live && role === 'professor' ? 'config/exam' : null);
   const autoBusy = useRef(false);
@@ -154,11 +155,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-    statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : ui?.hidden ?? {}, schedule: cfgActs?.schedule ?? {},
+    statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : { ...(ui?.hidden ?? {}), ...(certCfg.enabled ? {} : { certificate: true }) }, schedule: cfgActs?.schedule ?? {},
     slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
     docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs, access, ui]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs, access, ui, certCfg.enabled]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

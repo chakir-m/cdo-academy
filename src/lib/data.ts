@@ -109,7 +109,7 @@ export const setAccess = (uids: string[], aid: string, v: boolean | null) => {
 };
 
 // Participant menus the professor can hide: config/ui { hidden: { exam: true, ... } }
-export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate'] as const;
+export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate', 'announcements', 'calendar', 'badges'] as const;
 export type MenuId = typeof MENU_IDS[number];
 export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
   setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });

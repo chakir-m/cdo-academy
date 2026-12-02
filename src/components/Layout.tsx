@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -49,6 +49,9 @@ const participantNav: NavItem[] = [
   { to: '/exam', key: 'navExam', Icon: Timer , menu: 'exam' },
   { to: '/results', key: 'navResults', Icon: ClipboardCheck , menu: 'results' },
   { to: '/certificate', key: 'navCertificate', Icon: Award , menu: 'certificate' },
+  { to: '/announcements', key: 'navAnnouncements', Icon: Megaphone, menu: 'announcements' },
+  { to: '/calendar', key: 'navCalendar', Icon: CalendarRange, menu: 'calendar' },
+  { to: '/badges', key: 'navBadges', Icon: Trophy, menu: 'badges' },
   { to: '/survey', key: 'navSurvey', Icon: MessageSquareHeart, survey: true },
 ];
 const adminNav: NavItem[] = [
@@ -56,6 +59,8 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', key: 'navAdminCourses', Icon: BookOpen },
   { to: '/admin/activities', key: 'navAdminActivities', Icon: ListChecks },
   { to: '/admin/live', key: 'navAdminLive', Icon: Radio },
+  { to: '/admin/announcements', key: 'navAnnouncements', Icon: Megaphone },
+  { to: '/admin/calendar', key: 'navCalendar', Icon: CalendarRange },
   { to: '/admin/attendance', key: 'navAdminAttendance', Icon: ClipboardList },
   { to: '/admin/survey', key: 'navAdminSurvey', Icon: MessageSquareHeart },
   { to: '/admin/grading', key: 'navAdminGrading', Icon: GraduationCap },

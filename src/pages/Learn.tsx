@@ -2,6 +2,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CalendarDays, FlaskConical, Layers, Presentation, Wrench } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
+import { AnnouncementsBanner, BadgesCard } from './Community';
 import { canStart, useOne, type ExamCfg } from '../lib/exam';
 import { courses, courseById, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
@@ -65,7 +66,7 @@ function SurveyBanner() {
 
 export function Dashboard() {
   const { t, pick } = useI18n();
-  const { userName, statuses } = useSession();
+  const { userName, statuses, hiddenMenus } = useSession();
   const overall = overallProgress(statuses);
   const next = activities.find((a) => statuses[a.id] === 'in-progress') ?? activities.find((a) => statuses[a.id] === 'available');
   const pending = activities.filter((a) => ['submitted', 'under-evaluation'].includes(statuses[a.id]));
@@ -89,6 +90,7 @@ export function Dashboard() {
           </div>
         </div>
       </Hero>
+      <AnnouncementsBanner />
       <SurveyBanner />
       {next && (
         <Card className="card-hover relative mb-4 overflow-hidden p-5">
@@ -121,7 +123,8 @@ export function Dashboard() {
         </Card>
         <div className="space-y-4">
           <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{examOpenNow ? pick({ en: 'Open now', fr: 'Ouvert maintenant' }) : t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
-          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{pick({ en: 'Requirements and download', fr: 'Conditions et téléchargement' })}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{t('navCertificate')} →</Link></Card>
+          {!hiddenMenus.badges && !DEMO && <BadgesCard />}
+          {!hiddenMenus.certificate && <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{pick({ en: 'Requirements and download', fr: 'Conditions et téléchargement' })}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{t('navCertificate')} →</Link></Card>}
         </div>
       </div>
     </>

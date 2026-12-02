@@ -7,13 +7,15 @@ import { useSession } from '../../lib/session';
 import { activities } from '../../data/activities';
 import { courseById } from '../../data/courses';
 import { DONE } from '../../lib/progress';
-import { statusOf, type Member } from '../../lib/data';
+import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
-  EXAMS, canStart, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
+  EXAMS, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
   useBank, useMine, useOne, type Attempt, type BankQ, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
+import { useCohort } from './Admin';
+import { useAttendance } from './Attendance';
 
 const NAMES: Record<ExamId, L10n> = { diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' }, final: { en: 'Final exam', fr: 'Examen final' } };
 const errText = (e: unknown) => String((e as { code?: string }).code ?? e);
@@ -149,7 +151,6 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
   );
 }
 
-/** Certificates: eligible when every activity the professor opened is submitted and the final exam is passed. */
 const toInput = (t?: Timestamp) => { if (!t) return ''; const d = t.toDate(); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const fromInput = (v: string) => (v ? Timestamp.fromDate(new Date(v)) : null);
 
@@ -217,45 +218,87 @@ function ExamSettingsForm({ examId, st, course, bank, onSaved }: { examId: ExamI
   );
 }
 
+/** Certificates (optional): requirements set here; issuing creates a number anyone can check. */
 export function AdminCertificates() {
   const { pick } = useI18n();
   const d = useExamData();
-  const { submissions, opened } = useSession();
+  const { grades } = useSession();
+  const c = useCohort();
+  const cfg = useCertCfg();
+  const sessions = useAttendance(true);
   const [msg, setMsg] = useState('');
-  const openActs = activities.filter((a) => opened[a.id]);
   const course = courseById(d.course);
   const rows = d.members.map((m) => {
-    const done = openActs.filter((a) => DONE.includes(statusOf(true, submissions.find((x) => x.uid === m.id && x.activityId === a.id)))).length;
+    const open = activities.filter((a) => c.st(m, a.id) !== 'locked');
+    const done = open.filter((a) => DONE.includes(c.st(m, a.id))).length;
     const r = d.results.find((x) => x.id === `${m.id}__final`);
-    const cert = d.certs.find((c) => c.uid === m.id);
-    return { m, done, r, cert, eligible: done === openActs.length && !!r?.passed };
+    const cert = d.certs.find((x) => x.uid === m.id);
+    const held = sessions.filter((s) => s.marks?.[m.id]);
+    const attendance = held.length ? Math.round((held.filter((s) => s.marks[m.id] === 'present' || s.marks[m.id] === 'late').length / held.length) * 100) : null;
+    const gs = grades.filter((g) => g.uid === m.id).map((g) => g.grade);
+    const reqs = certRequirements(cfg, { open: open.length, done, final: r, attendance, activityAvg: gs.length ? Math.round((gs.reduce((a, b) => a + b, 0) / gs.length) * 10) / 10 : null });
+    return { m, done, open: open.length, r, cert, attendance, reqs, eligible: reqs.every((q) => q.ok) };
   });
   const run = async (p: Promise<unknown>, ok: L10n) => { setMsg('…'); try { await p; setMsg(pick(ok)); } catch (e) { setMsg(errText(e)); } };
   const issue = (m: Member) => run(issueCertificate({ uid: m.id, name: m.name, course: d.course, date: new Date().toISOString().slice(0, 10) }), { en: `Certificate issued to ${m.name}`, fr: `Certificat délivré à ${m.name}` });
   const eligible = rows.filter((x) => x.eligible && !x.cert);
+  const on = cfg.enabled;
   return (
     <>
-      <PageHeader title={pick({ en: 'Certificates', fr: 'Certificats' })}>{pick({ en: `A participant is eligible when every open activity (${openActs.length}) is submitted and the final exam is passed. Issuing creates a number that anyone can check on the public verification page.`, fr: `Un participant est éligible quand chaque activité ouverte (${openActs.length}) est rendue et l’examen final réussi. Délivrer crée un numéro que chacun peut vérifier sur la page publique de vérification.` })}</PageHeader>
-      <Card className="mb-4 flex flex-wrap items-center gap-3 p-4 text-sm">
+      <PageHeader title={pick({ en: 'Certificates', fr: 'Certificats' })}>{pick({ en: 'Certificates are optional. Switch them on or off, choose the requirements, then issue. Each certificate carries a number and a QR code that anyone can check on the public verification page.', fr: 'Les certificats sont facultatifs. Activez-les ou non, choisissez les conditions, puis délivrez. Chaque certificat porte un numéro et un QR code que chacun peut vérifier sur la page publique de vérification.' })}</PageHeader>
+      <CertSettings key={cfg.loaded ? 'l' : 'w'} />
+      <Card className={cx('mb-4 flex flex-wrap items-center gap-3 p-4 text-sm', !on && 'opacity-60')}>
         <Award size={18} className="text-accent" /><span className="mr-auto">{course ? pick(course.title) : ''}</span>
-        <Button disabled={!eligible.length} onClick={() => void run(Promise.all(eligible.map((x) => issueCertificate({ uid: x.m.id, name: x.m.name, course: d.course, date: new Date().toISOString().slice(0, 10) }))), { en: `${eligible.length} certificates issued`, fr: `${eligible.length} certificats délivrés` })}>{pick({ en: 'Issue to all eligible', fr: 'Délivrer à tous les éligibles' })} ({eligible.length})</Button>
+        <Button disabled={!on || !eligible.length} onClick={() => void run(Promise.all(eligible.map((x) => issueCertificate({ uid: x.m.id, name: x.m.name, course: d.course, date: new Date().toISOString().slice(0, 10) }))), { en: `${eligible.length} certificates issued`, fr: `${eligible.length} certificats délivrés` })}>{pick({ en: 'Issue to all eligible', fr: 'Délivrer à tous les éligibles' })} ({eligible.length})</Button>
         <Link to="/verify" className="text-accent underline">{pick({ en: 'Public verification page', fr: 'Page publique de vérification' })}</Link>
         {msg && <span className="w-full text-muted" role="status">{msg}</span>}
       </Card>
       {rows.length === 0 ? <Card className="p-8 text-center text-muted">{pick({ en: 'No approved participant yet.', fr: 'Aucun participant validé pour le moment.' })}</Card> : (
-      <Card className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm">
-        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{pick({ en: 'Participant', fr: 'Participant' })}</th><th className="px-4 py-2">{pick({ en: 'Activities', fr: 'Activités' })}</th><th className="px-4 py-2">{pick({ en: 'Final exam', fr: 'Examen final' })}</th><th className="px-4 py-2">{pick({ en: 'Certificate', fr: 'Certificat' })}</th><th className="px-4 py-2" /></tr></thead>
-        <tbody>{rows.map(({ m, done, r, cert, eligible: ok }) => (
+      <Card className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
+        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{pick({ en: 'Participant', fr: 'Participant' })}</th><th className="px-4 py-2">{pick({ en: 'Activities', fr: 'Activités' })}</th><th className="px-4 py-2">{pick({ en: 'Final exam', fr: 'Examen final' })}</th><th className="px-4 py-2">{pick({ en: 'Attendance', fr: 'Assiduité' })}</th><th className="px-4 py-2">{pick({ en: 'Requirements', fr: 'Conditions' })}</th><th className="px-4 py-2">{pick({ en: 'Certificate', fr: 'Certificat' })}</th><th className="px-4 py-2" /></tr></thead>
+        <tbody>{rows.map(({ m, done, open, r, cert, attendance, reqs, eligible: ok }) => (
           <tr key={m.id} className="border-t border-line">
             <td className="px-4 py-2 font-medium">{m.name}</td>
-            <td className={cx('px-4 py-2 tabular-nums', done === openActs.length ? 'text-ok' : 'text-muted')}>{done} / {openActs.length}</td>
+            <td className={cx('px-4 py-2 tabular-nums', open > 0 && done === open ? 'text-ok' : 'text-muted')}>{done} / {open}</td>
             <td className={cx('px-4 py-2 tabular-nums', r?.passed ? 'text-ok' : 'text-muted')}>{r ? `${r.score}/20` : '—'}</td>
+            <td className="px-4 py-2 tabular-nums text-muted">{attendance === null ? '—' : `${attendance}%`}</td>
+            <td className="px-4 py-2 text-xs">{ok ? <span className="font-semibold text-ok">{pick({ en: 'all met', fr: 'toutes remplies' })}</span> : <span className="text-muted">{reqs.filter((q) => q.ok).length} / {reqs.length}</span>}</td>
             <td className="px-4 py-2 font-mono text-xs">{cert ? <Link to={`/verify/${cert.id}`} className="text-accent underline">{cert.id}</Link> : '—'}</td>
             <td className="px-4 py-2 text-right">{cert
               ? <Button variant="ghost" className="py-1 text-xs" onClick={() => { if (window.confirm(pick({ en: `Revoke certificate ${cert.id}? It will no longer verify.`, fr: `Révoquer le certificat ${cert.id} ? Il ne sera plus vérifiable.` }))) void run(revokeCertificate(cert.id), { en: 'Revoked', fr: 'Révoqué' }); }}>{pick({ en: 'Revoke', fr: 'Révoquer' })}</Button>
-              : <Button variant={ok ? 'primary' : 'ghost'} className="py-1 text-xs" onClick={() => { if (ok || window.confirm(pick({ en: `${m.name} does not meet every requirement yet. Issue anyway?`, fr: `${m.name} ne remplit pas encore toutes les conditions. Délivrer quand même ?` }))) void issue(m); }}>{pick({ en: 'Issue', fr: 'Délivrer' })}</Button>}</td>
+              : <Button variant={ok ? 'primary' : 'ghost'} disabled={!on} className="py-1 text-xs" onClick={() => { if (ok || window.confirm(pick({ en: `${m.name} does not meet every requirement yet. Issue anyway?`, fr: `${m.name} ne remplit pas encore toutes les conditions. Délivrer quand même ?` }))) void issue(m); }}>{pick({ en: 'Issue', fr: 'Délivrer' })}</Button>}</td>
           </tr>))}</tbody>
       </table></Card>)}
     </>
+  );
+}
+
+function CertSettings() {
+  const { pick } = useI18n();
+  const cfg = useCertCfg();
+  const [pct, setPct] = useState(String(cfg.activitiesPct));
+  const [fin, setFin] = useState(cfg.finalPassed);
+  const [att, setAtt] = useState(cfg.minAttendance ? String(cfg.minAttendance) : '');
+  const [avgMin, setAvgMin] = useState(cfg.minActivityAvg ? String(cfg.minActivityAvg) : '');
+  const [msg, setMsg] = useState('');
+  const save = (patch: Record<string, unknown>, m: L10n) => { setMsg('…'); setCertCfg(patch).then(() => setMsg(pick(m)), (e) => setMsg(errText(e))); };
+  const field = 'rounded-lg border border-line bg-bg px-2 py-1.5 text-sm';
+  return (
+    <Card className="mb-4 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-semibold">{pick({ en: 'Certificates for this cohort', fr: 'Certificats pour cette cohorte' })}</span>
+        <span className={cx('rounded-full px-2 py-0.5 text-xs font-semibold', cfg.enabled ? 'bg-ok/15 text-ok' : 'bg-raised text-muted')}>{cfg.enabled ? pick({ en: 'on', fr: 'activés' }) : pick({ en: 'off', fr: 'désactivés' })}</span>
+        <Button variant={cfg.enabled ? 'secondary' : 'primary'} className="ml-auto py-1.5" onClick={() => save({ enabled: !cfg.enabled }, cfg.enabled ? { en: 'Certificates switched off', fr: 'Certificats désactivés' } : { en: 'Certificates switched on', fr: 'Certificats activés' })}>{cfg.enabled ? pick({ en: 'Switch off', fr: 'Désactiver' }) : pick({ en: 'Switch on', fr: 'Activer' })}</Button>
+      </div>
+      <p className="mt-1 text-xs text-muted">{cfg.enabled ? pick({ en: 'Participants see the Certificate page with their progress toward the requirements.', fr: 'Les participants voient la page Certificat avec leur progression vers les conditions.' }) : pick({ en: 'The Certificate page is hidden from participants and nothing can be issued. Certificates already issued still verify.', fr: 'La page Certificat est masquée aux participants et rien ne peut être délivré. Les certificats déjà délivrés restent vérifiables.' })}</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="flex flex-col text-sm">{pick({ en: 'Open activities submitted', fr: 'Activités ouvertes rendues' })}<select aria-label="activities required" value={pct} onChange={(e) => setPct(e.target.value)} className={field}>{[0, 50, 60, 70, 75, 80, 90, 100].map((n) => <option key={n} value={n}>{n === 0 ? pick({ en: 'not required', fr: 'non exigé' }) : `${n}%`}</option>)}</select></label>
+        <label className="flex flex-col text-sm">{pick({ en: 'Minimum attendance', fr: 'Assiduité minimale' })}<select aria-label="attendance required" value={att} onChange={(e) => setAtt(e.target.value)} className={field}><option value="">{pick({ en: 'not required', fr: 'non exigée' })}</option>{[50, 60, 70, 75, 80, 90, 100].map((n) => <option key={n} value={n}>{n}%</option>)}</select></label>
+        <label className="flex flex-col text-sm">{pick({ en: 'Minimum activities average', fr: 'Moyenne minimale des activités' })}<select aria-label="average required" value={avgMin} onChange={(e) => setAvgMin(e.target.value)} className={field}><option value="">{pick({ en: 'not required', fr: 'non exigée' })}</option>{[8, 10, 12, 14, 16].map((n) => <option key={n} value={n}>{n}/20</option>)}</select></label>
+        <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={fin} onChange={(e) => setFin(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--accent))]" /> {pick({ en: 'Final exam passed', fr: 'Examen final réussi' })}</label>
+        <Button onClick={() => save({ activitiesPct: Number(pct), finalPassed: fin, minAttendance: att ? Number(att) : null, minActivityAvg: avgMin ? Number(avgMin) : null }, { en: 'Requirements saved', fr: 'Conditions enregistrées' })}>{pick({ en: 'Save requirements', fr: 'Enregistrer les conditions' })}</Button>
+        {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
+      </div>
+    </Card>
   );
 }

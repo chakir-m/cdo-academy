@@ -217,3 +217,29 @@ export async function autoRelease(examId: ExamId, st: ExamState, memberIds: stri
   await setDoc(doc(db, 'config', 'exam'), { [examId]: { resultsDone: st.resultsAt } }, { merge: true });
   await logged(Promise.resolve(), 'exam results date', { details: `${examId} · ${marked} marked · ${marked + unreleased.length} released` });
 }
+
+// Certificate settings (config/certificate). Certificates are optional: the professor can switch them off,
+// which hides the Certificate page from participants. Certificates already issued still verify.
+export interface CertCfg { enabled?: boolean; activitiesPct?: number; finalPassed?: boolean; minAttendance?: number | null; minActivityAvg?: number | null }
+export const CERT_DEFAULTS: Required<Pick<CertCfg, 'enabled' | 'activitiesPct' | 'finalPassed'>> = { enabled: true, activitiesPct: 100, finalPassed: true };
+export function useCertCfg(enabled = true) {
+  const c = useOne<CertCfg>(enabled ? 'config/certificate' : null);
+  return { ...CERT_DEFAULTS, ...(c ?? {}), loaded: c !== undefined };
+}
+export const setCertCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', 'certificate'), patch, { merge: true }), 'certificate settings', { details: JSON.stringify(patch).slice(0, 300) });
+
+export interface CertFacts { open: number; done: number; final?: Result | null; attendance?: number | null; activityAvg?: number | null }
+export interface CertReq { id: 'activities' | 'final' | 'attendance' | 'average'; ok: boolean | null; need: string; have: string; progress?: number }
+/** The requirements in force and where one participant stands. ok = null: not known here (attendance, for participants). */
+export function certRequirements(cfg: CertCfg, f: CertFacts): CertReq[] {
+  const out: CertReq[] = [];
+  const pctNeed = cfg.activitiesPct ?? 100;
+  if (pctNeed > 0) {
+    const need = Math.ceil((pctNeed / 100) * f.open);
+    out.push({ id: 'activities', ok: f.open > 0 && f.done >= need, need: `${pctNeed}%`, have: `${f.done}/${f.open}`, progress: f.open ? Math.min(100, Math.round((f.done / Math.max(1, need)) * 100)) : 0 });
+  }
+  if (cfg.finalPassed ?? true) out.push({ id: 'final', ok: !!f.final?.passed, need: '', have: f.final ? `${f.final.score}/20` : '' });
+  if (cfg.minAttendance) out.push({ id: 'attendance', ok: f.attendance === undefined ? null : f.attendance !== null && f.attendance >= cfg.minAttendance, need: `${cfg.minAttendance}%`, have: f.attendance === undefined || f.attendance === null ? '' : `${f.attendance}%`, progress: f.attendance ?? undefined });
+  if (cfg.minActivityAvg) out.push({ id: 'average', ok: f.activityAvg !== undefined && f.activityAvg !== null && f.activityAvg >= cfg.minActivityAvg, need: `${cfg.minActivityAvg}/20`, have: f.activityAvg === null || f.activityAvg === undefined ? '' : `${f.activityAvg}/20`, progress: f.activityAvg ? Math.min(100, Math.round((f.activityAvg / cfg.minActivityAvg) * 100)) : 0 });
+  return out;
+}

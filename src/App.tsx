@@ -1,5 +1,6 @@
 import type { MenuId } from './lib/data';
 import { AdminSurvey, SurveyPage } from './pages/Survey';
+import { AdminAnnouncements, AdminCalendar, AnnouncementsPage, BadgesPage, CalendarPage } from './pages/Community';
 import { AdminLog } from './pages/admin/Attempts';
 import { AdminAttendance, AttendanceSheet } from './pages/admin/Attendance';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -15,7 +16,8 @@ import ActivitiesPage from './pages/Activities';
 import { Exam, Results } from './pages/Exam';
 import Certificate, { VerifyPage } from './pages/Certificate';
 import { AdminCertificates, AdminExams } from './pages/admin/Exams';
-import { AdminActivities, AdminLive, AdminAnalytics, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
+import { AdminAnalytics, ParticipantRecordPage } from './pages/admin/Analytics';
+import { AdminActivities, AdminLive, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
 
 function Gate() {
   const { role, hiddenMenus } = useSession();
@@ -26,7 +28,7 @@ function Gate() {
   if (DEMO ? !role : block) return DEMO ? <Login /> : block;
   if (!role) return <Login />;
   // Exam reports print on their own page, without the menu.
-  if (role === 'professor' && /^\/(report|sheet)\//.test(loc.pathname)) return <Routes><Route path="/report/:examId/:uid?" element={<ExamReportPage />} /><Route path="/sheet/:date/:slot" element={<AttendanceSheet />} /></Routes>;
+  if (role === 'professor' && /^\/(report|sheet|record)(\/|$)/.test(loc.pathname)) return <Routes><Route path="/record/:uid?" element={<ParticipantRecordPage />} /><Route path="/report/:examId/:uid?" element={<ExamReportPage />} /><Route path="/sheet/:date/:slot" element={<AttendanceSheet />} /></Routes>;
   return (
     <Layout>
       <Routes>
@@ -41,6 +43,9 @@ function Gate() {
         <Route path="/results" element={H('results', <Results />)} />
         <Route path="/certificate" element={H('certificate', <Certificate />)} />
         <Route path="/survey" element={<SurveyPage />} />
+        <Route path="/announcements" element={H('announcements', <AnnouncementsPage />)} />
+        <Route path="/calendar" element={H('calendar', <CalendarPage />)} />
+        <Route path="/badges" element={H('badges', <BadgesPage />)} />
         {role === 'professor' && <>
           <Route path="/admin" element={<AdminOverview />} />
           <Route path="/admin/courses" element={<AdminCourses />} />
@@ -48,6 +53,8 @@ function Gate() {
           <Route path="/admin/live" element={<AdminLive />} />
           <Route path="/admin/attendance" element={<AdminAttendance />} />
           <Route path="/admin/survey" element={<AdminSurvey />} />
+          <Route path="/admin/announcements" element={<AdminAnnouncements />} />
+          <Route path="/admin/calendar" element={<AdminCalendar />} />
           <Route path="/admin/log" element={<AdminLog />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
           <Route path="/admin/exams" element={<AdminExams />} />

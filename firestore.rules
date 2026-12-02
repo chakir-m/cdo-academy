@@ -72,7 +72,28 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey'];
+      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate'];
+    }
+
+    // announcements/{id}: messages from the professor to every approved participant.
+    match /announcements/{id} {
+      allow read: if isProfessor() || isApproved();
+      allow delete: if isProfessor();
+      allow create, update: if isProfessor()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'by', 'at', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.body is string && request.resource.data.body.size() <= 5000;
+    }
+
+    // events/{id}: the professor's calendar entries (sessions, deadlines, events).
+    match /events/{id} {
+      allow read: if isProfessor() || isApproved();
+      allow delete: if isProfessor();
+      allow create, update: if isProfessor()
+        && request.resource.data.keys().hasOnly(['title', 'date', 'kind', 'note', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.date is timestamp
+        && request.resource.data.kind in ['deadline', 'session', 'event'];
     }
 
     // surveys/{uid}: end-of-course feedback, written once by the participant while config/survey.open is true.

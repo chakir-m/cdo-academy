@@ -7,8 +7,11 @@ import { Button, Card, PageHeader } from '../components/ui';
 import { useSession } from '../lib/session';
 import { activities } from '../data/activities';
 import { DONE } from '../lib/progress';
-import { lookupCertificate, useMine, useOne, type Certificate as Cert, type Result } from '../lib/exam';
+import { certRequirements, lookupCertificate, useCertCfg, useMine, useOne, type CertReq, type Certificate as Cert, type Result } from '../lib/exam';
+import { QR } from '../components/QR';
 import { CreatorFooter } from '../components/Footer';
+
+export const verifyUrl = (n: string) => `${location.origin}${location.pathname}#/verify/${n}`;
 
 /** The certificate itself, also used on the public verification page. Printed alone with "Download PDF". */
 export function CertificateCard({ c, sample }: { c: { name: string; course: string; date: string; number: string }; sample?: boolean }) {
@@ -27,7 +30,11 @@ export function CertificateCard({ c, sample }: { c: { name: string; course: stri
         <div className="mt-1 text-lg font-semibold">{course ? pick(course.title) : c.course}</div>
         <div className="mt-6 text-sm">Chakir El Mostapha<div className="text-xs text-muted">{pick({ en: 'Author and trainer of the program', fr: 'Auteur et formateur du programme' })}</div></div>
         <div className="mt-6 flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm text-muted"><span>{c.date}</span><span className="font-mono">{c.number}</span></div>
-        <div className="mt-2 text-xs text-muted">{sample ? t('sampleCert') : pick({ en: `Check this certificate at ${location.origin}${location.pathname}#/verify/${c.number}`, fr: `Vérifiez ce certificat sur ${location.origin}${location.pathname}#/verify/${c.number}` })}</div>
+        {sample ? <div className="mt-2 text-xs text-muted">{t('sampleCert')}</div> : (
+          <div className="mt-5 flex flex-col items-center gap-2 sm:flex-row sm:justify-center sm:gap-4 sm:text-left">
+            <QR text={verifyUrl(c.number)} size={92} label={pick({ en: 'QR code to verify this certificate', fr: 'QR code pour vérifier ce certificat' })} />
+            <div className="max-w-xs text-xs text-muted">{pick({ en: 'Scan to check this certificate, or open', fr: 'Scannez pour vérifier ce certificat, ou ouvrez' })}<div className="mt-0.5 break-all font-mono">{verifyUrl(c.number)}</div></div>
+          </div>)}
       </div>
     </div>
   );
@@ -37,15 +44,14 @@ export default function Certificate() {
   const { t, pick } = useI18n();
   const nav = useNavigate();
   const [num, setNum] = useState('');
-  const { userName, statuses, uid, opened, role } = useSession();
+  const { userName, statuses, uid, role } = useSession();
   const mine = useMine<Cert>('certificates', role === 'participant' ? uid : null, false)[0];
   const final = useOne<Result>(role === 'participant' && uid ? `results/${uid}__final` : null);
-  const openActs = activities.filter((a) => opened[a.id]);
-  const reqs = [
-    { ok: openActs.length > 0 && openActs.every((a) => DONE.includes(statuses[a.id])), text: t('reqActivities') },
-    { ok: !!final?.passed, text: t('reqExam') },
-    { ok: !!mine, text: t('reqProfessor') },
-  ];
+  const { grades } = useSession();
+  const cfg = useCertCfg(role !== null);
+  const openActs = activities.filter((a) => statuses[a.id] !== 'locked');
+  const mineG = grades.filter((g) => g.released && g.uid === uid).map((g) => g.grade);
+  const reqs = certRequirements(cfg, { open: openActs.length, done: openActs.filter((a) => DONE.includes(statuses[a.id])).length, final: final?.released ? final : null, attendance: undefined, activityAvg: mineG.length ? Math.round((mineG.reduce((a, b) => a + b, 0) / mineG.length) * 10) / 10 : null });
   return (
     <>
       <PageHeader title={t('certTitle')}>{t('certIntro')}</PageHeader>
@@ -61,7 +67,7 @@ export default function Certificate() {
           </>}
         </div>
         <aside className="no-print space-y-4">
-          <Card className="p-5"><div className="mb-3 font-semibold">{t('certRequirements')}</div><ul className="space-y-2 text-sm">{reqs.map((r) => <li key={r.text} className="flex gap-2">{r.ok ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <Circle size={18} className="shrink-0 text-muted" />}{r.text}</li>)}</ul></Card>
+          <Card className="p-5"><div className="mb-3 font-semibold">{t('certRequirements')}</div><ReqList reqs={reqs} issued={!!mine} /></Card>
           <Card className="p-5">
             <div className="mb-3 font-semibold">{t('certVerify')}</div>
             <form onSubmit={(e) => { e.preventDefault(); if (num.trim()) nav(`/verify/${num.trim().toUpperCase()}`); }} className="flex gap-2">
@@ -103,5 +109,25 @@ export function VerifyPage() {
         <div className="no-print mt-12"><CreatorFooter /></div>
       </div>
     </div>
+  );
+}
+
+const REQ: Record<CertReq['id'], (r: CertReq) => { en: string; fr: string }> = {
+  activities: (r) => ({ en: `Submit ${r.need} of the open activities (${r.have})`, fr: `Rendre ${r.need} des activités ouvertes (${r.have})` }),
+  final: (r) => ({ en: `Pass the final exam${r.have ? ` (${r.have})` : ''}`, fr: `Réussir l’examen final${r.have ? ` (${r.have})` : ''}` }),
+  attendance: (r) => ({ en: `Attendance of at least ${r.need}${r.have ? ` (${r.have})` : ', checked by the professor'}`, fr: `Assiduité d’au moins ${r.need}${r.have ? ` (${r.have})` : ', vérifiée par le professeur'}` }),
+  average: (r) => ({ en: `Activities average of at least ${r.need}${r.have ? ` (${r.have})` : ''}`, fr: `Moyenne des activités d’au moins ${r.need}${r.have ? ` (${r.have})` : ''}` }),
+};
+
+/** The certificate requirements with progress, as set by the professor. */
+export function ReqList({ reqs, issued }: { reqs: CertReq[]; issued?: boolean }) {
+  const { t, pick } = useI18n();
+  return (
+    <ul className="space-y-3 text-sm">
+      {reqs.map((r) => (
+        <li key={r.id}><div className="flex gap-2">{r.ok ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <Circle size={18} className="shrink-0 text-muted" />}{pick(REQ[r.id](r))}</div>
+          {r.progress !== undefined && !r.ok && <div className="ml-7 mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, r.progress)}%` }} /></div>}</li>))}
+      {issued !== undefined && <li className="flex gap-2">{issued ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <Circle size={18} className="shrink-0 text-muted" />}{t('reqProfessor')}</li>}
+    </ul>
   );
 }

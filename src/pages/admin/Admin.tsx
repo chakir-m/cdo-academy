@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, AlertTriangle, ClipboardList, Download, Gauge, Lock, Send as SendIcon, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
+import { CalendarClock, AlertTriangle, ClipboardList, Gauge, Lock, Send as SendIcon, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
@@ -8,8 +8,9 @@ import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
 import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
-import { checkImport, runImport, useBank, useOne, type ExamId } from '../../lib/exam';
+import { checkImport, runImport, useBank, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
+import { CohortExports } from './Analytics';
 import { AttemptsPanel } from './Attempts';
 import type { Activity } from '../../data/types';
 import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
@@ -19,7 +20,7 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : 0);
 
 /** Real cohort data for the console: approved participants, their submissions and each one's status per activity. */
-function useCohort() {
+export function useCohort() {
   const { members, submissions, opened, access } = useSession();
   const byKey = new Map(submissions.map((x) => [`${x.uid}__${x.activityId}`, x]));
   const st = (m: Member, aId: string) => statusOf(effectiveOpen(opened, access[m.id], aId), byKey.get(`${m.id}__${aId}`));
@@ -538,50 +539,6 @@ export function AdminBank() {
   );
 }
 
-export function AdminAnalytics() {
-  const { t, pick } = useI18n();
-  const c = useCohort();
-  return (
-    <>
-      <PageHeader title={t('navAdminAnalytics')} />
-      <Card className="mb-4 p-5"><div className="mb-4 font-semibold">{t('submissionRate')}</div>
-        <div className="space-y-3">{activities.map((a) => <div key={a.id} className="grid grid-cols-[3.5rem_1fr] items-center gap-3 sm:grid-cols-[3.5rem_16rem_1fr]"><span className="font-mono text-sm font-semibold text-muted">{a.id}</span><span className="hidden truncate text-sm sm:block">{pick(a.title)}</span><ProgressBar value={c.rate(a)} /></div>)}</div>
-      </Card>
-      <Exports />
-    </>
-  );
-}
-
-/** CSV files for Excel (UTF-8 with BOM, semicolons, as French and Moroccan Excel expect). */
-function Exports() {
-  const { pick } = useI18n();
-  const c = useCohort();
-  const { grades } = useSession();
-  const d = useExamData();
-  const g = (uid: string, aid: string) => grades.find((x) => x.uid === uid && x.activityId === aid);
-  const r = (uid: string, e: string) => d.results.find((x) => x.id === `${uid}__${e}`);
-  const cert = (uid: string) => d.certs.find((x) => x.uid === uid);
-  const head = ['Name', 'Organisation', 'Email', ...activities.flatMap((a) => [`${a.id} status`, `${a.id} grade`]), 'Activities average', 'Diagnostic /20', 'Final exam /20', 'Final passed', 'Certificate'];
-  const rows = c.members.map((m) => {
-    const gs = activities.map((a) => g(m.id, a.id)).filter((x): x is Grade => !!x);
-    const f = r(m.id, 'final');
-    return [m.name, m.organisation, m.email, ...activities.flatMap((a) => [c.st(m, a.id), g(m.id, a.id)?.grade ?? '']), gs.length ? avg(gs.map((x) => x.grade)) : '', r(m.id, 'diagnostic')?.score ?? '', f?.score ?? '', f ? (f.passed ? 'yes' : 'no') : '', cert(m.id)?.id ?? ''];
-  });
-  const exam = (e: ExamId) => [['Name', 'Email', 'Score /20', 'Correct', 'Questions', 'Released', ...Array.from({ length: e === 'final' ? 40 : 10 }, (_, i) => `Q${i + 1}`)],
-    ...c.members.map((m) => { const x = r(m.id, e); return [m.name, m.email, x?.score ?? '', x?.correct ?? '', x?.total ?? '', x ? (x.released ? 'yes' : 'no') : '', ...(x?.details ?? []).map((q) => `${q.id} ${q.mine >= 0 ? 'ABCD'[q.mine] : '-'}${q.mine === q.correct ? ' ok' : ` (${'ABCD'[q.correct]})`}`)]; })];
-  const stamp = new Date().toISOString().slice(0, 10);
-  const files = [
-    { l: { en: 'Participants and grades', fr: 'Participants et notes' }, f: `cdo-participants-${stamp}.csv`, rows: [head, ...rows] },
-    { l: { en: 'Final exam results', fr: 'Résultats de l’examen final' }, f: `cdo-final-exam-${stamp}.csv`, rows: exam('final') },
-    { l: { en: 'Diagnostic results', fr: 'Résultats du diagnostic' }, f: `cdo-diagnostic-${stamp}.csv`, rows: exam('diagnostic') },
-  ];
-  return (
-    <Card className="flex flex-wrap items-center gap-3 p-5"><span className="mr-auto font-semibold">{pick({ en: 'Export (CSV for Excel)', fr: 'Exporter (CSV pour Excel)' })}</span>
-      {files.map((x) => <Button key={x.f} variant="secondary" disabled={!c.members.length} onClick={() => downloadCsv(x.f, x.rows)}><Download size={16} /> {pick(x.l)}</Button>)}
-      <span className="w-full text-xs text-muted">{pick({ en: `${c.members.length} approved participants. Files are made in your browser; nothing is sent anywhere.`, fr: `${c.members.length} participants validés. Les fichiers sont créés dans votre navigateur ; rien n’est envoyé ailleurs.` })}</span></Card>
-  );
-}
-
 export function downloadCsv(name: string, rows: (string | number)[][]) {
   const cell = (v: string | number) => { const s = String(v); return /[";\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s; };
   const csv = '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
@@ -615,7 +572,7 @@ export function AdminCohorts() {
     <>
       <PageHeader title={t('navAdminCohorts')} />
       <Card className="mb-4 p-5"><div className="text-sm text-muted">{t('cohort')}</div><div className="text-lg font-semibold">{name}</div><div className="text-sm text-muted">{c.members.length} {t('participants').toLowerCase()}</div></Card>
-      <div className="mb-4 max-w-read"><Exports /></div>
+      <div className="mb-4 max-w-read"><CohortExports /></div>
       <Card className="max-w-read border-bad/40 p-5">
         <div className="flex items-center gap-2 font-semibold text-bad"><AlertTriangle size={18} /> {t('newCohort')}</div>
         <p className="mt-2 text-sm text-muted">{pick({ en: 'Every approved participant of this cohort moves to “Past cohorts” and can no longer open the course (they keep their certificate). All activities and exams are closed and released corrections are withdrawn, so the next group starts clean. Their work stays in the database. Export the files above first.', fr: 'Chaque participant validé de ce groupe passe dans « Anciens groupes » et ne peut plus ouvrir le cours (il garde son certificat). Toutes les activités et les examens sont fermés et les corrections publiées sont retirées, pour que le groupe suivant démarre à neuf. Leur travail reste dans la base. Exportez d’abord les fichiers ci-dessus.' })}</p>
@@ -687,6 +644,7 @@ export function AdminSettings() {
 const MENU_LABEL: Record<string, { en: string; fr: string }> = {
   courses: { en: 'Courses', fr: 'Cours' }, activities: { en: 'Activities', fr: 'Activités' }, programme: { en: 'Programme', fr: 'Programme' },
   exam: { en: 'Exams', fr: 'Examens' }, results: { en: 'Results', fr: 'Résultats' }, certificate: { en: 'Certificate', fr: 'Certificat' },
+  announcements: { en: 'Announcements', fr: 'Annonces' }, calendar: { en: 'Calendar', fr: 'Calendrier' }, badges: { en: 'Badges', fr: 'Badges' },
 };
 /** Show or hide participant menus. */
 function MenusCard() {
