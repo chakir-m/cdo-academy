@@ -70,6 +70,15 @@ service cloud.firestore {
       allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui'];
     }
 
+    // attendance/{date}_{am|pm}: professor only.
+    match /attendance/{id} {
+      allow read: if isProfessor();
+      allow write: if isProfessor()
+        && request.resource.data.keys().hasOnly(['date', 'slot', 'marks', 'notes', 'updatedAt'])
+        && request.resource.data.date is string && request.resource.data.slot in ['am', 'pm']
+        && id == request.resource.data.date + '_' + request.resource.data.slot;
+    }
+
     // access/{uid}: the professor's per-participant exceptions { acts: { activityId: true | false } }.
     match /access/{uid} {
       allow read: if isProfessor() || (signedIn() && request.auth.uid == uid);
