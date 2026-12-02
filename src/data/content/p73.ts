@@ -77,9 +77,10 @@ export const p73Content: Block[] = [
     { type: 'p', text: b('Default credentials for the Wazuh OVA:', 'Identifiants par défaut de l’OVA Wazuh :') },
     { type: 'table', head: [b('Field', 'Champ'), b('Value', 'Valeur'), b('Notes', 'Notes')], rows: [
       ['Username', 'wazuh-user', b('SSH login', 'Connexion SSH')], ['Password', 'wazuh', b('Change on first login!', 'À changer à la première connexion !')],
-      ['Dashboard URL', 'https://<IP>', b('Default port 443', 'Port 443 par défaut')], ['Dashboard user', 'admin', b('Web UI', 'Interface web')], ['Dashboard pass', 'SecretPassword', b('Shown post-boot', 'Affiché après le démarrage')],
+      ['Dashboard URL', 'https://<IP>', b('Default port 443', 'Port 443 par défaut')], ['Dashboard user', 'admin', b('Web UI', 'Interface web')], ['Dashboard pass', 'admin', b('Change it after the first login', 'À changer après la première connexion')],
     ] },
     { type: 'p', text: b('Assign a static IP (192.168.44.10) so agents can reliably reach the manager.', 'Attribuez une IP fixe (192.168.44.10) pour que les agents joignent toujours le gestionnaire.') },
+    code('36ip', 'Wazuh server · static IP'),
   ] },
   { type: 'step', n: '3.3', title: b('Verify Wazuh services', 'Vérifier les services Wazuh'), blocks: [code('40', 'Wazuh server')] },
   { type: 'step', n: '3.4', title: b('Access the Wazuh dashboard', 'Accéder au tableau de bord Wazuh'), blocks: [
