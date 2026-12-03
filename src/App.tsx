@@ -1,5 +1,6 @@
 import type { MenuId } from './lib/data';
 import { AdminSurvey, SurveyPage } from './pages/Survey';
+import { HelpPage } from './pages/Help';
 import { AdminAnnouncements, AdminCalendar, AnnouncementsPage, BadgesPage, CalendarPage } from './pages/Community';
 import { AdminLog } from './pages/admin/Attempts';
 import { AdminAttendance, AttendanceSheet } from './pages/admin/Attendance';
@@ -43,6 +44,7 @@ function Gate() {
         <Route path="/results" element={H('results', <Results />)} />
         <Route path="/certificate" element={H('certificate', <Certificate />)} />
         <Route path="/survey" element={<SurveyPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/announcements" element={H('announcements', <AnnouncementsPage />)} />
         <Route path="/calendar" element={H('calendar', <CalendarPage />)} />
         <Route path="/badges" element={H('badges', <BadgesPage />)} />

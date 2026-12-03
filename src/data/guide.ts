@@ -1,0 +1,226 @@
+import type { Block, L10n } from './types';
+
+// User guide (participants) and admin guide (professor), shown on the Help page (#/help).
+// Keep these guides up to date: every change to the platform updates the matching section here,
+// and the "Last updated" date below.
+
+export const GUIDE_UPDATED = '2026-12-03';
+
+const b = (en: string, fr: string): L10n => ({ en, fr });
+const h2 = (id: string, en: string, fr: string): Block => ({ type: 'h2', id, text: b(en, fr) });
+const h3 = (en: string, fr: string): Block => ({ type: 'h3', text: b(en, fr) });
+const p = (en: string, fr: string): Block => ({ type: 'p', text: b(en, fr) });
+const ul = (...items: [string, string][]): Block => ({ type: 'list', items: items.map(([en, fr]) => b(en, fr)) });
+const ol = (...items: [string, string][]): Block => ({ type: 'list', ordered: true, items: items.map(([en, fr]) => b(en, fr)) });
+const tip = (en: string, fr: string): Block => ({ type: 'callout', tone: 'tip', title: b('Tip', 'Astuce'), text: b(en, fr) });
+const warn = (en: string, fr: string): Block => ({ type: 'callout', tone: 'warning', title: b('Important', 'Important'), text: b(en, fr) });
+
+export interface GuideSection { id: string; title: L10n; blocks: Block[] }
+
+/** Participant guide. */
+export const userGuide: GuideSection[] = [
+  { id: 'u-start', title: b('Getting started', 'Premiers pas'), blocks: [
+    h2('u-start', 'Getting started', 'Premiers pas'),
+    ol(
+      ['Open the platform and choose **Create an account**. Enter your full name, your email and a password (at least 8 characters).', 'Ouvrez la plateforme et choisissez **Créer un compte**. Saisissez votre nom complet, votre e-mail et un mot de passe (8 caractères au moins).'],
+      ['Open the email you receive and click the verification link.', 'Ouvrez l’e-mail reçu et cliquez sur le lien de vérification.'],
+      ['Wait for the professor to approve your account. Until then you see a waiting page: this is normal.', 'Attendez que le professeur valide votre compte. En attendant, une page d’attente s’affiche : c’est normal.'],
+      ['Once approved, sign in. You land on your dashboard.', 'Une fois validé, connectez-vous. Vous arrivez sur votre tableau de bord.'],
+    ),
+    ul(
+      ['Forgot your password? Use **Forgot password** on the sign-in page: you receive a reset link by email.', 'Mot de passe oublié ? Utilisez **Mot de passe oublié** sur la page de connexion : un lien de réinitialisation vous est envoyé.'],
+      ['Language: switch between EN and FR at the top right. Theme: the moon or sun icon switches dark and light mode.', 'Langue : basculez entre EN et FR en haut à droite. Thème : l’icône lune ou soleil passe du mode sombre au mode clair.'],
+      ['The platform works on a computer, a tablet and a phone. Labs are easier on a computer.', 'La plateforme fonctionne sur ordinateur, tablette et téléphone. Les labs sont plus simples sur ordinateur.'],
+    ),
+  ] },
+  { id: 'u-dashboard', title: b('Dashboard and navigation', 'Tableau de bord et navigation'), blocks: [
+    h2('u-dashboard', 'Dashboard and navigation', 'Tableau de bord et navigation'),
+    p('The dashboard shows your overall progress, the next activity to continue, announcements from the professor, work waiting for a correction, released corrections, your badges and the status of the exam and certificate.', 'Le tableau de bord affiche votre progression, la prochaine activité à poursuivre, les annonces du professeur, les rendus en attente de correction, les corrections publiées, vos badges et l’état de l’examen et du certificat.'),
+    ul(
+      ['**My courses**: the course, its 7 Parts and the key ideas of each Part.', '**Mes cours** : le cours, ses 7 Parties et les idées clés de chaque Partie.'],
+      ['**Activities**: every lab, exercise and workshop, with filters by status, Part and day.', '**Activités** : tous les labs, exercices et ateliers, avec filtres par état, Partie et jour.'],
+      ['**Programme**: the day-by-day plan.', '**Programme** : le plan jour par jour.'],
+      ['**Course outline** (left menu): jump straight to a Part.', '**Plan du cours** (menu de gauche) : accès direct à une Partie.'],
+    ),
+    tip('The professor can hide some menus for your group. If a menu is missing, it is not used in your session.', 'Le professeur peut masquer certains menus pour votre groupe. Si un menu manque, il n’est pas utilisé dans votre session.'),
+  ] },
+  { id: 'u-activities', title: b('Labs, exercises and workshops', 'Labs, exercices et ateliers'), blocks: [
+    h2('u-activities', 'Labs, exercises and workshops', 'Labs, exercices et ateliers'),
+    p('Each activity is a page with the instructions, the files to download, and the questions to answer.', 'Chaque activité est une page avec les consignes, les fichiers à télécharger et les questions auxquelles répondre.'),
+    h3('Statuses', 'États'),
+    ul(
+      ['**Locked** (grey, not clickable): the professor has not opened it yet. A date may show when it opens.', '**Verrouillée** (grise, non cliquable) : le professeur ne l’a pas encore ouverte. Une date d’ouverture peut s’afficher.'],
+      ['**Available**: you can start. **In progress**: you have saved a draft.', '**Disponible** : vous pouvez commencer. **En cours** : vous avez enregistré un brouillon.'],
+      ['**Submitted**: your answers are with the professor. **Corrected**: your grade and the correction are released.', '**Rendue** : vos réponses sont chez le professeur. **Corrigée** : votre note et la correction sont publiées.'],
+    ),
+    h3('Answering', 'Répondre'),
+    ol(
+      ['Type your answers. They are saved automatically every few seconds; you can also click **Save draft**.', 'Saisissez vos réponses. Elles sont enregistrées automatiquement toutes les quelques secondes ; vous pouvez aussi cliquer sur **Enregistrer le brouillon**.'],
+      ['When you are done, click **Submit** and confirm. After submitting you can no longer edit.', 'Quand vous avez terminé, cliquez sur **Rendre** et confirmez. Après le rendu, vous ne pouvez plus modifier.'],
+      ['If the activity shows a closing date, submit before it: after that date it closes.', 'Si l’activité affiche une date de fermeture, rendez avant : après cette date, elle se ferme.'],
+    ),
+    ul(
+      ['Files: use links (for example a shared Google Drive link) and small screenshots. Large uploads are not supported.', 'Fichiers : utilisez des liens (par exemple un lien Google Drive partagé) et de petites captures. Les gros fichiers ne sont pas acceptés.'],
+      ['Extra attempts: if the professor allows it, **Start attempt 2** appears after you submit. Your earlier attempt is kept.', 'Tentatives supplémentaires : si le professeur l’autorise, **Commencer la tentative 2** apparaît après le rendu. La tentative précédente est conservée.'],
+      ['Some activities link to another one (for example P7-1 uses the alerts of P7-2). Links open the right section.', 'Certaines activités renvoient à une autre (par exemple P7-1 utilise les alertes de P7-2). Les liens ouvrent la bonne section.'],
+    ),
+  ] },
+  { id: 'u-results', title: b('Grades and corrections', 'Notes et corrections'), blocks: [
+    h2('u-results', 'Grades and corrections', 'Notes et corrections'),
+    p('The professor grades each submitted activity out of 20, with comments. You see the grade only when the professor releases it.', 'Le professeur note chaque activité rendue sur 20, avec des commentaires. Vous voyez la note seulement quand le professeur la publie.'),
+    ul(
+      ['Once the correction is released, each question of the activity shows the expected answer and why, under your own answer.', 'Une fois la correction publiée, chaque question de l’activité affiche la réponse attendue et son explication, sous votre réponse.'],
+      ['**Results** lists all your released grades and your exam results with the explanation of each question.', '**Résultats** liste toutes vos notes publiées et vos résultats d’examen avec l’explication de chaque question.'],
+    ),
+  ] },
+  { id: 'u-exams', title: b('Exams', 'Examens'), blocks: [
+    h2('u-exams', 'Exams', 'Examens'),
+    ul(
+      ['**Monday diagnostic**: 10 questions to see where you start. Not graded.', '**Diagnostic du lundi** : 10 questions pour situer votre niveau. Non noté.'],
+      ['**Final exam**: a multiple-choice paper drawn for you, with every Part represented. The number of questions, the time and the pass mark show on the Exams page.', '**Examen final** : une copie à choix multiple tirée pour vous, avec toutes les Parties représentées. Le nombre de questions, la durée et le seuil de réussite s’affichent sur la page Examens.'],
+    ),
+    ol(
+      ['When the exam is open, click **Start the exam**. The timer starts at once and keeps running even if you close the page.', 'Quand l’examen est ouvert, cliquez sur **Commencer l’examen**. Le chronomètre démarre aussitôt et continue même si vous fermez la page.'],
+      ['Choose one answer per question. Each click is saved.', 'Choisissez une réponse par question. Chaque clic est enregistré.'],
+      ['Click **Finish and submit**. When time is up, the answers already saved are the ones marked.', 'Cliquez sur **Terminer et rendre**. À la fin du temps, ce sont les réponses déjà enregistrées qui sont corrigées.'],
+    ),
+    ul(
+      ['One point per correct answer, no negative marking. Your score is out of 20.', 'Un point par bonne réponse, pas de point négatif. La note est sur 20.'],
+      ['Your score and the correction appear when the professor releases the results.', 'Votre note et la correction apparaissent quand le professeur publie les résultats.'],
+      ['Another attempt: if the professor allows it and you did not pass, **Start attempt 2** appears on the Exams page. It opens a new paper and starts the timer straight away. Otherwise ask the professor.', 'Autre tentative : si le professeur l’autorise et que vous n’avez pas réussi, **Commencer la tentative 2** apparaît sur la page Examens. Une nouvelle copie s’ouvre et le chronomètre démarre aussitôt. Sinon, demandez au professeur.'],
+    ),
+    warn('Use a stable connection. If it drops, sign in again quickly: the timer does not stop.', 'Utilisez une connexion stable. En cas de coupure, reconnectez-vous vite : le chronomètre ne s’arrête pas.'),
+  ] },
+  { id: 'u-cert', title: b('Certificate', 'Certificat'), blocks: [
+    h2('u-cert', 'Certificate', 'Certificat'),
+    p('When certificates are used in your session, the Certificate page lists the requirements set by the professor and your progress toward each one.', 'Quand les certificats sont utilisés dans votre session, la page Certificat liste les conditions fixées par le professeur et votre progression pour chacune.'),
+    ul(
+      ['Once the professor issues it, click **Download PDF** and choose “Save as PDF” in the print window.', 'Une fois délivré par le professeur, cliquez sur **Télécharger le PDF** et choisissez « Enregistrer au format PDF ».'],
+      ['Each certificate has a number and a QR code. Anyone can check it on the public verification page, without an account.', 'Chaque certificat porte un numéro et un QR code. Chacun peut le vérifier sur la page publique de vérification, sans compte.'],
+    ),
+  ] },
+  { id: 'u-more', title: b('Announcements, calendar, badges, survey', 'Annonces, calendrier, badges, évaluation'), blocks: [
+    h2('u-more', 'Announcements, calendar, badges, survey', 'Annonces, calendrier, badges, évaluation'),
+    ul(
+      ['**Announcements**: messages from the professor. The newest show on your dashboard.', '**Annonces** : messages du professeur. Les plus récentes s’affichent sur le tableau de bord.'],
+      ['**Calendar**: opening dates, deadlines and exam dates, plus the professor’s events. Deadlines within 48 hours are in red.', '**Calendrier** : dates d’ouverture, échéances et dates d’examen, plus les événements du professeur. Les échéances à moins de 48 heures sont en rouge.'],
+      ['**Badges**: earned automatically as you progress. Only you see them.', '**Badges** : obtenus automatiquement au fil de votre progression. Vous seul les voyez.'],
+      ['**Course feedback**: at the end, a short anonymous survey (about 3 minutes) appears in the menu and on the dashboard.', '**Évaluation** : à la fin, un court questionnaire anonyme (environ 3 minutes) apparaît dans le menu et sur le tableau de bord.'],
+    ),
+  ] },
+  { id: 'u-help', title: b('Help and privacy', 'Aide et confidentialité'), blocks: [
+    h2('u-help', 'Help and privacy', 'Aide et confidentialité'),
+    ul(
+      ['A problem? Use **Report a problem** at the bottom of any page: it opens an email to the professor with the page name.', 'Un problème ? Utilisez **Signaler un problème** en bas de chaque page : un e-mail au professeur s’ouvre avec le nom de la page.'],
+      ['Only you and the professor see your answers and grades. Other participants never do.', 'Seuls vous et le professeur voyez vos réponses et vos notes. Les autres participants jamais.'],
+      ['Nothing personal is kept in your browser, apart from your language, theme and the last announcement you read.', 'Rien de personnel n’est conservé dans votre navigateur, sauf votre langue, votre thème et la dernière annonce lue.'],
+    ),
+  ] },
+];
+
+/** Professor guide. */
+export const adminGuide: GuideSection[] = [
+  { id: 'a-setup', title: b('First setup and each new version', 'Mise en place et nouvelle version'), blocks: [
+    h2('a-setup', 'First setup and each new version', 'Mise en place et nouvelle version'),
+    ol(
+      ['**Security rules**: each time Claude says the rules changed, open Firebase console → Firestore → Rules, paste the new firestore.rules and click **Publish**. Without this, new features show errors or stay empty.', '**Règles de sécurité** : chaque fois que Claude indique un changement de règles, ouvrez la console Firebase → Firestore → Règles, collez le nouveau firestore.rules et cliquez sur **Publier**. Sinon, les nouvelles fonctions affichent des erreurs ou restent vides.'],
+      ['**Private import file** (question bank and corrections): [Settings](/admin/settings) → load the latest cdo-import JSON. Never put this file on GitHub.', '**Fichier d’import privé** (banque de questions et corrections) : [Paramètres](/admin/settings) → chargez le dernier JSON cdo-import. Ne mettez jamais ce fichier sur GitHub.'],
+      ['**Drive links**: in Settings, paste the Google Drive links to the full decks and activity documents (they stay private on Drive).', '**Liens Drive** : dans Paramètres, collez les liens Google Drive des présentations complètes et des documents d’activités (ils restent privés sur Drive).'],
+      ['**Cohort name**: set it on [Cohorts and reset](/admin/cohorts).', '**Nom de la cohorte** : réglez-le dans [Cohortes et réinitialisation](/admin/cohorts).'],
+    ),
+    tip('Use **Participant view** at the bottom of the menu to see the platform as a participant does.', 'Utilisez **Vue participant** en bas du menu pour voir la plateforme comme un participant.'),
+  ] },
+  { id: 'a-people', title: b('Registrations and participants', 'Inscriptions et participants'), blocks: [
+    h2('a-people', 'Registrations and participants', 'Inscriptions et participants'),
+    ul(
+      ['[Registrations](/admin/registrations): approve or reject each new account (the red badge counts those waiting). Rejected and past participants cannot open the course.', '[Inscriptions](/admin/registrations) : validez ou refusez chaque nouveau compte (le badge rouge compte ceux en attente). Les refusés et anciens participants ne peuvent pas ouvrir le cours.'],
+      ['The email alert for new registrations is paused. Ask Claude to switch it back on when you want it.', 'L’alerte e-mail des nouvelles inscriptions est en pause. Demandez à Claude de la réactiver quand vous le souhaitez.'],
+      ['[Participants](/admin/participants): progress per person, and **Activities** to open or close an activity for one person only.', '[Participants](/admin/participants) : progression par personne, et **Activités** pour ouvrir ou fermer une activité pour une seule personne.'],
+    ),
+  ] },
+  { id: 'a-activities', title: b('Opening activities and releasing corrections', 'Ouvrir les activités et publier les corrections'), blocks: [
+    h2('a-activities', 'Opening activities and releasing corrections', 'Ouvrir les activités et publier les corrections'),
+    ul(
+      ['[Activities](/admin/activities): switch an activity on or off for everyone, or a whole Part at once.', '[Activités](/admin/activities) : activez ou désactivez une activité pour tous, ou une Partie entière.'],
+      ['**Dates**: set an opening and a closing date per activity or per Part; it opens and closes by itself.', '**Dates** : fixez une date d’ouverture et de fermeture par activité ou par Partie ; elle s’ouvre et se ferme toute seule.'],
+      ['**Per participant**: open or close for one person (wins over the setting for everyone).', '**Par participant** : ouvrir ou fermer pour une personne (prime sur le réglage pour tous).'],
+      ['**Correction release**: manual, immediately after submitting, on a date, or when everyone has submitted. **Release whole Part** and **Release whole course** buttons do it in one click.', '**Publication de la correction** : manuelle, juste après le rendu, à une date, ou quand tous ont rendu. Les boutons **Publier toute la Partie** et **Publier tout le cours** le font en un clic.'],
+      ['[Live class view](/admin/live): follow one activity in class: who started, how far, who submitted.', '[Vue en classe](/admin/live) : suivez une activité en classe : qui a commencé, où il en est, qui a rendu.'],
+    ),
+    warn('“On a date” and “when everyone has submitted” run when your console is open (the free plan has no server).', '« À une date » et « quand tous ont rendu » s’exécutent quand votre console est ouverte (le plan gratuit n’a pas de serveur).'),
+  ] },
+  { id: 'a-grading', title: b('Grading and attempts', 'Correction et tentatives'), blocks: [
+    h2('a-grading', 'Grading and attempts', 'Correction et tentatives'),
+    ol(
+      ['[Grading](/admin/grading) lists submissions oldest first. Open one to see the answers with the instructor key next to them.', '[Correction](/admin/grading) liste les rendus du plus ancien au plus récent. Ouvrez-en un pour voir les réponses avec le corrigé à côté.'],
+      ['Score the 4 rubric criteria, add feedback, save. Then release the grade (one by one or all at once).', 'Notez les 4 critères de la grille, ajoutez un commentaire, enregistrez. Puis publiez la note (une par une ou toutes).'],
+    ),
+    h3('Attempts and history', 'Tentatives et historique'),
+    ul(
+      ['In a submission, **Attempts and history**: allow 2 to 5 attempts or unlimited, **Reopen** (edit again), **Reset** (start from blank) or **Invalidate**. A copy is always kept in the history.', 'Dans un rendu, **Tentatives et historique** : autorisez 2 à 5 tentatives ou illimitées, **Rouvrir** (modifier à nouveau), **Réinitialiser** (repartir de zéro) ou **Invalider**. Une copie est toujours conservée.'],
+      ['[Activity log](/admin/log): every administrative change, newest first, with search and CSV export. Entries cannot be changed.', '[Journal des actions](/admin/log) : chaque changement administratif, du plus récent au plus ancien, avec recherche et export CSV. Les entrées sont inaltérables.'],
+    ),
+  ] },
+  { id: 'a-exams', title: b('Exams', 'Examens'), blocks: [
+    h2('a-exams', 'Exams', 'Examens'),
+    h3('Settings', 'Paramètres'),
+    p('[Exams](/admin/exams) → **Settings** on each exam: questions per Part, duration, pass mark, attempts allowed, shuffled question order and answer order, opening date, closing date (no new starts after it) and results date.', '[Examens](/admin/exams) → **Paramètres** de chaque examen : questions par Partie, durée, seuil, tentatives autorisées, mélange des questions et des réponses, date d’ouverture, date de fermeture (plus de nouveaux départs ensuite) et date des résultats.'),
+    h3('Running an exam', 'Faire passer un examen'),
+    ol(
+      ['Load the import file once (Settings). Then **Prepare papers**: one random paper per approved participant.', 'Chargez une fois le fichier d’import (Paramètres). Puis **Préparer les copies** : une copie aléatoire par participant validé.'],
+      ['With more than one attempt, also click **Prepare retake papers** (one paper per extra attempt, drawn in advance).', 'Avec plus d’une tentative, cliquez aussi sur **Préparer les copies de rattrapage** (une copie par tentative supplémentaire, tirée à l’avance).'],
+      ['Click **Open** (or set an opening date). Participants see their paper only once they start.', 'Cliquez sur **Ouvrir** (ou fixez une date d’ouverture). Les participants ne voient leur copie qu’au moment de commencer.'],
+      ['After the exam, **Mark finished attempts**: the platform marks every paper against the private key (1 point per correct answer, /20, passed or not).', 'Après l’examen, **Corriger les copies terminées** : la plateforme corrige chaque copie avec le corrigé privé (1 point par bonne réponse, /20, réussi ou non).'],
+      ['**Release results** to show scores and explanations to participants.', '**Publier les résultats** pour montrer notes et explications aux participants.'],
+      ['**Exam reports (PDF)**: one academic A4 report per participant with the full correction, for the administration.', '**Rapports d’examen (PDF)** : un rapport A4 académique par participant avec la correction complète, pour l’administration.'],
+    ),
+    h3('Retakes', 'Rattrapages'),
+    ul(
+      ['Tick “Participants who did not pass start their next attempt themselves” to let them retake alone after a released fail, up to the attempts allowed.', 'Cochez « Les non-admis lancent eux-mêmes leur tentative suivante » pour qu’ils repassent seuls après un échec publié, dans la limite des tentatives.'],
+      ['Otherwise use **New attempt** on a row, or **New attempt for those who failed**. Earlier answers and scores are kept in the history.', 'Sinon, utilisez **Nouvelle tentative** sur une ligne, ou **Nouvelle tentative pour les non-admis**. Les réponses et notes précédentes sont conservées.'],
+    ),
+    warn('The results date marks and releases automatically, but only when your console is open at or after that time.', 'La date des résultats corrige et publie automatiquement, mais seulement quand votre console est ouverte à ce moment ou après.'),
+  ] },
+  { id: 'a-cert', title: b('Certificates', 'Certificats'), blocks: [
+    h2('a-cert', 'Certificates', 'Certificats'),
+    ul(
+      ['[Certificates](/admin/certificates): **Switch on/off**. Off hides the Certificate page from participants; certificates already issued still verify.', '[Certificats](/admin/certificates) : **Activer/Désactiver**. Désactivé, la page Certificat est masquée aux participants ; ceux déjà délivrés restent vérifiables.'],
+      ['Requirements: share of open activities submitted, final exam passed, minimum attendance, minimum activities average. Save them, then **Issue** one by one or **Issue to all eligible**.', 'Conditions : part des activités ouvertes rendues, examen final réussi, assiduité minimale, moyenne minimale. Enregistrez-les, puis **Délivrer** un par un ou **Délivrer à tous les éligibles**.'],
+      ['Each certificate has a unique number and a QR code to the public verification page. **Revoke** if needed.', 'Chaque certificat a un numéro unique et un QR code vers la page publique de vérification. **Révoquer** si besoin.'],
+    ),
+  ] },
+  { id: 'a-class', title: b('Attendance, survey, announcements, calendar', 'Présences, évaluation, annonces, calendrier'), blocks: [
+    h2('a-class', 'Attendance, survey, announcements, calendar', 'Présences, évaluation, annonces, calendrier'),
+    ul(
+      ['[Attendance](/admin/attendance): mark present, late, absent or excused for each half-day; print the sign-in sheet; export the record. Rates under 80% show in red.', '[Présences](/admin/attendance) : notez présent, en retard, absent ou excusé pour chaque demi-journée ; imprimez la feuille d’émargement ; exportez le registre. Les taux sous 80 % sont en rouge.'],
+      ['[Feedback survey](/admin/survey): open it at the end of the course, follow averages, NPS and anonymous comments, export or print.', '[Évaluation](/admin/survey) : ouvrez-la en fin de cours, suivez moyennes, NPS et commentaires anonymes, exportez ou imprimez.'],
+      ['[Announcements](/admin/announcements): post, pin, edit or delete messages to the group. Nothing is emailed.', '[Annonces](/admin/announcements) : publiez, épinglez, modifiez ou supprimez des messages au groupe. Rien n’est envoyé par e-mail.'],
+      ['[Calendar](/admin/calendar): add sessions, deadlines and events. Activity and exam dates appear by themselves.', '[Calendrier](/admin/calendar) : ajoutez séances, échéances et événements. Les dates des activités et des examens apparaissent d’elles-mêmes.'],
+    ),
+  ] },
+  { id: 'a-data', title: b('Analytics, exports and cohorts', 'Analyses, exports et cohortes'), blocks: [
+    h2('a-data', 'Analytics, exports and cohorts', 'Analyses, exports et cohortes'),
+    ul(
+      ['[Analytics and exports](/admin/analytics): averages, hardest activities, exam success by Part and the questions most often missed.', '[Analyses et exports](/admin/analytics) : moyennes, activités les plus difficiles, réussite à l’examen par Partie et questions les plus souvent ratées.'],
+      ['**Excel workbook (.xlsx)**: 6 sheets (summary, grades, details with feedback, final exam, diagnostic, attendance). Single sheets also in CSV.', '**Classeur Excel (.xlsx)** : 6 feuilles (synthèse, notes, détails avec commentaires, examen final, diagnostic, présences). Chaque feuille aussi en CSV.'],
+      ['**Participant records (PDF)**: one full A4 record per participant (activities, attendance, exams, certificate).', '**Dossiers des participants (PDF)** : un dossier A4 complet par participant (activités, présences, examens, certificat).'],
+      ['[Cohorts and reset](/admin/cohorts): export first, then start a new cohort. Current participants move to past cohorts and everything closes; their work stays in the database.', '[Cohortes et réinitialisation](/admin/cohorts) : exportez d’abord, puis démarrez une nouvelle cohorte. Les participants actuels passent dans les anciennes cohortes et tout se ferme ; leur travail reste dans la base.'],
+    ),
+  ] },
+  { id: 'a-settings', title: b('Settings and menus', 'Paramètres et menus'), blocks: [
+    h2('a-settings', 'Settings and menus', 'Paramètres et menus'),
+    ul(
+      ['[Settings](/admin/settings) → **Participant menus**: hide any menu (courses, activities, programme, exams, results, certificate, announcements, calendar, badges). Its page closes too.', '[Paramètres](/admin/settings) → **Menus des participants** : masquez n’importe quel menu (cours, activités, programme, examens, résultats, certificat, annonces, calendrier, badges). Sa page se ferme aussi.'],
+      ['[Question bank](/admin/bank): browse the private questions and answers (only you can read them).', '[Banque de questions](/admin/bank) : parcourez les questions et réponses privées (vous seul pouvez les lire).'],
+    ),
+  ] },
+  { id: 'a-trouble', title: b('Troubleshooting and security', 'Dépannage et sécurité'), blocks: [
+    h2('a-trouble', 'Troubleshooting and security', 'Dépannage et sécurité'),
+    ul(
+      ['A page shows “permission-denied” or stays empty: publish the latest rules in the Firebase console.', 'Une page affiche « permission-denied » ou reste vide : publiez les dernières règles dans la console Firebase.'],
+      ['A participant cannot start the exam: check the papers are prepared, the exam is open and the closing date has not passed.', 'Un participant ne peut pas commencer l’examen : vérifiez que les copies sont préparées, que l’examen est ouvert et que la date de fermeture n’est pas passée.'],
+      ['Automatic actions (dates, results, release when all submitted) need your console open at or after the time.', 'Les actions automatiques (dates, résultats, publication quand tous ont rendu) demandent votre console ouverte à ce moment ou après.'],
+      ['Answer keys, the question bank and grades are protected by the Firestore rules: participants never receive them before you release them. Never share the import file or your password.', 'Les corrigés, la banque de questions et les notes sont protégés par les règles Firestore : les participants ne les reçoivent jamais avant votre publication. Ne partagez jamais le fichier d’import ni votre mot de passe.'],
+    ),
+  ] },
+];

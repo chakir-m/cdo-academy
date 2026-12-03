@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -52,6 +52,7 @@ const participantNav: NavItem[] = [
   { to: '/announcements', key: 'navAnnouncements', Icon: Megaphone, menu: 'announcements' },
   { to: '/calendar', key: 'navCalendar', Icon: CalendarRange, menu: 'calendar' },
   { to: '/badges', key: 'navBadges', Icon: Trophy, menu: 'badges' },
+  { to: '/help', key: 'navHelp', Icon: LifeBuoy },
   { to: '/survey', key: 'navSurvey', Icon: MessageSquareHeart, survey: true },
 ];
 const adminNav: NavItem[] = [
@@ -73,6 +74,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/cohorts', key: 'navAdminCohorts', Icon: RefreshCcw },
   { to: '/admin/log', key: 'navAdminLog', Icon: History },
   { to: '/admin/settings', key: 'navAdminSettings', Icon: Settings },
+  { to: '/help', key: 'navHelp', Icon: LifeBuoy },
 ];
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
