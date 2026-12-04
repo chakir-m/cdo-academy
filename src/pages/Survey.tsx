@@ -101,7 +101,7 @@ const shuffle = <T,>(xs: T[]) => [...xs].sort((a, b) => String(a).localeCompare(
 /** Professor: open/close the survey and read the anonymous results. */
 export function AdminSurvey() {
   const { pick } = useI18n();
-  const { role, members } = useSession();
+  const { role, members, hiddenMenus } = useSession();
   const live = role === 'professor';
   const open = useSurveyOpen(live);
   const all = useAnswers(live);
@@ -124,6 +124,7 @@ export function AdminSurvey() {
           <Button variant="secondary" disabled={!ans.length} onClick={() => window.print()}><Printer size={16} /> {pick({ en: 'Print', fr: 'Imprimer' })}</Button>
         </div>
       </Card>
+      {hiddenMenus.survey && <Card className="mb-4 p-4 text-sm"><span role="status">{pick({ en: 'The Course feedback menu is switched off in Settings, so participants cannot see the survey even when it is open. Switch it on in ', fr: 'Le menu Évaluation du cours est désactivé dans les Paramètres : les participants ne voient pas le questionnaire même ouvert. Activez-le dans ' })}<Link to="/admin/settings" className="font-semibold text-accent underline">{pick({ en: 'Settings', fr: 'Paramètres' })}</Link>.</span></Card>}
       {err && <Card className="mb-4 p-4 text-sm text-red-600"><span role="alert">{err}</span></Card>}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label={pick({ en: 'Responses', fr: 'Réponses' })} value={`${ans.length} / ${members.length}`} />

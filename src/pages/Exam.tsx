@@ -57,6 +57,7 @@ export function Exam() {
 function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   const { t, pick, lang } = useI18n();
   const s = useExamState(examId);
+  const { role, hiddenMenus } = useSession();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const st = s.cfg?.[examId] ?? undefined;
@@ -87,7 +88,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   if (s.cfg === undefined || s.paper === undefined || s.attempt === undefined) body = <p className="text-sm text-muted">…</p>;
   else if (s.result?.released) body = <><ScoreLine r={s.result} examId={examId} />
     {examId === 'final' && maxAttemptsOf(st) > 1 && <p className="mt-2 text-xs text-muted">{pick({ en: `Attempt ${n} of ${maxAttemptsOf(st)}.`, fr: `Tentative ${n} sur ${maxAttemptsOf(st)}.` })}{!s.result.passed && n < maxAttemptsOf(st) && !st?.selfRetake ? ` ${pick({ en: 'Ask the professor for your next attempt.', fr: 'Demandez votre prochaine tentative au professeur.' })}` : ''}</p>}
-    <div className="mt-4 flex flex-wrap gap-2"><ButtonLink to="/results" variant="secondary">{t('examSeeResults')}</ButtonLink>{canRetake && <Button onClick={() => void retake()} disabled={busy}>{pick({ en: `Start attempt ${n + 1}`, fr: `Commencer la tentative ${n + 1}` })}</Button>}</div></>;
+    <div className="mt-4 flex flex-wrap gap-2">{!(role === 'participant' && hiddenMenus.results) && <ButtonLink to="/results" variant="secondary">{t('examSeeResults')}</ButtonLink>}{canRetake && <Button onClick={() => void retake()} disabled={busy}>{pick({ en: `Start attempt ${n + 1}`, fr: `Commencer la tentative ${n + 1}` })}</Button>}</div></>;
   else if (ended) body = <p className="flex items-center gap-2 text-sm"><CheckCircle2 size={18} className="text-ok" /> {pick({ en: 'Submitted. Your score appears when the professor releases the results.', fr: 'Soumis. Votre note apparaîtra quand le professeur publiera les résultats.' })}</p>;
   else if (s.attempt) body = <Button onClick={onRun}>{pick({ en: 'Continue', fr: 'Continuer' })}</Button>;
   else if (!s.open) body = <p className="flex items-center gap-2 text-sm text-muted"><Lock size={16} /> {st?.closesAt && !future(st.closesAt) ? pick({ en: `Closed since ${when(st.closesAt)}.`, fr: `Fermé depuis ${when(st.closesAt)}.` }) : future(st?.opensAt) ? pick({ en: `Opens ${when(st?.opensAt)}.`, fr: `Ouvre ${when(st?.opensAt)}.` }) : pick({ en: 'Not open yet. The professor opens it in class.', fr: 'Pas encore ouvert. Le professeur l’ouvre en classe.' })}</p>;

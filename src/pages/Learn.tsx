@@ -51,11 +51,12 @@ export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; co
 
 function SurveyBanner() {
   const { pick } = useI18n();
-  const { uid, role } = useSession();
-  const live = !DEMO && role === 'participant' && !!uid;
+  const { uid, role, hiddenMenus } = useSession();
+  // Shown only when the Course feedback menu is on in Settings and the professor has opened the survey.
+  const live = !DEMO && role === 'participant' && !!uid && !hiddenMenus.survey;
   const open = useSurveyOpen(live);
   const mine = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live && open);
-  if (!open || !mine || mine.submittedAt) return null;
+  if (!live || !open || !mine || mine.submittedAt) return null;
   return (
     <Card className="mb-4 flex flex-wrap items-center gap-3 border-accent/40 p-4">
       <span className="flex-1 font-medium">{pick({ en: 'The course feedback survey is open. It takes about 3 minutes.', fr: 'Le questionnaire d’évaluation est ouvert. Comptez environ 3 minutes.' })}</span>
@@ -122,7 +123,7 @@ export function Dashboard() {
             </Link>))}</div>
         </Card>
         <div className="space-y-4">
-          <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{examOpenNow ? pick({ en: 'Open now', fr: 'Ouvert maintenant' }) : t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>
+          {!hiddenMenus.exam && <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><div><div className="text-sm text-muted">{t('examStatus')}</div><div className="font-semibold">{examOpenNow ? pick({ en: 'Open now', fr: 'Ouvert maintenant' }) : t('notYetOpen')}</div></div></div><Link to="/exam" className="mt-3 inline-block text-sm font-semibold text-accent">{t('examTitle')} →</Link></Card>}
           {!hiddenMenus.badges && !DEMO && <BadgesCard />}
           {!hiddenMenus.certificate && <Card className="card-hover p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"><Award size={18} /></span><div><div className="text-sm text-muted">{t('certificateStatus')}</div><div className="font-semibold">{pick({ en: 'Requirements and download', fr: 'Conditions et téléchargement' })}</div></div></div><Link to="/certificate" className="mt-3 inline-block text-sm font-semibold text-accent">{t('navCertificate')} →</Link></Card>}
         </div>

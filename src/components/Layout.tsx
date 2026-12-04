@@ -52,8 +52,8 @@ const participantNav: NavItem[] = [
   { to: '/announcements', key: 'navAnnouncements', Icon: Megaphone, menu: 'announcements' },
   { to: '/calendar', key: 'navCalendar', Icon: CalendarRange, menu: 'calendar' },
   { to: '/badges', key: 'navBadges', Icon: Trophy, menu: 'badges' },
-  { to: '/help', key: 'navHelp', Icon: LifeBuoy },
-  { to: '/survey', key: 'navSurvey', Icon: MessageSquareHeart, survey: true },
+  { to: '/help', key: 'navHelp', Icon: LifeBuoy, menu: 'help' },
+  { to: '/survey', key: 'navSurvey', Icon: MessageSquareHeart, menu: 'survey', survey: true },
 ];
 const adminNav: NavItem[] = [
   { to: '/admin', key: 'navAdminDashboard', Icon: LayoutDashboard },
@@ -80,7 +80,7 @@ const adminNav: NavItem[] = [
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t, pick } = useI18n();
   const { role, statuses, hiddenMenus } = useSession();
-  const surveyOpen = useSurveyOpen(!DEMO && role === 'participant');
+  const surveyOpen = useSurveyOpen(!DEMO && role === 'participant' && !hiddenMenus.survey);
   const nav = role === 'professor' ? adminNav : participantNav.filter((n) => (!n.menu || !hiddenMenus[n.menu]) && (!n.survey || surveyOpen));
   const pending = usePendingCount(role === 'professor');
   return (
@@ -95,7 +95,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </li>
         ))}
       </ul>
-      {role === 'participant' && (
+      {role === 'participant' && !hiddenMenus.courses && (
         <div>
           <div className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted">{t('courseOutline')}</div>
           <ul className="space-y-0.5">

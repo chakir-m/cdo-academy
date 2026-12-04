@@ -43,8 +43,8 @@ function Gate() {
         <Route path="/exam" element={H('exam', <Exam />)} />
         <Route path="/results" element={H('results', <Results />)} />
         <Route path="/certificate" element={H('certificate', <Certificate />)} />
-        <Route path="/survey" element={<SurveyPage />} />
-        <Route path="/help" element={<HelpPage />} />
+        <Route path="/survey" element={H('survey', <SurveyPage />)} />
+        <Route path="/help" element={H('help', <HelpPage />)} />
         <Route path="/announcements" element={H('announcements', <AnnouncementsPage />)} />
         <Route path="/calendar" element={H('calendar', <CalendarPage />)} />
         <Route path="/badges" element={H('badges', <BadgesPage />)} />

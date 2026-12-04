@@ -645,6 +645,7 @@ const MENU_LABEL: Record<string, { en: string; fr: string }> = {
   courses: { en: 'Courses', fr: 'Cours' }, activities: { en: 'Activities', fr: 'Activités' }, programme: { en: 'Programme', fr: 'Programme' },
   exam: { en: 'Exams', fr: 'Examens' }, results: { en: 'Results', fr: 'Résultats' }, certificate: { en: 'Certificate', fr: 'Certificat' },
   announcements: { en: 'Announcements', fr: 'Annonces' }, calendar: { en: 'Calendar', fr: 'Calendrier' }, badges: { en: 'Badges', fr: 'Badges' },
+  survey: { en: 'Course feedback (shown only while you open it)', fr: 'Évaluation du cours (affichée seulement quand vous l’ouvrez)' }, help: { en: 'Help', fr: 'Aide' },
 };
 /** Show or hide participant menus. */
 function MenusCard() {

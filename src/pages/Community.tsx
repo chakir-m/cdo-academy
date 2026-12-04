@@ -123,7 +123,7 @@ const KIND: Record<Item['kind'], { l: L10n; c: string }> = {
 /** Everything dated: activity opening and closing dates, exam dates and the professor's own events. */
 function useCalendarItems(): Item[] {
   const { pick } = useI18n();
-  const { role, schedule, statuses } = useSession();
+  const { role, schedule, statuses, hiddenMenus } = useSession();
   const live = role !== null;
   const events = useEvents(live);
   const exam = useOne<ExamCfg>(live && !DEMO ? 'config/exam' : null);
@@ -139,14 +139,15 @@ function useCalendarItems(): Item[] {
     }
     const names: Record<string, L10n> = { diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' }, final: { en: 'Final exam', fr: 'Examen final' } };
     for (const e of ['diagnostic', 'final'] as const) {
+      if (role === 'participant' && hiddenMenus.exam) break;
       const c = exam?.[e];
       if (c?.opensAt) out.push({ ms: c.opensAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'opens', fr: 'ouverture' })}`, kind: 'exam', to: '/exam' });
       if (c?.closesAt) out.push({ ms: c.closesAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'last start', fr: 'dernier départ' })}`, kind: 'deadline', to: '/exam' });
-      if (c?.resultsAt) out.push({ ms: c.resultsAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'results', fr: 'résultats' })}`, kind: 'exam', to: '/results' });
+      if (c?.resultsAt) out.push({ ms: c.resultsAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'results', fr: 'résultats' })}`, kind: 'exam', to: role === 'participant' && hiddenMenus.results ? undefined : '/results' });
     }
     for (const ev of events) out.push({ ms: ev.date.toMillis(), title: ev.title, kind: ev.kind, note: ev.note });
     return out.sort((a, b) => a.ms - b.ms);
-  }, [schedule, statuses, role, events, exam, pick]);
+  }, [schedule, statuses, role, events, exam, pick, hiddenMenus]);
 }
 
 function MonthGrid({ items, month, setMonth }: { items: Item[]; month: Date; setMonth: (d: Date) => void }) {
@@ -242,7 +243,7 @@ interface Badge { id: string; l: L10n; how: L10n; Icon: typeof Award; tone: stri
 
 /** Badges earned by the signed-in participant, from their own work. */
 export function useBadges(): Badge[] {
-  const { role, uid, statuses, grades } = useSession();
+  const { role, uid, statuses, grades, hiddenMenus } = useSession();
   const live = role === 'participant' && !!uid && !DEMO;
   const attempts = useMine<Attempt>('attempts', live ? uid : null, false);
   const final = useOne<Result>(live ? `results/${uid}__final` : null);
@@ -250,7 +251,7 @@ export function useBadges(): Badge[] {
   const survey = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live);
   const done = (id: string) => DONE.includes(statuses[id]);
   const mine = grades.filter((g) => g.released && g.uid === uid);
-  return [
+  const all: Badge[] = [
     { id: 'first', l: { en: 'First step', fr: 'Premier pas' }, how: { en: 'Submit your first activity', fr: 'Rendre votre première activité' }, Icon: Rocket, tone: 'from-sky-500 to-indigo-500', got: activities.some((a) => done(a.id)) },
     { id: 'diag', l: { en: 'Starting point', fr: 'Point de départ' }, how: { en: 'Take the Monday diagnostic', fr: 'Passer le diagnostic du lundi' }, Icon: Flag, tone: 'from-teal-500 to-emerald-500', got: attempts.some((a) => a.examId === 'diagnostic') },
     ...modules.map((m, i) => ({ id: m.id, l: { en: `Part ${i + 1} complete`, fr: `Partie ${i + 1} terminée` }, how: { en: `Submit every activity of ${m.title.en}`, fr: `Rendre toutes les activités de ${m.title.fr ?? m.title.en}` }, Icon: BadgeCheck, tone: 'from-orange-500 to-rose-500', got: activitiesOf(m.id).length > 0 && activitiesOf(m.id).every((a) => done(a.id)) })),
@@ -261,6 +262,9 @@ export function useBadges(): Badge[] {
     { id: 'survey', l: { en: 'Voice heard', fr: 'Avis donné' }, how: { en: 'Answer the course feedback survey', fr: 'Répondre au questionnaire d’évaluation' }, Icon: MessageSquareHeart, tone: 'from-pink-500 to-rose-500', got: !!survey?.submittedAt },
     { id: 'cert', l: { en: 'Certified', fr: 'Certifié' }, how: { en: 'Receive your certificate', fr: 'Recevoir votre certificat' }, Icon: BadgeCheck, tone: 'from-red-500 to-orange-500', got: certs.length > 0 },
   ];
+  // Badges tied to a hidden menu are left out.
+  const off: Record<string, boolean | undefined> = { diag: hiddenMenus.exam, exam: hiddenMenus.exam, survey: hiddenMenus.survey, cert: hiddenMenus.certificate };
+  return all.filter((b) => !off[b.id]);
 }
 
 function BadgeTile({ b }: { b: Badge }) {
