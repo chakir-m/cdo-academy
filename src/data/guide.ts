@@ -4,7 +4,7 @@ import type { Block, L10n } from './types';
 // Keep these guides up to date: every change to the platform updates the matching section here,
 // and the "Last updated" date below.
 
-export const GUIDE_UPDATED = '2026-12-03';
+export const GUIDE_UPDATED = '2026-12-04';
 
 const b = (en: string, fr: string): L10n => ({ en, fr });
 const h2 = (id: string, en: string, fr: string): Block => ({ type: 'h2', id, text: b(en, fr) });
@@ -23,8 +23,7 @@ export const userGuide: GuideSection[] = [
     h2('u-start', 'Getting started', 'Premiers pas'),
     ol(
       ['Open the platform and choose **Create an account**. Enter your full name, your email and a password (at least 8 characters).', 'Ouvrez la plateforme et choisissez **Créer un compte**. Saisissez votre nom complet, votre e-mail et un mot de passe (8 caractères au moins).'],
-      ['Open the email you receive and click the verification link.', 'Ouvrez l’e-mail reçu et cliquez sur le lien de vérification.'],
-      ['Wait for the professor to approve your account. Until then you see a waiting page: this is normal.', 'Attendez que le professeur valide votre compte. En attendant, une page d’attente s’affiche : c’est normal.'],
+      ['Wait for the professor to approve your account. Until then you see a waiting page: this is normal, and no email is needed from you. The page opens the platform by itself once you are approved.', 'Attendez que le professeur valide votre compte. En attendant, une page d’attente s’affiche : c’est normal, et aucun e-mail n’est nécessaire de votre part. La page ouvre la plateforme d’elle-même dès la validation.'],
       ['Once approved, sign in. You land on your dashboard.', 'Une fois validé, connectez-vous. Vous arrivez sur votre tableau de bord.'],
     ),
     ul(
@@ -134,7 +133,7 @@ export const adminGuide: GuideSection[] = [
     h2('a-people', 'Registrations and participants', 'Inscriptions et participants'),
     ul(
       ['[Registrations](/admin/registrations): approve or reject each new account (the red badge counts those waiting). Rejected and past participants cannot open the course.', '[Inscriptions](/admin/registrations) : validez ou refusez chaque nouveau compte (le badge rouge compte ceux en attente). Les refusés et anciens participants ne peuvent pas ouvrir le cours.'],
-      ['The email alert for new registrations is paused. Ask Claude to switch it back on when you want it.', 'L’alerte e-mail des nouvelles inscriptions est en pause. Demandez à Claude de la réactiver quand vous le souhaitez.'],
+      ['Participants do not verify their email: your approval is the only check. Only you are notified of new registrations: an email to your address lists the accounts waiting (checked every 15 minutes) when the alert is switched on in GitHub (Actions → Email new registrations).', 'Les participants ne vérifient pas leur e-mail : votre validation est le seul contrôle. Vous seul êtes prévenu des nouvelles inscriptions : un e-mail à votre adresse liste les comptes en attente (vérifié toutes les 15 minutes) quand l’alerte est activée dans GitHub (Actions → Email new registrations).'],
       ['[Participants](/admin/participants): progress per person, and **Activities** to open or close an activity for one person only.', '[Participants](/admin/participants) : progression par personne, et **Activités** pour ouvrir ou fermer une activité pour une seule personne.'],
     ),
   ] },

@@ -6,6 +6,9 @@ import {
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, PROFESSOR_EMAIL } from './firebase';
 
+/** Kept for later use: false = participants get no verification email and see no verification box. */
+export const PARTICIPANT_EMAIL_VERIFICATION = false;
+
 // Real accounts (Firebase Auth) and the participant profile in Firestore (users/{uid}).
 // A new participant starts as "pending" and can use the platform only after the professor approves the account.
 
@@ -61,7 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register: async (name, organisation, email, password) => {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(cred.user, { displayName: name.trim() });
-      await sendEmailVerification(cred.user).catch(() => undefined);
+      // Participants are not asked to verify their email: the professor approves each registration instead.
+      // Set PARTICIPANT_EMAIL_VERIFICATION to true to send them the verification link again.
+      if (PARTICIPANT_EMAIL_VERIFICATION || email.trim().toLowerCase() === PROFESSOR_EMAIL) await sendEmailVerification(cred.user).catch(() => undefined);
       await writeProfile(cred.user, name, organisation);
     },
     createProfile: async (name, organisation) => { if (auth.currentUser) await writeProfile(auth.currentUser, name, organisation); },

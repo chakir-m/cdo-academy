@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Clock, GraduationCap, Loader2, MailCheck, ShieldX, TriangleAlert } from 'lucide-react';
 import { useMine, type Certificate } from '../lib/exam';
 import { useI18n } from '../lib/i18n';
-import { authMessage, useAuth } from '../lib/auth';
+import { authMessage, PARTICIPANT_EMAIL_VERIFICATION, useAuth } from '../lib/auth';
 import { PROFESSOR_EMAIL } from '../lib/firebase';
 import { Button, Card } from '../components/ui';
 import Login from './Login';
@@ -92,7 +92,8 @@ export function AccountGate(): JSX.Element | null {
     return (
       <Panel icon={<Clock size={22} />} title={pick({ en: 'Your registration is waiting for approval', fr: 'Votre inscription attend une validation' })}>
         <p>{pick({ en: `Thank you, ${a.profile.name}. The professor checks every new registration. This page opens the platform as soon as your account is approved: there is nothing else to do.`, fr: `Merci, ${a.profile.name}. Le professeur vérifie chaque nouvelle inscription. Cette page ouvre la plateforme dès que votre compte est validé : vous n’avez rien d’autre à faire.` })}</p>
-        {!a.user.emailVerified && <VerifyBox />}
+        {/* Email verification for participants is switched off (see PARTICIPANT_EMAIL_VERIFICATION in lib/auth). */}
+        {PARTICIPANT_EMAIL_VERIFICATION && !a.user.emailVerified && <VerifyBox />}
       </Panel>
     );
   }
