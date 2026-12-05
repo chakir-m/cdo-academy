@@ -34,7 +34,7 @@ export interface ExamSettings {
   /** Participants who did not pass start their next attempt themselves, up to maxAttempts. */
   selfRetake?: boolean;
 }
-export interface ExamState extends ExamSettings { open?: boolean; releasedAt?: Timestamp; course?: string }
+export interface ExamState extends ExamSettings { open?: boolean; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
 export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
 export interface ExamHistory { id: string; uid: string; examId: ExamId; attempt?: Attempt; result?: Result; by: string; at?: Timestamp }
 export interface Certificate { id: string; uid: string; name: string; course: string; date: string; issuedAt?: Timestamp }

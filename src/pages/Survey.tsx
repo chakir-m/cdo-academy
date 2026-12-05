@@ -87,7 +87,7 @@ export function SurveyPage() {
   );
 }
 
-function useAnswers(enabled: boolean) {
+export function useAnswers(enabled: boolean) {
   const [v, setV] = useState<SurveyAnswer[]>([]);
   useEffect(() => {
     if (!enabled) { setV([]); return; }
@@ -108,7 +108,7 @@ export function AdminSurvey() {
   const ans = all.filter((a) => members.some((m) => m.id === a.id));
   const [err, setErr] = useState('');
   const npsScore = ans.length ? Math.round(((ans.filter((a) => a.nps >= 9).length - ans.filter((a) => a.nps <= 6).length) / ans.length) * 100) : 0;
-  const toggle = () => { setErr(''); setDoc(doc(db, 'config', 'survey'), { open: !open }, { merge: true }).catch((e) => setErr(String(e.code ?? e))); };
+  const toggle = () => { setErr(''); setDoc(doc(db, 'config', 'survey'), { open: !open, ...(open ? {} : { openedAt: serverTimestamp() }) }, { merge: true }).catch((e) => setErr(String(e.code ?? e))); };
   const exportCsv = () => downloadCsv('cdo-survey-anonymous.csv', [
     ['#', ...RATINGS.map((r) => r.q.en), 'Recommend (0-10)', ...TEXTS.map((t) => t.q.en)],
     ...shuffle(ans.map((a) => a.id)).map((id, i) => { const a = ans.find((x) => x.id === id)!; return [i + 1, ...RATINGS.map((r) => a.ratings?.[r.id] ?? ''), a.nps, ...TEXTS.map((t) => a.text?.[t.id] ?? '')]; }),

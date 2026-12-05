@@ -254,8 +254,8 @@ export function AdminLive() {
     <>
       <PageHeader title={pick({ en: 'Live class view', fr: 'Vue en direct de la classe' })}>{pick({ en: 'Follow one activity during class: who has started, how far they are and who has submitted. It updates by itself.', fr: 'Suivez une activité pendant le cours : qui a commencé, où en est chacun et qui a rendu. La page se met à jour toute seule.' })}</PageHeader>
       <Card className="mb-4 flex flex-wrap items-center gap-3 p-4">
-        <label className="flex items-center gap-2 text-sm"><span className="text-muted">{pick({ en: 'Activity', fr: 'Activité' })}</span>
-          <select value={id} onChange={(e) => setAid(e.target.value)} className="max-w-[26rem] rounded-lg border border-line bg-surface px-2 py-1.5 text-sm">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm"><span className="text-muted">{pick({ en: 'Activity', fr: 'Activité' })}</span>
+          <select value={id} onChange={(e) => setAid(e.target.value)} className="min-w-0 max-w-[26rem] flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm">
             {modules.map((mod) => <optgroup key={mod.id} label={`${mod.id} · ${pick(mod.title)}`}>{activitiesOf(mod.id).map((x) => <option key={x.id} value={x.id}>{x.id} · {pick(x.title)}{c.opened[x.id] ? '' : fr ? ' (fermée pour tous)' : ' (closed for everyone)'}</option>)}</optgroup>)}
           </select></label>
         <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> {pick({ en: 'Initials only (for the projector)', fr: 'Initiales seulement (pour le projecteur)' })}</label>

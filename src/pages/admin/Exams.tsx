@@ -76,7 +76,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
   const toggle = () => {
     // Close: stop now, and remove an opening date that has passed. Open: remove a closing date that has passed.
     const patch: Record<string, unknown> = open ? { open: false, ...(st?.opensAt && now >= st.opensAt.toMillis() ? { opensAt: orDelete(null) } : {}) }
-      : { open: true, ...(st?.closesAt && now >= st.closesAt.toMillis() ? { closesAt: orDelete(null) } : {}) };
+      : { open: true, openedAt: Timestamp.now(), ...(st?.closesAt && now >= st.closesAt.toMillis() ? { closesAt: orDelete(null) } : {}) };
     void run(open ? { en: 'Closed', fr: 'Fermé' } : { en: 'Opened', fr: 'Ouvert' }, () => setExamCfg({ [examId]: patch }));
   };
   const failed = resultsHere.filter((r) => r.released && !r.passed && attemptNo(r.id) < maxA);

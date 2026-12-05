@@ -114,14 +114,14 @@ export function AdminAnnouncements() {
 
 // Calendar ------------------------------------------------------------------------------------------------
 
-interface Item { ms: number; title: string; kind: 'deadline' | 'opens' | 'session' | 'event' | 'exam'; to?: string; note?: string }
+export interface Item { ms: number; title: string; kind: 'deadline' | 'opens' | 'session' | 'event' | 'exam'; to?: string; note?: string }
 const KIND: Record<Item['kind'], { l: L10n; c: string }> = {
   deadline: { l: { en: 'Deadline', fr: 'Échéance' }, c: 'bg-red-500' }, opens: { l: { en: 'Opens', fr: 'Ouverture' }, c: 'bg-emerald-500' },
   exam: { l: { en: 'Exam', fr: 'Examen' }, c: 'bg-orange-500' }, session: { l: { en: 'Session', fr: 'Séance' }, c: 'bg-sky-500' }, event: { l: { en: 'Event', fr: 'Événement' }, c: 'bg-violet-500' },
 };
 
 /** Everything dated: activity opening and closing dates, exam dates and the professor's own events. */
-function useCalendarItems(): Item[] {
+export function useCalendarItems(): Item[] {
   const { pick } = useI18n();
   const { role, schedule, statuses, hiddenMenus } = useSession();
   const live = role !== null;

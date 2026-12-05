@@ -11,14 +11,15 @@ import { CreatorFooter } from './Footer';
 import { usePendingCount } from '../pages/admin/Registrations';
 import type { MenuId } from '../lib/data';
 import { useSurveyOpen } from '../pages/Survey';
+import { NotificationBell } from './Notifications';
 
-export function Logo() {
+export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-white shadow-[0_6px_16px_-6px_rgb(var(--accent)/.8)]">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></svg>
       </span>
-      <span className="whitespace-nowrap text-[17px]">CDO <span className="text-brand">Academy</span></span>
+      <span className={cx('whitespace-nowrap text-[17px]', compact && 'max-[420px]:sr-only')}>CDO <span className="text-brand">Academy</span></span>
     </Link>
   );
 }
@@ -132,12 +133,13 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       {DEMO && <div className="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">{t('demoBanner')}</div>}
       <header className="glass sticky top-0 z-30 border-b border-line">
-        <div className="flex h-14 items-center gap-3 px-4">
+        <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <button className="rounded-lg p-2 hover:bg-raised lg:hidden" onClick={() => setOpen(true)} aria-label={t('menu')}><Menu size={20} /></button>
-          <Logo />
+          <Logo compact />
           {role === 'professor' && <span className="hidden rounded-full bg-accent2/10 px-2.5 py-0.5 text-xs font-semibold text-accent2 sm:inline">{t('adminTitle')}</span>}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <TopControls />
+            <NotificationBell />
             <span className="hidden items-center gap-2 text-sm md:flex"><span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-pink-500 text-xs font-bold text-white">{userName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{userName}</span>
             <button onClick={signOut} className="rounded-lg p-2 text-muted hover:bg-raised hover:text-ink" aria-label={t('signOut')} title={t('signOut')}><LogOut size={18} /></button>
           </div>

@@ -1,0 +1,196 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { collection, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
+import { Award, Bell, CalendarRange, CheckCheck, ClipboardCheck, GraduationCap, Megaphone, MessageSquareHeart, Timer, Unlock, UserCheck, X } from 'lucide-react';
+import { db, PROFESSOR_EMAIL } from '../lib/firebase';
+import { useI18n } from '../lib/i18n';
+import { DEMO, useSession } from '../lib/session';
+import { canStart, useMine, useOne, type Attempt, type Certificate, type ExamCfg, type Result } from '../lib/exam';
+import { useDoc } from '../lib/data';
+import { activities } from '../data/activities';
+import type { L10n } from '../data/types';
+import { useAnnouncements, useCalendarItems } from '../pages/Community';
+import { useAnswers } from '../pages/Survey';
+import { cx } from './ui';
+
+// The bell in the header. Notifications are computed from what is already in the database
+// (nothing extra is stored). "Read" is only the time the bell was last opened, kept in this browser.
+
+type Kind = 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission';
+export interface Notice { id: string; ms: number; kind: Kind; title: L10n | string; body?: L10n | string; to?: string }
+
+const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
+  announcement: { I: Megaphone, c: 'bg-sky-500/15 text-sky-600 dark:text-sky-300' },
+  calendar: { I: CalendarRange, c: 'bg-violet-500/15 text-violet-600 dark:text-violet-300' },
+  grade: { I: CheckCheck, c: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
+  opens: { I: Unlock, c: 'bg-teal-500/15 text-teal-600 dark:text-teal-300' },
+  exam: { I: Timer, c: 'bg-orange-500/15 text-orange-600 dark:text-orange-300' },
+  results: { I: ClipboardCheck, c: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300' },
+  survey: { I: MessageSquareHeart, c: 'bg-pink-500/15 text-pink-600 dark:text-pink-300' },
+  certificate: { I: Award, c: 'bg-amber-500/15 text-amber-600 dark:text-amber-300' },
+  registration: { I: UserCheck, c: 'bg-red-500/15 text-red-600 dark:text-red-300' },
+  submission: { I: GraduationCap, c: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
+};
+
+const DAY = 86_400_000;
+/** Calendar items show up as a reminder this long before they happen. */
+const SOON = 2 * DAY;
+const KEEP = 30 * DAY;
+const ms = (t?: Timestamp) => t?.toMillis() ?? 0;
+const actTitle = (id: string) => activities.find((a) => a.id === id)?.title;
+
+interface Pending { id: string; name: string; organisation?: string; createdAt?: Timestamp }
+function usePendingUsers(enabled: boolean): Pending[] {
+  const [v, setV] = useState<Pending[]>([]);
+  useEffect(() => {
+    if (!enabled || DEMO) { setV([]); return; }
+    return onSnapshot(query(collection(db, 'users'), where('status', '==', 'pending')),
+      (s) => setV(s.docs.filter((d) => String(d.get('email')).toLowerCase() !== PROFESSOR_EMAIL).map((d) => ({ id: d.id, ...(d.data() as Omit<Pending, 'id'>) }))), () => setV([]));
+  }, [enabled]);
+  return v;
+}
+
+/** Calendar reminders shared by both roles: what happens in the next two days. */
+function useSoon(enabled: boolean): Notice[] {
+  const items = useCalendarItems();
+  const now = Date.now();
+  return enabled ? items.filter((it) => it.ms > now && it.ms - now <= SOON).map((it) => ({
+    id: `cal-${it.kind}-${it.ms}-${it.title}`, ms: it.ms - SOON, kind: 'calendar' as const, title: it.title,
+    body: { en: `${new Date(it.ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, fr: `${new Date(it.ms).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` },
+    to: it.to ?? '/calendar',
+  })) : [];
+}
+
+function useParticipantNotices(live: boolean): Notice[] {
+  const { uid, hiddenMenus: h, grades, schedule, statuses } = useSession();
+  const ann = useAnnouncements(live && !h.announcements);
+  const soon = useSoon(live && !h.calendar);
+  const exam = useOne<ExamCfg>(live ? 'config/exam' : null);
+  const survey = useDoc<{ open?: boolean; openedAt?: Timestamp }>('config/survey', live && !h.survey);
+  const mySurvey = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live && !h.survey && !!survey?.open);
+  const results = useMine<Result>('results', live && !h.exam && !h.results ? uid : null, false);
+  const attempts = useMine<Attempt>('attempts', live && !h.exam ? uid : null, false);
+  const certs = useMine<Certificate>('certificates', live && !h.certificate ? uid : null, false);
+  return useMemo(() => {
+    if (!live) return [];
+    const now = Date.now();
+    const out: Notice[] = [];
+    for (const a of ann) out.push({ id: `ann-${a.id}`, ms: ms(a.at) || now, kind: 'announcement', title: a.title, body: a.body.slice(0, 140), to: '/announcements' });
+    out.push(...soon);
+    for (const g of grades.filter((x) => x.released)) out.push({ id: `grade-${g.id}-${ms(g.gradedAt)}`, ms: ms(g.gradedAt), kind: 'grade', title: { en: `Your grade for ${g.activityId} is out`, fr: `Votre note pour ${g.activityId} est disponible` }, body: actTitle(g.activityId), to: `/course/cdo-5day/activity/${g.activityId}` });
+    if (!h.activities) for (const a of activities) {
+      const from = ms(schedule[a.id]?.from);
+      if (from && from <= now && statuses[a.id] !== 'locked') out.push({ id: `open-${a.id}-${from}`, ms: from, kind: 'opens', title: { en: `${a.id} is open`, fr: `${a.id} est ouverte` }, body: a.title, to: `/course/cdo-5day/activity/${a.id}` });
+    }
+    if (!h.exam) for (const e of ['diagnostic', 'final'] as const) {
+      const c = exam?.[e];
+      const name: L10n = e === 'final' ? { en: 'The final exam', fr: 'L’examen final' } : { en: 'The Monday diagnostic', fr: 'Le diagnostic du lundi' };
+      const started = attempts.some((x) => x.examId === e);
+      const since = Math.max(ms(c?.opensAt) <= now ? ms(c?.opensAt) : 0, ms(c?.openedAt));
+      if (canStart(c, now) && !started) out.push({ id: `exam-${e}-${since}`, ms: since || now, kind: 'exam', title: { en: `${name.en} is open`, fr: `${name.fr} est ouvert` }, to: '/exam' });
+    }
+    for (const r of results.filter((x) => x.released)) {
+      const e = r.examId;
+      out.push({ id: `res-${r.id}-${r.n ?? 1}`, ms: ms(exam?.[e]?.releasedAt), kind: 'results', title: e === 'final' ? { en: 'Your final exam result is out', fr: 'Votre résultat à l’examen final est disponible' } : { en: 'Your diagnostic result is out', fr: 'Votre résultat au diagnostic est disponible' }, to: '/results' });
+    }
+    if (survey?.open && mySurvey && !mySurvey.submittedAt) out.push({ id: `survey-${ms(survey.openedAt)}`, ms: ms(survey.openedAt), kind: 'survey', title: { en: 'The course feedback survey is open', fr: 'Le questionnaire d’évaluation est ouvert' }, body: { en: 'About 3 minutes, anonymous.', fr: 'Environ 3 minutes, anonyme.' }, to: '/survey' });
+    for (const c of certs) out.push({ id: `cert-${c.id}`, ms: ms(c.issuedAt), kind: 'certificate', title: { en: 'Your certificate is ready', fr: 'Votre certificat est prêt' }, to: '/certificate' });
+    return out;
+  }, [live, ann, soon, grades, schedule, statuses, h, exam, attempts, results, survey, mySurvey, certs]);
+}
+
+function useProfessorNotices(live: boolean): Notice[] {
+  const { submissions, grades, members } = useSession();
+  const pending = usePendingUsers(live);
+  const soon = useSoon(live);
+  const attempts = useMine<Attempt>('attempts', live ? 'all' : null, true);
+  const results = useMine<Result>('results', live ? 'all' : null, true);
+  const answers = useAnswers(live);
+  return useMemo(() => {
+    if (!live) return [];
+    const out: Notice[] = [];
+    const name = (uid: string) => members.find((m) => m.id === uid)?.name ?? '';
+    for (const p of pending) out.push({ id: `reg-${p.id}`, ms: ms(p.createdAt), kind: 'registration', title: { en: `New registration: ${p.name}`, fr: `Nouvelle inscription : ${p.name}` }, body: { en: `${p.organisation ? `${p.organisation} · ` : ''}waiting for your approval`, fr: `${p.organisation ? `${p.organisation} · ` : ''}en attente de votre validation` }, to: '/admin/registrations' });
+    // Submitted work with no grade yet for that attempt.
+    for (const s of submissions.filter((x) => x.status === 'submitted')) {
+      if (!members.some((m) => m.id === s.uid)) continue;
+      const g = grades.find((x) => x.id === s.id);
+      if (g && (g.attempt ?? 1) === (s.attempt ?? 1)) continue;
+      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: '/admin/grading' });
+    }
+    for (const a of attempts.filter((x) => x.status === 'submitted' && !results.some((r) => r.id === x.id))) {
+      if (!members.some((m) => m.id === a.uid)) continue;
+      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${a.examId === 'final' ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${a.examId === 'final' ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: '/admin/exams' });
+    }
+    for (const s of answers.filter((x) => members.some((m) => m.id === x.id))) out.push({ id: `srv-${s.id}`, ms: ms(s.submittedAt), kind: 'survey', title: { en: 'New course feedback answer', fr: 'Nouvelle réponse à l’évaluation' }, body: { en: 'Anonymous', fr: 'Anonyme' }, to: '/admin/survey' });
+    out.push(...soon);
+    return out;
+  }, [live, pending, submissions, grades, members, attempts, results, answers, soon]);
+}
+
+const SEEN = 'cdo-notif-seen';
+const readSeen = (uid: string | null) => { try { return Number(localStorage.getItem(`${SEEN}-${uid}`) ?? 0); } catch { return 0; } };
+
+/** The bell, its unread count and the list. */
+export function NotificationBell() {
+  const { pick, lang } = useI18n();
+  const { role, uid } = useSession();
+  const live = !DEMO && !!uid;
+  const part = useParticipantNotices(live && role === 'participant');
+  const prof = useProfessorNotices(live && role === 'professor');
+  const [seen, setSeen] = useState(() => readSeen(uid));
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setSeen(readSeen(uid)), [uid]);
+  const now = Date.now();
+  const list = useMemo(() => (role === 'professor' ? prof : part).filter((n) => now - n.ms < KEEP || n.kind === 'registration' || n.kind === 'submission').sort((a, b) => b.ms - a.ms).slice(0, 40), [role, prof, part, now]);
+  const unread = list.filter((n) => n.ms > seen).length;
+  const markRead = () => { const t = Date.now(); setSeen(t); try { localStorage.setItem(`${SEEN}-${uid}`, String(t)); } catch { /* ignore */ } };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('keydown', onKey); document.addEventListener('mousedown', onDown);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
+  }, [open]);
+  if (!role || DEMO) return null;
+  const when = (t: number) => {
+    const d = Math.round((Date.now() - t) / 60000);
+    if (t > Date.now()) return '';
+    if (d < 1) return pick({ en: 'just now', fr: 'à l’instant' });
+    if (d < 60) return pick({ en: `${d} min ago`, fr: `il y a ${d} min` });
+    if (d < 1440) return pick({ en: `${Math.round(d / 60)} h ago`, fr: `il y a ${Math.round(d / 60)} h` });
+    return new Date(t).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' });
+  };
+  const text = (v?: L10n | string) => (v === undefined ? '' : typeof v === 'string' ? v : pick(v));
+  const label = pick({ en: 'Notifications', fr: 'Notifications' });
+  return (
+    <div ref={box} className="relative">
+      <button onClick={() => { if (open) markRead(); setOpen(!open); }} className="relative rounded-lg p-2 text-muted hover:bg-raised hover:text-ink" aria-label={unread ? `${label} (${unread})` : label} aria-expanded={open} aria-haspopup="dialog" title={label}>
+        <Bell size={18} />
+        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white tabular-nums ring-2 ring-surface">{unread > 9 ? '9+' : unread}</span>}
+      </button>
+      {open && (
+        <div role="dialog" aria-label={label} className="fixed inset-x-2 top-16 z-50 max-h-[75vh] overflow-hidden rounded-xl border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-96">
+          <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            <span className="font-semibold">{label}</span>
+            {unread > 0 && <span className="rounded-full bg-red-600/10 px-2 text-xs font-semibold text-red-600">{pick({ en: `${unread} new`, fr: `${unread} nouvelle${unread > 1 ? 's' : ''}` })}</span>}
+            <button onClick={markRead} disabled={!unread} className="ml-auto text-xs font-semibold text-accent disabled:text-muted">{pick({ en: 'Mark all as read', fr: 'Tout marquer comme lu' })}</button>
+            <button onClick={() => { markRead(); setOpen(false); }} className="rounded-lg p-1 text-muted hover:bg-raised hover:text-ink" aria-label={pick({ en: 'Close', fr: 'Fermer' })}><X size={16} /></button>
+          </div>
+          {list.length === 0 ? <p className="px-4 py-8 text-center text-sm text-muted">{pick({ en: 'Nothing new for now.', fr: 'Rien de nouveau pour le moment.' })}</p>
+            : <ul className="max-h-[calc(75vh-3.25rem)] divide-y divide-line overflow-y-auto">{list.map((n) => {
+              const { I, c } = ICON[n.kind];
+              const isNew = n.ms > seen;
+              const inner = <><span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-xl', c)}><I size={16} /></span>
+                <span className="min-w-0 flex-1"><span className={cx('block text-sm', isNew ? 'font-semibold' : 'text-ink/90')}>{text(n.title)}</span>
+                  {n.body && <span className="mt-0.5 block truncate text-xs text-muted">{text(n.body)}</span>}
+                  <span className="mt-0.5 block text-[11px] text-muted">{when(n.ms)}</span></span>
+                {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" aria-label={pick({ en: 'new', fr: 'nouveau' })} />}</>;
+              return <li key={n.id}>{n.to ? <Link to={n.to} onClick={() => { markRead(); setOpen(false); }} className="flex gap-3 px-4 py-3 hover:bg-raised">{inner}</Link> : <div className="flex gap-3 px-4 py-3">{inner}</div>}</li>;
+            })}</ul>}
+        </div>
+      )}
+    </div>
+  );
+}
