@@ -28,7 +28,7 @@ export function CertificateCard({ c, sample }: { c: { name: string; course: stri
         <div className="mt-1 text-3xl font-semibold tracking-tight">{c.name}</div>
         <div className="mt-4 text-sm text-muted">{t('certFor')}</div>
         <div className="mt-1 text-lg font-semibold">{course ? pick(course.title) : c.course}</div>
-        <div className="mt-6 text-sm">Chakir El Mostapha<div className="text-xs text-muted">{pick({ en: 'Author and trainer of the program', fr: 'Auteur et formateur du programme' })}</div></div>
+        <div className="mt-6 text-sm">Chakir El Mostapha<div className="text-xs text-muted">{pick({ en: 'Trainer', fr: 'Formateur' })}</div></div>
         <div className="mt-6 flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm text-muted"><span>{c.date}</span><span className="font-mono">{c.number}</span></div>
         {sample ? <div className="mt-2 text-xs text-muted">{t('sampleCert')}</div> : (
           <div className="mt-5 flex flex-col items-center gap-2 sm:flex-row sm:justify-center sm:gap-4 sm:text-left">
