@@ -1,5 +1,4 @@
 // French version of the course content, keyed by the English text.
-// In phase 4 these translations are stored as the `fr` field of each Firestore document.
 export const frContent: Record<string, string> = {
   '5-Day Program in Cybersecurity: Cyber Defense Operations': 'Programme de 5 jours en cybersécurité : Cyber Defense Operations',
   'Intensive 5-day program · Hands-on labs · Real-world attack simulations': 'Programme intensif de 5 jours · Labs pratiques · Simulations d’attaques réelles',

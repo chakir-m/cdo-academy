@@ -18,7 +18,6 @@ import { p75Content } from './content/p75';
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
 // All 15 activities of the CDO package (2_Labs_Exercises_Workshops).
-// Full online versions exist for P3-1 and P5-2 in this prototype; the others follow in phase 3.
 export const activities: Activity[] = [
   {
     id: 'P1-1', moduleId: 'P1', kind: 'lab', mode: 'guided-lab',

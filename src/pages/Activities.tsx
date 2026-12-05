@@ -37,7 +37,7 @@ export default function ActivitiesPage() {
 
   const count = (g: Group) => activities.filter((a) => groupOf(statuses[a.id]) === g).length;
   const finished = count('waiting') + count('done');
-  // Demo: "now" is the first course day that still has open work. In the live version it follows the cohort calendar.
+  // "Next to do": the first course day that still has open work for this participant.
   const today = course.schedule.find((d) => d.activityIds.some((a) => groupOf(statuses[a]) === 'todo')) ?? course.schedule[0];
   const nowIds = today.activityIds.filter((a) => groupOf(statuses[a]) === 'todo');
 
@@ -73,7 +73,7 @@ export default function ActivitiesPage() {
           <div className="absolute inset-y-0 left-0 w-1.5 bg-brand" />
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <CalendarClock size={18} className="text-accent" aria-hidden />
-            <span className="font-semibold">{pick({ en: 'Now', fr: 'Maintenant' })} · {pick(today.day)}</span>
+            <span className="font-semibold">{pick({ en: 'Next to do', fr: 'À faire ensuite' })} · {pick(today.day)}</span>
             <span className="text-sm text-muted">{pick(today.title)}</span>
           </div>
           <div className="grid gap-2">{nowIds.map((id) => <ActivityRow key={id} a={activityById(id)!} />)}</div>

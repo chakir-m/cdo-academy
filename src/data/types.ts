@@ -1,4 +1,4 @@
-// Data model shared by the demo data and, later, the Firestore collections.
+// Data model shared by the course content and the Firestore collections.
 // Every text a participant reads is bilingual: English is required, French is optional.
 
 export type L10n = { en: string; fr?: string };
