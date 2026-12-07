@@ -39,9 +39,13 @@ export default function ActivityPage() {
   const attemptNo = mine?.attempt ?? 1;
   const canRetry = !!allow && mine?.status === 'submitted' && (allow.max === 0 || attemptNo < allow.max);
   const [retryErr, setRetryErr] = useState('');
-  const key = useKey(activityId, role === 'participant' && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
+  const prof = role === 'professor';
+  const [showKey, setShowKey] = useState(false);
+  const key = useKey(activityId, (role === 'participant' || prof) && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
   const keyUrl = key?.url ?? '';
-  const corrections = key?.items && Object.keys(key.items).length ? key.items : undefined;
+  const keyItems = key?.items && Object.keys(key.items).length ? key.items : undefined;
+  // The professor sees the key only when they open it; participants only once it is released (the rules decide).
+  const corrections = prof ? (showKey ? keyItems : undefined) : keyItems;
   // Load my saved answers once they arrive from Firestore.
   useEffect(() => {
     if (role !== 'participant' || !mine || loadedFor.current === activityId) return;
@@ -103,14 +107,24 @@ export default function ActivityPage() {
                   <li key={f.path}><a href={f.path} download className="flex items-center gap-2 text-sm hover:text-accent"><Download size={15} className="shrink-0 text-accent" /><span className="truncate font-mono text-[13px]">{f.name}</span><span className="ml-auto shrink-0 text-xs text-muted">{f.size}</span></a></li>))}</ul></Card>}
               </div>
             )}
-            {a.hasKey && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
+            {a.hasKey && !prof && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
+            {a.hasKey && prof && (
+              <Card className="mb-4 max-w-read border-amber-500/40 p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1"><div className="font-semibold">{pick({ en: 'Answer key (only you see it)', fr: 'Corrigé (vous seul le voyez)' })}</div>
+                    <div className="text-sm text-muted">{keyItems ? pick({ en: 'Shows the expected answer under each question. Participants see it only after you release the correction.', fr: 'Affiche la réponse attendue sous chaque question. Les participants ne la voient qu’après la publication de la correction.' }) : pick({ en: 'No answer key loaded for this activity yet. Load the private file in Settings → Answer keys.', fr: 'Aucun corrigé chargé pour cette activité. Chargez le fichier privé dans Paramètres → Corrigés.' })}</div></div>
+                  {keyItems && <Button variant={showKey ? 'secondary' : 'primary'} onClick={() => setShowKey(!showKey)}>{showKey ? pick({ en: 'Hide the answers', fr: 'Masquer les réponses' }) : pick({ en: 'Show the answers', fr: 'Afficher les réponses' })}</Button>}
+                </div>
+                {showKey && key?.notes && pick(key.notes) && <div className="mt-3 border-t border-line pt-3 text-sm"><div className="mb-1 font-semibold">{pick({ en: 'Debrief notes', fr: 'Notes de débriefing' })}</div><p className="whitespace-pre-line text-muted">{pick(key.notes)}</p></div>}
+                {showKey && /^https:\/\//.test(keyUrl) && <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-accent">{pick({ en: 'Open the full key', fr: 'Ouvrir le corrigé complet' })} <ExternalLink size={15} /></a>}
+              </Card>)}
             {role === 'professor' && hasQuestions && <div className="mb-4 max-w-read rounded-lg bg-raised px-3 py-2 text-sm text-muted">{pick({ en: 'Professor preview: you see every activity, open or not. What you type here is not saved.', fr: 'Aperçu professeur : vous voyez toutes les activités, ouvertes ou non. Ce que vous saisissez ici n’est pas enregistré.' })}</div>}
             {myGrade && (
               <Card className="mb-4 max-w-read border-ok/40 p-5">
                 <div className="flex flex-wrap items-baseline gap-3"><span className="font-semibold">{pick({ en: 'Your grade', fr: 'Votre note' })}</span><span className="text-3xl font-semibold tabular-nums text-ok">{myGrade.grade}<span className="text-base text-muted"> / 20</span></span></div>
                 {myGrade.feedback && <p className="mt-2 whitespace-pre-line text-sm"><b>{pick({ en: 'Professor’s comment:', fr: 'Commentaire du professeur :' })}</b> {myGrade.feedback}</p>}
               </Card>)}
-            {(corrections || /^https:\/\//.test(keyUrl)) && (
+            {!prof && (corrections || /^https:\/\//.test(keyUrl)) && (
               <Card className="mb-4 max-w-read border-ok/40 p-5">
                 <div className="flex flex-wrap items-center gap-3">
                   <CheckCircle2 className="shrink-0 text-ok" />

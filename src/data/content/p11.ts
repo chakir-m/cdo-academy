@@ -23,19 +23,38 @@ const obs: [string, string, string, string, string][] = [
   ['16', 'D2 04:32', '35 servers', 'Files renamed `*.oasis` and ransom note `README_OASIS.txt` dropped; ESXi VMs encrypted.', 'Fichiers renommés en `*.oasis` et note de rançon `README_OASIS.txt` déposée ; VM ESXi chiffrées.'],
 ];
 
-// The 8 observations used in class (numbers kept from the full report).
-const SHORT = ['1', '2', '3', '6', '11', '13', '14', '16'];
+// The techniques offered in the drop-down lists (observation 1 is the worked example, T1190).
+const T = (id: string, name: string, tactic: string, en: string, fr: string) => ({ id, label: b(`${id} ${name} (${tactic}): ${en}`, `${id} ${name} (${tactic}) : ${fr}`) });
+const OPTIONS = [
+  T('T1003.001', 'LSASS Memory', 'Credential Access', 'steals passwords from the memory of the Windows process that keeps them', 'vole les mots de passe dans la mémoire du processus Windows qui les garde'),
+  T('T1018', 'Remote System Discovery', 'Discovery', 'lists the other computers of the network', 'liste les autres ordinateurs du réseau'),
+  T('T1021.001', 'Remote Desktop Protocol', 'Lateral Movement', 'opens a remote desktop (RDP) session on another computer', 'ouvre une session bureau à distance (RDP) sur un autre ordinateur'),
+  T('T1021.002', 'SMB/Windows Admin Shares', 'Lateral Movement', 'copies and runs a program on other computers through the hidden ADMIN$ share', 'copie et lance un programme sur d’autres ordinateurs via le partage caché ADMIN$'),
+  T('T1053.005', 'Scheduled Task', 'Persistence', 'creates a Windows scheduled task so the malware restarts by itself', 'crée une tâche planifiée Windows pour que le malware redémarre tout seul'),
+  T('T1059.001', 'PowerShell', 'Execution', 'runs hidden or encoded PowerShell commands', 'exécute des commandes PowerShell cachées ou encodées'),
+  T('T1071.001', 'Web Protocols', 'Command and Control', 'talks to the attacker’s server through normal-looking web (HTTPS) traffic', 'communique avec le serveur de l’attaquant via un trafic web (HTTPS) d’apparence normale'),
+  T('T1078.002', 'Domain Accounts', 'Privilege Escalation', 'logs in with a stolen domain account', 'se connecte avec un compte de domaine volé'),
+  T('T1087.002', 'Domain Account', 'Discovery', 'lists the accounts and admin groups of the domain', 'liste les comptes et groupes d’administrateurs du domaine'),
+  T('T1486', 'Data Encrypted for Impact', 'Impact', 'encrypts the files to demand a ransom', 'chiffre les fichiers pour exiger une rançon'),
+  T('T1490', 'Inhibit System Recovery', 'Impact', 'deletes backups and restore points so the victim cannot recover', 'supprime les sauvegardes et points de restauration pour empêcher la récupération'),
+  T('T1505.003', 'Web Shell', 'Persistence', 'hides a small web page on a server that obeys the attacker’s commands', 'cache une petite page web sur un serveur, qui obéit aux commandes de l’attaquant'),
+  T('T1560.001', 'Archive via Utility', 'Collection', 'packs the stolen files into one compressed, password-protected archive', 'regroupe les fichiers volés dans une archive compressée protégée par mot de passe'),
+  T('T1567.002', 'Exfiltration to Cloud Storage', 'Exfiltration', 'uploads the stolen data to an online storage service', 'envoie les données volées vers un service de stockage en ligne'),
+  T('T1685', 'Disable or Modify Tools', 'Defense Impairment', 'switches off the antivirus or the security agent', 'désactive l’antivirus ou l’agent de sécurité'),
+];
 
 export const p11Content: Block[] = [
-  { type: 'h2', id: 'overview', text: b('In 40 minutes', 'En 40 minutes') },
+  { type: 'h2', id: 'overview', text: b('What you will do (40 min)', 'Ce que vous allez faire (40 min)') },
   { type: 'p', text: b(
-    'This is your first time with ATT&CK Navigator, the free MITRE tool that shows the ATT&CK matrix in your browser. You will read a short attack report, mark the attacker’s techniques on the matrix, then compare them with what your SOC can detect. At the end you will see, in red, where the SOC was blind.',
-    'C’est votre première prise en main d’ATT&CK Navigator, l’outil gratuit de MITRE qui affiche la matrice ATT&CK dans le navigateur. Vous lisez un court rapport d’attaque, vous marquez les techniques de l’attaquant sur la matrice, puis vous les comparez avec ce que votre SOC sait détecter. À la fin, vous voyez en rouge où le SOC était aveugle.') },
-  { type: 'table', head: [b('Part', 'Partie'), b('What you do', 'Ce que vous faites'), b('Time', 'Durée')], rows: [
-    ['A', b('First steps in Navigator', 'Premiers pas dans Navigator'), '8 min'],
-    ['B', b('Mark the attacker’s 8 techniques', 'Marquer les 8 techniques de l’attaquant'), '15 min'],
-    ['C', b('Compare with the SOC and find the blind spots', 'Comparer avec le SOC et trouver les angles morts'), '12 min'],
-    ['D', b('Two wrap-up questions', 'Deux questions de synthèse'), '5 min'],
+    'ATT&CK Navigator is a free MITRE tool that shows the ATT&CK matrix in your browser. You will read an attack report, mark each attacker action on the matrix, then compare it with what your SOC can detect. At the end, the matrix shows in red where the SOC was blind.',
+    'ATT&CK Navigator est un outil gratuit de MITRE qui affiche la matrice ATT&CK dans votre navigateur. Vous lisez un rapport d’attaque, vous marquez chaque action de l’attaquant sur la matrice, puis vous la comparez avec ce que votre SOC sait détecter. À la fin, la matrice montre en rouge où le SOC était aveugle.') },
+  { type: 'img', src: 'img/p1-1-loop.jpg', alt: b('Five steps in a loop: 1 Read CTI, 2 Map, 3 Compare, 4 Prioritise, 5 Improve, then repeat with every new CTI report, incident or red-team exercise.', 'Cinq étapes en boucle : 1 Lire la CTI, 2 Cartographier, 3 Comparer, 4 Prioriser, 5 Améliorer, puis recommencer à chaque nouveau rapport CTI, incident ou exercice red team.'), caption: b('Threat-informed defense: read, map, compare, prioritise, improve', 'Défense guidée par la menace : lire, cartographier, comparer, prioriser, améliorer') },
+  { type: 'table', head: [b('Step', 'Étape'), b('What you do', 'Ce que vous faites'), b('Time', 'Durée')], rows: [
+    ['1', b('Open Navigator and learn the basic clicks', 'Ouvrir Navigator et apprendre les clics de base'), '8 min'],
+    ['2', b('Choose a technique for each attacker action', 'Choisir une technique pour chaque action de l’attaquant'), '10 min'],
+    ['3', b('Mark these techniques in Navigator', 'Marquer ces techniques dans Navigator'), '7 min'],
+    ['4', b('Compare with the SOC and find the blind spots', 'Comparer avec le SOC et trouver les angles morts'), '12 min'],
+    ['5', b('Answer two short questions', 'Répondre à deux questions courtes'), '3 min'],
   ] },
   { type: 'callout', tone: 'tip', title: b('What you need', 'Ce qu’il vous faut'), text: b(
     'A browser (Chrome, Edge or Firefox) and the file `AAL_SOC_coverage_layer.json` from the files of this activity, at the top of the page. Work in teams of 2 or 3. No virtual machine and no account are needed.',
@@ -45,121 +64,74 @@ export const p11Content: Block[] = [
   { type: 'p', text: b(
     'You are a SOC analyst at Atlas Agro Logistics (AAL), a fictional Moroccan logistics company. The national CERT shared report CTI-2026-117 about the ransomware group GRAY OASIS, which hit a company like yours through its SSL-VPN. AAL uses the same VPN. Your CISO asks: “If GRAY OASIS attacked us tomorrow, where would we see it, and where would we be blind?”',
     'Vous êtes analyste SOC chez Atlas Agro Logistics (AAL), une entreprise logistique marocaine fictive. Le CERT national a partagé le rapport CTI-2026-117 sur le groupe ransomware GRAY OASIS, qui a frappé une entreprise comme la vôtre via son SSL-VPN. AAL utilise le même VPN. Votre RSSI demande : « Si GRAY OASIS nous attaquait demain, où le verrions-nous, et où serions-nous aveugles ? »') },
-  { type: 'h3', text: b('What the attacker did (8 key observations)', 'Ce que l’attaquant a fait (8 observations clés)') },
-  { type: 'p', text: b('From the first access on Day 1 at 02:14 to encryption on Day 2 at 04:32: 27 hours.', 'Du premier accès le jour 1 à 02:14 au chiffrement le jour 2 à 04:32 : 27 heures.') },
-  { type: 'table', head: [b('#', '#'), b('Time', 'Heure'), b('Host', 'Hôte'), b('Observation', 'Observation')],
-    rows: obs.filter(([n]) => SHORT.includes(n)).map(([n, time, host, en, fr]) => [n, time, host === '35 servers' ? b('35 servers', '35 serveurs') : host, b(en, fr)]) },
+  { type: 'p', text: b('The report lists 16 attacker actions over two nights: 27 hours from the first access to the encryption. You will read them in step 2.', 'Le rapport liste 16 actions de l’attaquant sur deux nuits : 27 heures entre le premier accès et le chiffrement. Vous les lirez à l’étape 2.') },
+  { type: 'img', src: 'img/p1-1-timeline.jpg', alt: b('Timeline of the 16 observations over two nights, from the VPN exploit at D1 02:14 to encryption at D2 04:32.', 'Chronologie des 16 observations sur deux nuits, de l’exploitation du VPN à J1 02:14 au chiffrement à J2 04:32.'), caption: b('The attack, hour by hour (numbers = observations)', 'L’attaque, heure par heure (numéros = observations)') },
   { type: 'callout', tone: 'instructor', title: b('Fictional scenario', 'Scénario fictif'), text: b(
     'GRAY OASIS, AAL and CTI-2026-117 are invented for training. The behaviours come from public ransomware reports and match real ATT&CK techniques.',
     'GRAY OASIS, AAL et CTI-2026-117 sont inventés pour la formation. Les comportements viennent de rapports publics sur des ransomwares et correspondent à de vraies techniques ATT&CK.') },
 
-  { type: 'h2', id: 'task-a', text: b('A · First steps in Navigator (8 min)', 'A · Premiers pas dans Navigator (8 min)') },
-  { type: 'step', n: 'A1', title: b('Open Navigator and create a layer', 'Ouvrir Navigator et créer une couche'), blocks: [
+  { type: 'h2', id: 'step-1', text: b('Step 1 · Open Navigator and learn the basic clicks (8 min)', 'Étape 1 · Ouvrir Navigator et apprendre les clics de base (8 min)') },
+  { type: 'step', n: '1.1', title: b('Open Navigator', 'Ouvrir Navigator'), blocks: [
     { type: 'list', ordered: true, items: [
       b('Open https://mitre-attack.github.io/attack-navigator/', 'Ouvrez https://mitre-attack.github.io/attack-navigator/'),
-      b('Click **Create New Layer**, then **Enterprise**. The matrix appears: each column is a **tactic** (the attacker’s goal), each cell is a **technique** (how they do it).', 'Cliquez sur **Create New Layer**, puis **Enterprise**. La matrice s’affiche : chaque colonne est une **tactique** (le but de l’attaquant), chaque case une **technique** (comment il s’y prend).'),
+      b('Click **Create New Layer**, then **Enterprise**.', 'Cliquez sur **Create New Layer**, puis **Enterprise**.'),
+      b('Look at the matrix: each **column** is a tactic (the attacker’s goal), each **cell** is a technique (how they reach it).', 'Regardez la matrice : chaque **colonne** est une tactique (le but de l’attaquant), chaque **case** une technique (comment il l’atteint).'),
     ] },
-    { type: 'callout', tone: 'tip', title: b('A layer is like a transparent sheet', 'Une couche est comme un calque'), text: b('You color techniques on it, save it as a file, and can stack it on another layer to compare.', 'Vous y colorez des techniques, vous l’enregistrez dans un fichier, et vous pouvez la superposer à une autre couche pour comparer.') },
+    { type: 'question', q: { id: 'p11s-a1', kind: 'short', prompt: b('How many columns (tactics) does the matrix have?', 'Combien de colonnes (tactiques) la matrice compte-t-elle ?') } },
   ] },
-  { type: 'step', n: 'A2', title: b('Find, score and comment one technique', 'Trouver, noter et commenter une technique'), blocks: [
-    { type: 'p', text: b('You will repeat these five clicks for every technique in part B, so take your time here.', 'Vous répéterez ces cinq clics pour chaque technique de la partie B : prenez votre temps ici.') },
+  { type: 'step', n: '1.2', title: b('Practise on one technique', 'S’entraîner sur une technique'), blocks: [
     { type: 'list', ordered: true, items: [
-      b('**Search:** click the magnifier icon (search & multiselect) in the top toolbar and type `T1003.001`.', '**Rechercher :** cliquez sur l’icône loupe (search & multiselect) dans la barre du haut et tapez `T1003.001`.'),
-      b('**Select:** on the line **LSASS Memory**, click the **select** button, then close the search panel. The cell now has a blue outline. Clicking the name alone does nothing.', '**Sélectionner :** sur la ligne **LSASS Memory**, cliquez sur le bouton **select**, puis fermez le panneau de recherche. La case a maintenant un contour bleu. Cliquer sur le nom seul ne fait rien.'),
-      b('**Score:** click the **123** icon (scoring) in the toolbar, type `1` and press Enter. The cell gets a color.', '**Noter :** cliquez sur l’icône **123** (scoring) dans la barre, tapez `1` et appuyez sur Entrée. La case prend une couleur.'),
-      b('**Comment:** click the speech-bubble icon (comment) and type `Obs 6 - LSASS dump`.', '**Commenter :** cliquez sur l’icône bulle (comment) et tapez `Obs 6 - LSASS dump`.'),
-      b('**Deselect:** click **deselect** (or the select icon → deselect all) before the next technique. Otherwise the next score also goes on this one.', '**Désélectionner :** cliquez sur **deselect** (ou l’icône de sélection → deselect all) avant la technique suivante. Sinon le prochain score s’applique aussi à celle-ci.'),
+      b('Click the magnifier icon (**search & multiselect**) in the toolbar at the top.', 'Cliquez sur l’icône loupe (**search & multiselect**) dans la barre d’outils en haut.'),
+      b('Type `T1190`. On the line **Exploit Public-Facing Application**, click the **select** button. Close the search panel.', 'Tapez `T1190`. Sur la ligne **Exploit Public-Facing Application**, cliquez sur le bouton **select**. Fermez le panneau de recherche.'),
+      b('The cell now has a blue outline: it is selected.', 'La case a maintenant un contour bleu : elle est sélectionnée.'),
+      b('Click the **123** icon (scoring) in the toolbar, type `1` and press Enter. The cell gets a color.', 'Cliquez sur l’icône **123** (scoring) dans la barre, tapez `1` et appuyez sur Entrée. La case prend une couleur.'),
+      b('Click **deselect** in the toolbar. The blue outline disappears, the color stays.', 'Cliquez sur **deselect** dans la barre. Le contour bleu disparaît, la couleur reste.'),
     ] },
-    { type: 'callout', tone: 'checkpoint', title: b('Check', 'Vérification'), text: b('LSASS Memory is a **sub-technique** of OS Credential Dumping (T1003), in the Credential Access column. If you do not see it, click the small grip on the right of OS Credential Dumping to expand it. Hover the cell: your comment shows.', 'LSASS Memory est une **sous-technique** de OS Credential Dumping (T1003), dans la colonne Credential Access. Si vous ne la voyez pas, cliquez sur la petite poignée à droite de OS Credential Dumping pour la déplier. Survolez la case : votre commentaire s’affiche.') },
-    { type: 'question', q: { id: 'p11s-a1', kind: 'short', prompt: b('A-1 · How many tactics (columns) does the Enterprise matrix show?', 'A-1 · Combien de tactiques (colonnes) la matrice Enterprise affiche-t-elle ?') } },
+    { type: 'callout', tone: 'checkpoint', title: b('You know the three clicks', 'Vous connaissez les trois clics'), text: b('**Search and select**, **score 1**, **deselect**. That is all you need for the rest of the lab.', '**Rechercher et sélectionner**, **noter 1**, **désélectionner**. C’est tout ce qu’il faut pour la suite du lab.') },
   ] },
 
-  { type: 'h2', id: 'task-b', text: b('B · Mark the attacker’s techniques (15 min)', 'B · Marquer les techniques de l’attaquant (15 min)') },
-  { type: 'step', n: 'B1', title: b('Match each observation to a technique', 'Associer chaque observation à une technique'), blocks: [
-    { type: 'p', text: b('For each observation, ask: what is the attacker trying to do here? Pick the matching technique from the list below. Each one is used once. Observation 1 is done for you.', 'Pour chaque observation, demandez-vous : qu’essaie de faire l’attaquant ici ? Choisissez la technique correspondante dans la liste ci-dessous. Chacune sert une seule fois. L’observation 1 est faite pour vous.') },
-    { type: 'table', head: [b('Technique (tactic)', 'Technique (tactique)'), b('In plain words, and the clue to look for', 'En clair, et l’indice à chercher')], rows: [
-      ['T1003.001 LSASS Memory (Credential Access)', b('Steals passwords from the memory of the Windows process that holds them. **Clue:** `lsass`', 'Vole les mots de passe dans la mémoire du processus Windows qui les garde. **Indice :** `lsass`')],
-      ['T1021.002 SMB/Windows Admin Shares (Lateral Movement)', b('Spreads to other computers through the hidden Windows admin share. **Clue:** `ADMIN$`, many servers', 'Se propage vers d’autres ordinateurs via le partage d’administration caché de Windows. **Indice :** `ADMIN$`, plusieurs serveurs')],
-      ['T1059.001 PowerShell (Execution)', b('Runs commands with PowerShell, often hidden or encoded. **Clue:** `powershell.exe`', 'Exécute des commandes avec PowerShell, souvent cachées ou encodées. **Indice :** `powershell.exe`')],
-      ['T1486 Data Encrypted for Impact (Impact)', b('Makes files unreadable to demand a ransom. **Clue:** ransom note, renamed files', 'Rend les fichiers illisibles pour exiger une rançon. **Indice :** note de rançon, fichiers renommés')],
-      ['T1505.003 Web Shell (Persistence)', b('Hides a small web page on a server that obeys the attacker’s commands. **Clue:** a new `.aspx` file in the web root', 'Cache une petite page web sur un serveur, qui obéit aux commandes de l’attaquant. **Indice :** un nouveau fichier `.aspx` dans la racine web')],
-      ['T1560.001 Archive via Utility (Collection)', b('Packs the stolen files into one compressed, password-protected archive. **Clue:** `7z.exe`, a password', 'Regroupe les fichiers volés dans une archive compressée protégée par mot de passe. **Indice :** `7z.exe`, un mot de passe')],
-      ['T1567.002 Exfiltration to Cloud Storage (Exfiltration)', b('Sends the stolen data out to an online storage service. **Clue:** upload to MEGA', 'Envoie les données volées vers un service de stockage en ligne. **Indice :** envoi vers MEGA')],
-    ] },
-    { type: 'callout', tone: 'tip', title: b('How to match in 3 steps', 'Associer en 3 étapes'), text: b('1. Read the observation and spot the clue (a program name, a file, a place). 2. Find that clue in the right-hand column. 3. Check that the plain-words meaning fits what the attacker is doing at that moment.', '1. Lisez l’observation et repérez l’indice (un nom de programme, un fichier, un lieu). 2. Retrouvez cet indice dans la colonne de droite. 3. Vérifiez que le sens « en clair » correspond à ce que fait l’attaquant à ce moment.') },
-    { type: 'callout', tone: 'checkpoint', title: b('Example: observation 1', 'Exemple : observation 1'), text: b('A crafted request to the internet-facing VPN gives a shell → **T1190 Exploit Public-Facing Application** (Initial Access).', 'Une requête forgée vers le VPN exposé sur internet donne un shell → **T1190 Exploit Public-Facing Application** (Initial Access).') },
-    { type: 'question', q: { id: 'p11s-b1', kind: 'table', prompt: b('Your matches', 'Vos associations'),
-      columns: [b('Observation', 'Observation'), b('Technique ID and name', 'ID et nom de la technique')],
-      rows: 7, rowLabels: ['2', '3', '6', '11', '13', '14', '16'] } },
-    { type: 'callout', tone: 'tip', title: b('Tip', 'Astuce'), text: b('Map the behaviour, not the tool. 7-Zip and rclone are tools; what matters is what they are used for here.', 'Rattachez le comportement, pas l’outil. 7-Zip et rclone sont des outils ; ce qui compte, c’est leur usage ici.') },
-  ] },
-  { type: 'step', n: 'B2', title: b('Mark them in Navigator', 'Les marquer dans Navigator'), blocks: [
-    { type: 'list', ordered: true, items: [
-      b('For T1190 and each technique of your table: search → select → score `1` → comment `Obs N` → deselect, as in A2. LSASS Memory is already done.', 'Pour T1190 et chaque technique de votre tableau : rechercher → sélectionner → score `1` → commentaire `Obs N` → désélectionner, comme en A2. LSASS Memory est déjà faite.'),
-      b('Check: you should have **8 colored cells**.', 'Vérifiez : vous devez avoir **8 cases colorées**.'),
-      b('Save: click the download icon (**download layer as json**) and keep the file `TEAMx_attack_layer.json`. Navigator keeps nothing when you close the tab.', 'Enregistrez : cliquez sur l’icône de téléchargement (**download layer as json**) et gardez le fichier `TEAMx_attack_layer.json`. Navigator ne garde rien quand vous fermez l’onglet.'),
-    ] },
+  { type: 'h2', id: 'step-2', text: b('Step 2 · Choose a technique for each attacker action (10 min)', 'Étape 2 · Choisir une technique pour chaque action de l’attaquant (10 min)') },
+  { type: 'p', text: b('Read each observation and ask: what is the attacker trying to do here? Then choose the technique in the list. Each technique is used once, and disappears from the other lists when you choose it. Observation 1 is done for you.', 'Lisez chaque observation et demandez-vous : qu’essaie de faire l’attaquant ici ? Puis choisissez la technique dans la liste. Chaque technique sert une seule fois et disparaît des autres listes quand vous la choisissez. L’observation 1 est faite pour vous.') },
+  { type: 'question', q: { id: 'p11s-b1', kind: 'match', prompt: b('The 16 observations of report CTI-2026-117', 'Les 16 observations du rapport CTI-2026-117'),
+    example: { n: obs[0][0], text: b(`**${obs[0][1]} · ${obs[0][2]}**: ${obs[0][3]}`, `**${obs[0][1].replace('D', 'J')} · ${obs[0][2]}** : ${obs[0][4]}`), answer: b('T1190 Exploit Public-Facing Application (Initial Access): the attacker uses a flaw in an internet-facing server to get in.', 'T1190 Exploit Public-Facing Application (Initial Access) : l’attaquant utilise une faille d’un serveur exposé sur internet pour entrer.') },
+    items: obs.slice(1).map(([n, time, host, en, fr]) => ({ n, text: b(`**${time} · ${host}**: ${en}`, `**${time.replace('D', 'J')} · ${host === '35 servers' ? '35 serveurs' : host}** : ${fr}`) })),
+    options: OPTIONS } },
+  { type: 'callout', tone: 'tip', title: b('Not sure?', 'Un doute ?'), text: b('Look at what the action achieves, not at the tool’s name. For example, 7-Zip is just a tool: here it is used to pack the stolen files.', 'Regardez ce que l’action permet d’obtenir, pas le nom de l’outil. Par exemple, 7-Zip n’est qu’un outil : ici, il sert à regrouper les fichiers volés.') },
+
+  { type: 'h2', id: 'step-3', text: b('Step 3 · Mark these techniques in Navigator (7 min)', 'Étape 3 · Marquer ces techniques dans Navigator (7 min)') },
+  { type: 'list', ordered: true, items: [
+    b('Open the search (magnifier). Type the first technique ID of your list and click **select**.', 'Ouvrez la recherche (loupe). Tapez le premier ID de technique de votre liste et cliquez sur **select**.'),
+    b('Without closing the panel, type the next ID and click **select** again. Repeat for all your techniques: the selections add up.', 'Sans fermer le panneau, tapez l’ID suivant et cliquez de nouveau sur **select**. Répétez pour toutes vos techniques : les sélections s’additionnent.'),
+    b('Close the search, click **123**, type `1` and press Enter: all selected cells get the color at once. Then click **deselect**.', 'Fermez la recherche, cliquez sur **123**, tapez `1` et appuyez sur Entrée : toutes les cases sélectionnées prennent la couleur d’un coup. Puis cliquez sur **deselect**.'),
+    b('Check: **16 cells** are colored (T1190 from step 1 and your 15 choices). If a cell is missing, it may be a sub-technique: click the small grip on the right of its parent to unfold it.', 'Vérifiez : **16 cases** sont colorées (T1190 de l’étape 1 et vos 15 choix). S’il en manque une, c’est peut-être une sous-technique : cliquez sur la petite poignée à droite de sa technique parente pour la déplier.'),
+    b('Save: click the download icon (**download layer as json**). Keep the file, named for example `TEAMx_attack_layer.json`.', 'Enregistrez : cliquez sur l’icône de téléchargement (**download layer as json**). Gardez le fichier, nommé par exemple `TEAMx_attack_layer.json`.'),
   ] },
 
-  { type: 'h2', id: 'task-c', text: b('C · Find the SOC’s blind spots (12 min)', 'C · Trouver les angles morts du SOC (12 min)') },
-  { type: 'step', n: 'C1', title: b('Open the SOC coverage layer', 'Ouvrir la couche de couverture du SOC'), blocks: [
-    { type: 'list', ordered: true, items: [
-      b('Click the **+** tab, then **Open Existing Layer → Upload from local**, and choose `AAL_SOC_coverage_layer.json`.', 'Cliquez sur l’onglet **+**, puis **Open Existing Layer → Upload from local**, et choisissez `AAL_SOC_coverage_layer.json`.'),
-      b('Hover a few colored cells to read why the SOC gave that score.', 'Survolez quelques cases colorées pour lire pourquoi le SOC a donné ce score.'),
-    ] },
-    { type: 'table', head: [b('Score', 'Score'), b('Meaning', 'Signification')], rows: [
-      ['0', b('Not even logged: the SOC is blind', 'Même pas journalisé : le SOC est aveugle')],
-      ['1', b('Logged, but no detection rule', 'Journalisé, mais aucune règle de détection')],
-      ['2', b('A rule exists, never tested', 'Une règle existe, jamais testée')],
-      ['3', b('Rule tested: the SOC would alert', 'Règle testée : le SOC alerterait')],
-    ] },
+  { type: 'h2', id: 'step-4', text: b('Step 4 · Compare with the SOC and find the blind spots (12 min)', 'Étape 4 · Comparer avec le SOC et trouver les angles morts (12 min)') },
+  { type: 'p', text: b('AAL’s SOC gave each technique a score from 0 to 3 for how well it can detect it. You will open this second layer and let Navigator compare the two.', 'Le SOC d’AAL a donné à chaque technique un score de 0 à 3 selon sa capacité à la détecter. Vous allez ouvrir cette seconde couche et laisser Navigator comparer les deux.') },
+  { type: 'table', head: [b('SOC score', 'Score du SOC'), b('Meaning', 'Signification')], rows: [
+    ['0', b('Not even logged: the SOC is blind', 'Même pas journalisé : le SOC est aveugle')],
+    ['1', b('Logged, but no detection rule', 'Journalisé, mais aucune règle de détection')],
+    ['2', b('A rule exists, never tested', 'Une règle existe, jamais testée')],
+    ['3', b('Rule tested: the SOC would alert', 'Règle testée : le SOC alerterait')],
   ] },
-  { type: 'step', n: 'C2', title: b('Combine the two layers', 'Combiner les deux couches'), blocks: [
-    { type: 'list', ordered: true, items: [
-      b('Click the **+** tab, then **Create Layer from Other Layers**, domain **Enterprise**.', 'Cliquez sur l’onglet **+**, puis **Create Layer from Other Layers**, domaine **Enterprise**.'),
-      b('Look at the letters: your attack layer is **a** and the coverage layer is **b** (if not, swap them in the formula).', 'Regardez les lettres : votre couche d’attaque est **a** et la couche de couverture est **b** (sinon, inversez-les dans la formule).'),
-      b('In **score expression**, type the formula below and click **Create Layer**.', 'Dans **score expression**, tapez la formule ci-dessous et cliquez sur **Create Layer**.'),
-      b('In the new layer: **layer controls → color setup**, set low value `0` = white and high value `3` = red.', 'Dans la nouvelle couche : **layer controls → color setup**, réglez la valeur basse `0` = blanc et la valeur haute `3` = rouge.'),
-    ] },
-    { type: 'code', lang: 'text', title: 'Score expression', code: 'a * (3 - b)' },
-    { type: 'callout', tone: 'tip', title: b('What the formula does', 'Ce que fait la formule'), text: b('Only the attacker’s techniques count (a = 1). The less the SOC sees them, the higher the score: 3 = used by the attacker and invisible to the SOC.', 'Seules les techniques de l’attaquant comptent (a = 1). Moins le SOC les voit, plus le score est haut : 3 = utilisée par l’attaquant et invisible pour le SOC.') },
-    { type: 'question', q: { id: 'p11s-c1', kind: 'long', prompt: b('C-1 · Which techniques are dark red (score 3)? At what stage of the attack are they: the beginning, the middle or the end?', 'C-1 · Quelles techniques sont rouge foncé (score 3) ? À quel moment de l’attaque se situent-elles : au début, au milieu ou à la fin ?') } },
-    { type: 'question', q: { id: 'p11s-c2', kind: 'long', prompt: b('C-2 · The SOC detects T1486 (encryption) perfectly. Why is that of little comfort?', 'C-2 · Le SOC détecte parfaitement T1486 (le chiffrement). Pourquoi est-ce peu rassurant ?') } },
+  { type: 'list', ordered: true, items: [
+    b('Click the **+** tab, then **Open Existing Layer → Upload from local**, and choose `AAL_SOC_coverage_layer.json`. It opens in a second tab.', 'Cliquez sur l’onglet **+**, puis **Open Existing Layer → Upload from local**, et choisissez `AAL_SOC_coverage_layer.json`. Elle s’ouvre dans un second onglet.'),
+    b('Click the **+** tab again, then **Create Layer from Other Layers**, domain **Enterprise**.', 'Cliquez de nouveau sur l’onglet **+**, puis **Create Layer from Other Layers**, domaine **Enterprise**.'),
+    b('Navigator names your layers with letters: your attack layer is **a**, the SOC layer is **b**. Check the letters shown in the panel.', 'Navigator nomme vos couches avec des lettres : votre couche d’attaque est **a**, la couche du SOC est **b**. Vérifiez les lettres affichées dans le panneau.'),
+    b('In **score expression**, copy the formula below, then click **Create Layer**.', 'Dans **score expression**, copiez la formule ci-dessous, puis cliquez sur **Create Layer**.'),
+    b('In the new layer, open **layer controls → color setup**: set the low value to `0` in white and the high value to `3` in red.', 'Dans la nouvelle couche, ouvrez **layer controls → color setup** : mettez la valeur basse à `0` en blanc et la valeur haute à `3` en rouge.'),
   ] },
+  { type: 'code', lang: 'text', title: 'Score expression', code: 'a * (3 - b)' },
+  { type: 'img', src: 'img/p1-1-gap.jpg', alt: b('The attack layer (a) and the coverage layer (b) are combined with the expression a × (3 − b) into a gap layer scored 0 to 3.', 'La couche d’attaque (a) et la couche de couverture (b) sont combinées par l’expression a × (3 − b) en une couche des lacunes notée de 0 à 3.'), caption: b('How the formula works: used by the attacker (a = 1) and not seen by the SOC (b = 0) gives 1 × 3 = 3, dark red', 'Fonctionnement de la formule : utilisée par l’attaquant (a = 1) et non vue par le SOC (b = 0) donne 1 × 3 = 3, rouge foncé') },
+  { type: 'question', q: { id: 'p11s-c1', kind: 'long', prompt: b('Which techniques are dark red (score 3)? Are they at the beginning, in the middle or at the end of the attack?', 'Quelles techniques sont rouge foncé (score 3) ? Sont-elles au début, au milieu ou à la fin de l’attaque ?') } },
+  { type: 'question', q: { id: 'p11s-c2', kind: 'long', prompt: b('The SOC detects T1486 (the encryption) perfectly. Why is that of little comfort?', 'Le SOC détecte parfaitement T1486 (le chiffrement). Pourquoi est-ce peu rassurant ?') } },
 
-  { type: 'h2', id: 'task-d', text: b('D · Wrap-up (5 min)', 'D · Synthèse (5 min)') },
-  { type: 'question', q: { id: 'p11s-d1', kind: 'long', prompt: b('D-1 · Which blind spot would you fix first, and why?', 'D-1 · Quel angle mort corrigeriez-vous en premier, et pourquoi ?') } },
-  { type: 'question', q: { id: 'p11s-d2', kind: 'long', prompt: b('D-2 · Answer the CISO in one sentence: would AAL see GRAY OASIS, and when?', 'D-2 · Répondez au RSSI en une phrase : AAL verrait-elle GRAY OASIS, et quand ?') } },
-  { type: 'question', q: { id: 'p11s-ev', kind: 'evidence', prompt: b('Deliverables: your attack layer (.json) and a screenshot of your gap layer.', 'Livrables : votre couche d’attaque (.json) et une capture d’écran de votre couche des lacunes.') } },
-  { type: 'callout', tone: 'checkpoint', title: b('Key idea to remember', 'Idée clé à retenir'), text: b('ATT&CK turns an attack report into a map. Laying your detection coverage on that map shows exactly where to invest first: the early steps of the attack, where there is still time to stop it.', 'ATT&CK transforme un rapport d’attaque en carte. Superposer votre couverture de détection sur cette carte montre exactement où investir en premier : les premières étapes de l’attaque, quand il est encore temps de l’arrêter.') },
-
-  { type: 'h2', id: 'further', text: b('Going further (optional, after class)', 'Pour aller plus loin (optionnel, après le cours)') },
-  { type: 'p', text: b('The full report has 16 observations. Map the other 8 below, add them to your attack layer, then build the gap layer again.', 'Le rapport complet compte 16 observations. Rattachez les 8 autres ci-dessous, ajoutez-les à votre couche d’attaque, puis reconstruisez la couche des lacunes.') },
-  { type: 'img', src: 'img/p1-1-timeline.jpg', alt: b('Timeline of the 16 observations over two nights, from the VPN exploit at D1 02:14 to encryption at D2 04:32.', 'Chronologie des 16 observations sur deux nuits, de l’exploitation du VPN à J1 02:14 au chiffrement à J2 04:32.'), caption: b('The full intrusion timeline', 'La chronologie complète de l’intrusion') },
-  { type: 'table', head: [b('#', '#'), b('Time', 'Heure'), b('Host', 'Hôte'), b('Observation', 'Observation')],
-    rows: obs.filter(([n]) => !SHORT.includes(n)).map(([n, time, host, en, fr]) => [n, time, host === '35 servers' ? b('35 servers', '35 serveurs') : host, b(en, fr)]) },
-  { type: 'list', items: [
-    b('**Gap report:** write one page for the CISO: bottom line in 2 sentences, your gap layer image, the 5 gaps you would close first (why, telemetry needed, detection idea, effort), quick wins this month vs projects this quarter.', '**Rapport des lacunes :** rédigez une page pour le RSSI : conclusion en 2 phrases, l’image de votre couche des lacunes, les 5 lacunes à combler en premier (pourquoi, télémétrie nécessaire, idée de détection, effort), gains rapides ce mois-ci vs projets ce trimestre.'),
-    b('**ATT&CK v20:** the old Defense Evasion tactic is now split into Stealth and Defense Impairment. For example, Disable or Modify Tools is now T1685; its old ID T1562.001 is revoked.', '**ATT&CK v20 :** l’ancienne tactique Defense Evasion est désormais séparée en Stealth et Defense Impairment. Par exemple, Disable or Modify Tools est maintenant T1685 ; son ancien ID T1562.001 est révoqué.'),
-    b('**Compare with a real group:** open the ATT&CK page of a real group with similar methods and compare it with GRAY OASIS using a third layer (expression `a + c`).', '**Comparer avec un vrai groupe :** ouvrez la page ATT&CK d’un vrai groupe aux méthodes proches et comparez-le avec GRAY OASIS grâce à une troisième couche (expression `a + c`).'),
-  ] },
-  { type: 'question', q: { id: 'p11s-f1', kind: 'table', prompt: b('Optional: the other 8 observations', 'Optionnel : les 8 autres observations'),
-    columns: [b('Observation', 'Observation'), b('Tactic', 'Tactique'), b('Technique ID and name', 'ID et nom de la technique')],
-    rows: 8, rowLabels: ['4', '5', '7', '8', '9', '10', '12', '15'] } },
-  { type: 'h3', text: b('Example detection idea', 'Exemple d’idée de détection') },
-  { type: 'p', text: b('This simplified Sigma-style rule detects a process opening LSASS memory with read rights, the core of observation 6. It needs Sysmon Event ID 10 on servers, which AAL does not collect yet.', 'Cette règle simplifiée de style Sigma détecte un processus qui ouvre la mémoire de LSASS avec des droits de lecture, le cœur de l’observation 6. Elle nécessite l’Event ID 10 de Sysmon sur les serveurs, qu’AAL ne collecte pas encore.') },
-  { type: 'code', lang: 'yaml', title: 'Sigma (simplified)', code: `title: LSASS memory access by unusual process
-logsource: { product: windows, service: sysmon }
-detection:
-  sel:
-    EventID: 10
-    TargetImage|endswith: '\\lsass.exe'
-    GrantedAccess|contains: ['0x1010', '0x1410', '0x1fffff']
-  filter_legit:
-    SourceImage|endswith: ['\\MsMpEng.exe', '\\wazuh-agent.exe']
-  condition: sel and not filter_legit
-level: high
-tags: [attack.credential-access, attack.t1003.001]` },
+  { type: 'h2', id: 'step-5', text: b('Step 5 · Answer two short questions (3 min)', 'Étape 5 · Répondre à deux questions courtes (3 min)') },
+  { type: 'question', q: { id: 'p11s-d1', kind: 'long', prompt: b('Which blind spot would you fix first, and why?', 'Quel angle mort corrigeriez-vous en premier, et pourquoi ?') } },
+  { type: 'question', q: { id: 'p11s-d2', kind: 'long', prompt: b('Answer the CISO in one sentence: would AAL see GRAY OASIS, and when?', 'Répondez au RSSI en une phrase : AAL verrait-elle GRAY OASIS, et quand ?') } },
+  { type: 'question', q: { id: 'p11s-ev', kind: 'evidence', prompt: b('Hand in: your attack layer (.json) and a screenshot of your gap layer.', 'À rendre : votre couche d’attaque (.json) et une capture d’écran de votre couche des lacunes.') } },
+  { type: 'callout', tone: 'checkpoint', title: b('Key idea to remember', 'Idée clé à retenir'), text: b('ATT&CK turns an attack report into a map. Laying your detection coverage on that map shows where to invest first: the early steps of the attack, when there is still time to stop it.', 'ATT&CK transforme un rapport d’attaque en carte. Superposer votre couverture de détection sur cette carte montre où investir en premier : les premières étapes de l’attaque, quand il est encore temps de l’arrêter.') },
   { type: 'h3', text: b('References', 'Références') },
   { type: 'list', items: [
     b('MITRE ATT&CK Enterprise v20: https://attack.mitre.org', 'MITRE ATT&CK Enterprise v20 : https://attack.mitre.org'),

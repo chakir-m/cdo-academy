@@ -4,7 +4,7 @@ import type { Block, L10n } from './types';
 // Keep these guides up to date: every change to the platform updates the matching section here,
 // and the "Last updated" date below.
 
-export const GUIDE_UPDATED = '2026-12-05';
+export const GUIDE_UPDATED = '2026-12-07';
 
 const b = (en: string, fr: string): L10n => ({ en, fr });
 const h2 = (id: string, en: string, fr: string): Block => ({ type: 'h2', id, text: b(en, fr) });
@@ -55,6 +55,7 @@ export const userGuide: GuideSection[] = [
     ),
     h3('Answering', 'Répondre'),
     ol(
+      ['Type your answers. In questions with **drop-down lists**, choose one answer per item: an answer you have used disappears from the other lists, and going back to “Choose…” frees it.', 'Saisissez vos réponses. Dans les questions à **listes déroulantes**, choisissez une réponse par élément : une réponse déjà utilisée disparaît des autres listes, et revenir sur « Choisissez… » la libère.'],
       ['Type your answers. They are saved automatically every few seconds; you can also click **Save draft**.', 'Saisissez vos réponses. Elles sont enregistrées automatiquement toutes les quelques secondes ; vous pouvez aussi cliquer sur **Enregistrer le brouillon**.'],
       ['When you are done, click **Submit** and confirm. After submitting you can no longer edit.', 'Quand vous avez terminé, cliquez sur **Rendre** et confirmez. Après le rendu, vous ne pouvez plus modifier.'],
       ['If the activity shows a closing date, submit before it: after that date it closes.', 'Si l’activité affiche une date de fermeture, rendez avant : après cette date, elle se ferme.'],
@@ -145,6 +146,7 @@ export const adminGuide: GuideSection[] = [
       ['**Dates**: set an opening and a closing date per activity or per Part; it opens and closes by itself.', '**Dates** : fixez une date d’ouverture et de fermeture par activité ou par Partie ; elle s’ouvre et se ferme toute seule.'],
       ['**Per participant**: open or close for one person (wins over the setting for everyone).', '**Par participant** : ouvrir ou fermer pour une personne (prime sur le réglage pour tous).'],
       ['**Correction release**: manual, immediately after submitting, on a date, or when everyone has submitted. **Release whole Part** and **Release whole course** buttons do it in one click.', '**Publication de la correction** : manuelle, juste après le rendu, à une date, ou quand tous ont rendu. Les boutons **Publier toute la Partie** et **Publier tout le cours** le font en un clic.'],
+      ['**See the answers yourself**: open any activity page and click **Show the answers** in the **Answer key** box. The expected answer appears under each question, with the debrief notes. Only you see it; participants get it only when you release the correction.', '**Voir les réponses vous-même** : ouvrez la page d’une activité et cliquez sur **Afficher les réponses** dans l’encadré **Corrigé**. La réponse attendue s’affiche sous chaque question, avec les notes de débriefing. Vous seul la voyez ; les participants ne la reçoivent qu’à la publication de la correction.'],
       ['[Live class view](/admin/live): follow one activity in class: who started, how far, who submitted.', '[Vue en classe](/admin/live) : suivez une activité en classe : qui a commencé, où il en est, qui a rendu.'],
     ),
     warn('“On a date” and “when everyone has submitted” run when your console is open (the free plan has no server).', '« À une date » et « quand tous ont rendu » s’exécutent quand votre console est ouverte (le plan gratuit n’a pas de serveur).'),

@@ -36,7 +36,7 @@ export const courses: Course[] = [
     description: {
       en: 'This intensive five-day program trains cybersecurity professionals to design, operate and lead advanced cyber defense operations. Participants master Blue Team techniques, SOC operations, Zero Trust architecture and incident response, and learn how AI/ML and attacks on IoT/OT and critical infrastructure change the defender’s job, through hands-on labs and real-world attack simulations.',
     },
-    duration: { en: '5 days: Monday, Tuesday and Thursday full days; Wednesday and Friday half days' },
+    duration: { en: '5 days: Monday to Friday, full days' },
     audience: { en: 'Working cybersecurity professionals seeking advanced, practical skills.' },
     prerequisites,
     outcomes: [
@@ -48,9 +48,9 @@ export const courses: Course[] = [
     schedule: [
       { day: { en: 'Monday', fr: 'Lundi' }, title: { en: 'Foundations, MITRE ATT&CK and AI/ML threats' }, moduleIds: ['P1', 'P2'], activityIds: ['P1-1', 'P2-1'] },
       { day: { en: 'Tuesday', fr: 'Mardi' }, title: { en: 'IoT/OT security and defensible network architecture' }, moduleIds: ['P3', 'P4'], activityIds: ['P3-1', 'P4-1', 'P4-2'] },
-      { day: { en: 'Wednesday (half day + lab preparation)', fr: 'Mercredi (demi-journée + préparation du lab)' }, title: { en: 'Zero Trust architecture and IAM, then build the Mini SOC' }, moduleIds: ['P5', 'P7'], activityIds: ['P5-1', 'P5-2', 'P7-3', 'P7-4'] },
+      { day: { en: 'Wednesday', fr: 'Mercredi' }, title: { en: 'Zero Trust architecture and IAM, then build the Mini SOC' }, moduleIds: ['P5', 'P7'], activityIds: ['P5-1', 'P5-2', 'P7-3', 'P7-4'] },
       { day: { en: 'Thursday', fr: 'Jeudi' }, title: { en: 'Blue Team mission and SOC operations' }, moduleIds: ['P6'], activityIds: ['P6-1', 'P6-2', 'P6-3'] },
-      { day: { en: 'Friday (half day + final QCM)', fr: 'Vendredi (demi-journée + QCM final)' }, title: { en: 'Playbooks, Mini SOC capstone and final QCM' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-2', 'P7-5'] },
+      { day: { en: 'Friday (final QCM)', fr: 'Vendredi (QCM final)' }, title: { en: 'Playbooks, Mini SOC capstone and final QCM' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-2', 'P7-5'] },
     ],
     exam: { questions: 40, minutes: 60, passMark: 10 },
   },

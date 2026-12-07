@@ -85,6 +85,8 @@ export type Question =
   | { id: string; kind: 'short'; prompt: L10n; placeholder?: string }
   | { id: string; kind: 'long'; prompt: L10n; hint?: L10n }
   | { id: string; kind: 'evidence'; prompt: L10n }
+  /** One drop-down list per item; an option chosen for one item disappears from the other lists. The answer maps item n to option id. */
+  | { id: string; kind: 'match'; prompt: L10n; items: { n: string; text: L10n }[]; options: { id: string; label: L10n }[]; example?: { n: string; text: L10n; answer: L10n } }
   | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number; /** With rowLabels, columns[0] is the heading of the label column. */ rowLabels?: (string | L10n)[] };
 
 /** Exam question as a participant receives it: no answer field. */

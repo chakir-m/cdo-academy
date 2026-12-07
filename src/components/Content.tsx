@@ -94,6 +94,30 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q:
       <input type="url" className={field} disabled={readOnly} placeholder="https://" value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />
       <div className="mt-1 text-xs text-muted">{t('evidenceHelp')}</div>
     </>);
+    case 'match': {
+      const v = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, string>;
+      const used = new Set(Object.values(v).filter(Boolean));
+      const done = q.items.filter((it) => v[it.n]).length;
+      const set = (n: string, id: string) => { const next = { ...v }; if (id) next[n] = id; else delete next[n]; onChange(next); };
+      const row = (n: string, text: L10n, control: React.ReactNode) => (
+        <li key={n} className="rounded-lg border border-line bg-surface p-3">
+          <div className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white">{n}</span>
+            <div className="min-w-0 flex-1 text-[15px] [overflow-wrap:anywhere]"><RichText text={pick(text)} /></div></div>
+          <div className="mt-2 sm:pl-10">{control}</div>
+        </li>);
+      return wrap(<>
+        <div className="mb-2 text-sm text-muted">{pick({ en: `${done} of ${q.items.length} chosen. A technique you choose disappears from the other lists.`, fr: `${done} sur ${q.items.length} choisies. Une technique choisie disparaît des autres listes.` })}</div>
+        <ol className="space-y-2">
+          {q.example && row(q.example.n, q.example.text, <div className="rounded-lg border border-ok/40 bg-ok-soft/60 px-3 py-2 text-sm"><span className="font-semibold text-ok">{pick({ en: 'Example: ', fr: 'Exemple : ' })}</span>{pick(q.example.answer)}</div>)}
+          {q.items.map((it) => row(it.n, it.text, <>
+            <select className={cx(field, 'text-sm', !v[it.n] && 'text-muted')} disabled={readOnly} value={v[it.n] ?? ''} onChange={(e) => set(it.n, e.target.value)} aria-label={`${pick({ en: 'Observation', fr: 'Observation' })} ${it.n}`}>
+              <option value="">{pick({ en: 'Choose the technique…', fr: 'Choisissez la technique…' })}</option>
+              {q.options.filter((o) => o.id === v[it.n] || !used.has(o.id)).map((o) => <option key={o.id} value={o.id}>{pick(o.label)}</option>)}
+            </select>
+            {v[it.n] && <div className="mt-1 text-xs text-muted sm:hidden">{pick(q.options.find((o) => o.id === v[it.n])?.label ?? { en: '' })}</div>}</>))}
+        </ol>
+      </>);
+    }
     case 'table': {
       const grid = (value as string[][]) ?? [];
       const set = (r: number, c: number, v: string) => {
