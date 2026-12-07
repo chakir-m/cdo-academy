@@ -81,9 +81,9 @@ export const p11Content: Block[] = [
   ] },
   { type: 'step', n: 'A2', title: b('Find a technique and its sub-techniques', 'Trouver une technique et ses sous-techniques'), blocks: [
     { type: 'list', ordered: true, items: [
-      b('Use the magnifier (search & multiselect) and type LSASS. Select T1003.001 LSASS Memory.', 'Utilisez la loupe (search & multiselect) et tapez LSASS. Sélectionnez T1003.001 LSASS Memory.'),
-      b('Close the search panel; right-click the technique → view technique to open its ATT&CK page.', 'Fermez le panneau de recherche ; clic droit sur la technique → view technique pour ouvrir sa page ATT&CK.'),
-      b('Click the small grip on the right of OS Credential Dumping (T1003) to expand its sub-techniques.', 'Cliquez sur la petite poignée à droite de OS Credential Dumping (T1003) pour déplier ses sous-techniques.'),
+      b('Click the small grip on the right of OS Credential Dumping (T1003), in the Credential Access column, to expand its sub-techniques.', 'Cliquez sur la petite poignée à droite de OS Credential Dumping (T1003), dans la colonne Credential Access, pour déplier ses sous-techniques.'),
+      b('Use the magnifier (search & multiselect) and type LSASS. On the T1003.001 LSASS Memory line, click the **select** button (clicking the name alone does nothing). The cell gets a blue outline in the matrix: selected is not colored, colors come later with scores.', 'Utilisez la loupe (search & multiselect) et tapez LSASS. Sur la ligne T1003.001 LSASS Memory, cliquez sur le bouton **select** (cliquer sur le nom seul ne fait rien). La case reçoit un contour bleu dans la matrice : sélectionné n’est pas coloré, les couleurs viennent plus tard avec les scores.'),
+      b('Close the search panel; right-click LSASS Memory → view technique. Its ATT&CK page opens in a new browser tab (allow pop-ups if nothing opens).', 'Fermez le panneau de recherche ; clic droit sur LSASS Memory → view technique. Sa page ATT&CK s’ouvre dans un nouvel onglet (autorisez les pop-ups si rien ne s’ouvre).'),
     ] },
     { type: 'question', q: { id: 'p11-a1', kind: 'short', prompt: b('A-1 · How many tactics (columns) does the Enterprise matrix show?', 'A-1 · Combien de tactiques (colonnes) la matrice Enterprise affiche-t-elle ?') } },
     { type: 'question', q: { id: 'p11-a2', kind: 'long', prompt: b('A-2 · How many sub-techniques does T1003 OS Credential Dumping have? Name two that target Active Directory.', 'A-2 · Combien de sous-techniques compte T1003 OS Credential Dumping ? Citez-en deux qui visent Active Directory.') } },
