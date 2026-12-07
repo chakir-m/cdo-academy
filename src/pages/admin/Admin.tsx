@@ -215,6 +215,7 @@ export function AdminActivities() {
                 </label>
                 <span className="font-mono text-sm font-semibold text-muted">{a.id}</span>
                 <span className="min-w-[12rem] flex-1 text-sm">{pick(a.title)}</span>
+                {a.hasKey && <Link to={`/course/cdo-5day/activity/${a.id}`} className="text-sm font-semibold text-accent hover:underline">{pick({ en: 'View with answers', fr: 'Voir avec les réponses' })}</Link>}
                 <ActivityCounts a={a} />
                 <ReleaseControls a={a} />
                 <ScheduleEditor ids={[a.id]} />
