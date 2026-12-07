@@ -22,8 +22,8 @@ export const activities: Activity[] = [
   {
     id: 'P1-1', moduleId: 'P1', kind: 'lab', mode: 'guided-lab',
     title: { en: 'ATT&CK Navigator: threat-informed defense' },
-    summary: { en: 'Map a 2025–2026 attack to ATT&CK v20, overlay the SOC coverage layer and prioritise the detection gaps.' },
-    time: { en: '90–105 min, teams of 2–3' }, level: { en: 'Beginner to Intermediate' },
+    summary: { en: 'First steps in ATT&CK Navigator: mark a ransomware attack on the ATT&CK matrix, overlay the SOC coverage layer and find the blind spots.' },
+    time: { en: '40 min, teams of 2–3' }, level: { en: 'Beginner' },
     tools: ['ATT&CK Navigator'], files: [f('P1-1/AAL_SOC_coverage_layer.json', '11 KB')], hasKey: true,
     content: p11Content,
   },

@@ -30,7 +30,7 @@ function BlockView({ b, ...x }: { b: Block } & Extra) {
       <div className="my-4 overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-left text-[15px]">
           <thead className="bg-raised"><tr>{b.head.map((h, i) => <th key={i} className="px-3 py-2 font-semibold">{pick(h)}</th>)}</tr></thead>
-          <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className="px-3 py-2 align-top">{typeof c === 'string' ? pickS(c) : pick(c)}</td>)}</tr>)}</tbody>
+          <tbody>{b.rows.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className="px-3 py-2 align-top"><RichText text={typeof c === 'string' ? pickS(c) : pick(c)} /></td>)}</tr>)}</tbody>
         </table>
       </div>
     );
