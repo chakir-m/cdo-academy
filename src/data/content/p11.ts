@@ -43,6 +43,24 @@ const OPTIONS = [
   T('T1685', 'Disable or Modify Tools', 'Defense Impairment', 'switches off the antivirus or the security agent', 'désactive l’antivirus ou l’agent de sécurité'),
 ];
 
+const HINTS: Record<string, L10n> = {
+  '2': b("A new page on a web server that obeys commands: the attacker has planted a backdoor to come back whenever they want.", "Une nouvelle page sur un serveur web qui obéit à des commandes : l’attaquant a installé une porte dérobée pour revenir quand il veut."),
+  '3': b("Look at the program that is started, and how its command is hidden.", "Regardez le programme lancé, et comment sa commande est cachée."),
+  '4': b("The infected server calls the attacker’s server every minute, hidden in ordinary web traffic.", "Le serveur infecté appelle le serveur de l’attaquant chaque minute, caché dans un trafic web ordinaire."),
+  '5': b("`schtasks` creates a task that starts the malware again at every logon, so the attacker stays.", "`schtasks` crée une tâche qui relance le malware à chaque connexion : l’attaquant reste."),
+  '6': b("`lsass.exe` is the Windows process that keeps the passwords in memory. Dumping it means stealing them.", "`lsass.exe` est le processus Windows qui garde les mots de passe en mémoire. Le copier, c’est les voler."),
+  '7': b("The attacker asks the domain who the administrators are: they are exploring accounts.", "L’attaquant demande au domaine qui sont les administrateurs : il explore les comptes."),
+  '8': b("A list of all computers and a ping sweep: the attacker maps the machines of the network.", "Une liste de tous les ordinateurs et un balayage ping : l’attaquant cartographie les machines du réseau."),
+  '9': b("No hacking here: the attacker simply logs in with a real account they stole.", "Pas de piratage ici : l’attaquant se connecte simplement avec un vrai compte volé."),
+  '10': b("`mstsc.exe` is the Windows Remote Desktop client: the attacker moves to another server.", "`mstsc.exe` est le client Bureau à distance de Windows : l’attaquant passe sur un autre serveur."),
+  '11': b("`ADMIN$` is a hidden admin share. The attacker uses it to spread to 35 servers at once.", "`ADMIN$` est un partage d’administration caché. L’attaquant s’en sert pour se propager sur 35 serveurs d’un coup."),
+  '12': b("The attacker switches off the antivirus and the SOC agent before the final blow.", "L’attaquant éteint l’antivirus et l’agent du SOC avant le coup final."),
+  '13': b("7-Zip with a password: the attacker packs the HR and Finance files before stealing them.", "7-Zip avec un mot de passe : l’attaquant regroupe les fichiers RH et Finance avant de les voler."),
+  '14': b("MEGA is an online storage service: the data leaves the company.", "MEGA est un service de stockage en ligne : les données quittent l’entreprise."),
+  '15': b("Shadow copies and recovery mode are how Windows restores files. The attacker removes them.", "Les clichés instantanés et le mode de récupération servent à Windows pour restaurer les fichiers. L’attaquant les supprime."),
+  '16': b("Files renamed and a ransom note: this is the encryption itself.", "Fichiers renommés et note de rançon : c’est le chiffrement lui-même."),
+};
+
 export const p11Content: Block[] = [
   { type: 'h2', id: 'overview', text: b('What you will do (40 min)', 'Ce que vous allez faire (40 min)') },
   { type: 'p', text: b(
@@ -91,10 +109,10 @@ export const p11Content: Block[] = [
   ] },
 
   { type: 'h2', id: 'step-2', text: b('Step 2 · Choose a technique for each attacker action (10 min)', 'Étape 2 · Choisir une technique pour chaque action de l’attaquant (10 min)') },
-  { type: 'p', text: b('Read each observation and ask: what is the attacker trying to do here? Then choose the technique in the list. Each technique is used once, and disappears from the other lists when you choose it. Observation 1 is done for you.', 'Lisez chaque observation et demandez-vous : qu’essaie de faire l’attaquant ici ? Puis choisissez la technique dans la liste. Chaque technique sert une seule fois et disparaît des autres listes quand vous la choisissez. L’observation 1 est faite pour vous.') },
+  { type: 'p', text: b('Read each observation and ask: what is the attacker trying to do here? Use the hint under it if you are stuck. Then choose the technique in the list. Each technique is used once, and disappears from the other lists when you choose it. Observation 1 is done for you.', 'Lisez chaque observation et demandez-vous : qu’essaie de faire l’attaquant ici ? Aidez-vous de l’indice en dessous si vous bloquez. Puis choisissez la technique dans la liste. Chaque technique sert une seule fois et disparaît des autres listes quand vous la choisissez. L’observation 1 est faite pour vous.') },
   { type: 'question', q: { id: 'p11s-b1', kind: 'match', prompt: b('The 16 observations of report CTI-2026-117', 'Les 16 observations du rapport CTI-2026-117'),
     example: { n: obs[0][0], text: b(`**${obs[0][1]} · ${obs[0][2]}**: ${obs[0][3]}`, `**${obs[0][1].replace('D', 'J')} · ${obs[0][2]}** : ${obs[0][4]}`), answer: b('T1190 Exploit Public-Facing Application (Initial Access): the attacker uses a flaw in an internet-facing server to get in.', 'T1190 Exploit Public-Facing Application (Initial Access) : l’attaquant utilise une faille d’un serveur exposé sur internet pour entrer.') },
-    items: obs.slice(1).map(([n, time, host, en, fr]) => ({ n, text: b(`**${time} · ${host}**: ${en}`, `**${time.replace('D', 'J')} · ${host === '35 servers' ? '35 serveurs' : host}** : ${fr}`) })),
+    items: obs.slice(1).map(([n, time, host, en, fr]) => ({ n, hint: HINTS[n], text: b(`**${time} · ${host}**: ${en}`, `**${time.replace('D', 'J')} · ${host === '35 servers' ? '35 serveurs' : host}** : ${fr}`) })),
     options: OPTIONS } },
   { type: 'callout', tone: 'tip', title: b('Not sure?', 'Un doute ?'), text: b('Look at what the action achieves, not at the tool’s name. For example, 7-Zip is just a tool: here it is used to pack the stolen files.', 'Regardez ce que l’action permet d’obtenir, pas le nom de l’outil. Par exemple, 7-Zip n’est qu’un outil : ici, il sert à regrouper les fichiers volés.') },
 

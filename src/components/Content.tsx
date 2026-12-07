@@ -1,5 +1,6 @@
 import type { Block, L10n, Question } from '../data/types';
 import { useI18n } from '../lib/i18n';
+import { Lightbulb } from 'lucide-react';
 import { Callout, RichText, cx } from './ui';
 import { CodeBlock, OutputBlock } from './CodeBlock';
 
@@ -99,10 +100,11 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q:
       const used = new Set(Object.values(v).filter(Boolean));
       const done = q.items.filter((it) => v[it.n]).length;
       const set = (n: string, id: string) => { const next = { ...v }; if (id) next[n] = id; else delete next[n]; onChange(next); };
-      const row = (n: string, text: L10n, control: React.ReactNode) => (
+      const row = (n: string, text: L10n, control: React.ReactNode, hint?: L10n) => (
         <li key={n} className="rounded-lg border border-line bg-surface p-3">
           <div className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white">{n}</span>
-            <div className="min-w-0 flex-1 text-[15px] [overflow-wrap:anywhere]"><RichText text={pick(text)} /></div></div>
+            <div className="min-w-0 flex-1 text-[15px] [overflow-wrap:anywhere]"><RichText text={pick(text)} />
+              {hint && <div className="mt-1.5 flex gap-1.5 text-sm text-muted"><Lightbulb size={15} className="mt-0.5 shrink-0 text-amber-500" aria-hidden /><span><span className="font-semibold">{pick({ en: 'Hint: ', fr: 'Indice : ' })}</span><RichText text={pick(hint)} /></span></div>}</div></div>
           <div className="mt-2 sm:pl-10">{control}</div>
         </li>);
       return wrap(<>
@@ -114,7 +116,7 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q:
               <option value="">{pick({ en: 'Choose the technique…', fr: 'Choisissez la technique…' })}</option>
               {q.options.filter((o) => o.id === v[it.n] || !used.has(o.id)).map((o) => <option key={o.id} value={o.id}>{pick(o.label)}</option>)}
             </select>
-            {v[it.n] && <div className="mt-1 text-xs text-muted sm:hidden">{pick(q.options.find((o) => o.id === v[it.n])?.label ?? { en: '' })}</div>}</>))}
+            {v[it.n] && <div className="mt-1 text-xs text-muted sm:hidden">{pick(q.options.find((o) => o.id === v[it.n])?.label ?? { en: '' })}</div>}</>, it.hint))}
         </ol>
       </>);
     }
