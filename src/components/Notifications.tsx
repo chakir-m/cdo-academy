@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
-import { Award, Bell, BookOpenCheck, CalendarRange, CheckCheck, ClipboardCheck, GraduationCap, Hand, Megaphone, MessageSquareHeart, RotateCcw, Timer, Unlock, UserCheck, UserRound, X } from 'lucide-react';
+import { MessagesSquare, Award, Bell, BookOpenCheck, CalendarRange, CheckCheck, ClipboardCheck, GraduationCap, Hand, Megaphone, MessageSquareHeart, RotateCcw, Timer, Unlock, UserCheck, UserRound, X } from 'lucide-react';
 import { db, PROFESSOR_EMAIL } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
@@ -12,14 +12,29 @@ import type { L10n } from '../data/types';
 import { useAnnouncements, useCalendarItems } from '../pages/Community';
 import { useAnswers } from '../pages/Survey';
 import { cx } from './ui';
+import { useMyChats, useDirectory, useReads, unreadOf, CLASS_ID } from '../lib/chat';
+
+/** Unread chats, as notices (both roles). */
+function useChatNotices(enabled: boolean): Notice[] {
+  const { uid } = useSession();
+  const chats = useMyChats(enabled ? uid : null);
+  const reads = useReads(enabled ? uid : null);
+  const people = useDirectory(enabled);
+  return useMemo(() => unreadOf(chats, reads, uid).map((c) => {
+    const who = people.find((p) => p.id === c.lastFrom)?.name ?? '';
+    const where = c.kind === 'direct' ? '' : c.id === CLASS_ID ? ' · Class' : ` · ${c.name ?? ''}`;
+    return { id: `chat-${c.id}-${c.lastAt?.toMillis()}`, ms: c.lastAt?.toMillis() ?? 0, kind: 'message' as const, title: { en: `${who}${where}`, fr: `${who}${where}` }, body: c.lastText, to: `/messages?c=${c.id}` };
+  }), [chats, reads, uid, people]);
+}
 
 // The bell in the header. Notifications are computed from what is already in the database
 // (nothing extra is stored). "Read" is only the time the bell was last opened, kept in this browser.
 
-type Kind = 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission' | 'correction' | 'attempt' | 'request' | 'profile';
+type Kind = 'message' | 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission' | 'correction' | 'attempt' | 'request' | 'profile';
 export interface Notice { id: string; ms: number; kind: Kind; title: L10n | string; body?: L10n | string; to?: string }
 
 const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
+  message: { I: MessagesSquare, c: 'bg-blue-500/15 text-blue-600 dark:text-blue-300' },
   announcement: { I: Megaphone, c: 'bg-sky-500/15 text-sky-600 dark:text-sky-300' },
   calendar: { I: CalendarRange, c: 'bg-violet-500/15 text-violet-600 dark:text-violet-300' },
   grade: { I: CheckCheck, c: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
@@ -36,7 +51,7 @@ const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
   profile: { I: UserRound, c: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
 };
 /** A stored notice's kind as shown by the bell. */
-const KIND_OF: Record<NoticeDoc['kind'], Kind> = { opened: 'opens', access: 'opens', correction: 'correction', grade: 'grade', 'exam-reset': 'exam', courses: 'profile', attempt: 'attempt', retake: 'exam', profile: 'profile', request: 'request' };
+const KIND_OF: Record<NoticeDoc['kind'], Kind> = { opened: 'opens', access: 'opens', correction: 'correction', grade: 'grade', 'exam-reset': 'exam', courses: 'profile', attempt: 'attempt', retake: 'exam', profile: 'profile', request: 'request', report: 'request' };
 
 const DAY = 86_400_000;
 /** Calendar items show up as a reminder this long before they happen. */
@@ -166,6 +181,8 @@ export function NotificationBell() {
   const { pick, lang } = useI18n();
   const { role, uid } = useSession();
   const live = !DEMO && !!uid;
+  const { hiddenMenus } = useSession();
+  const chatN = useChatNotices(live && !(role === 'participant' && hiddenMenus.messages));
   const part = useParticipantNotices(live && role === 'participant');
   const prof = useProfessorNotices(live && role === 'professor');
   const [seen, setSeen] = useState(() => readSeen(uid));
@@ -173,7 +190,7 @@ export function NotificationBell() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => setSeen(readSeen(uid)), [uid]);
   const now = Date.now();
-  const list = useMemo(() => (role === 'professor' ? prof : part).filter((n) => now - n.ms < KEEP || n.kind === 'registration' || n.kind === 'submission').sort((a, b) => b.ms - a.ms).slice(0, 40), [role, prof, part, now]);
+  const list = useMemo(() => [...(role === 'professor' ? prof : part), ...chatN].filter((n) => now - n.ms < KEEP || n.kind === 'registration' || n.kind === 'submission').sort((a, b) => b.ms - a.ms).slice(0, 40), [role, prof, part, chatN, now]);
   const unread = list.filter((n) => n.ms > seen).length;
   const markRead = () => { const t = Date.now(); setSeen(t); try { localStorage.setItem(`${SEEN}-${uid}`, String(t)); } catch { /* ignore */ } };
   useEffect(() => {

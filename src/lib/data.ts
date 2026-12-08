@@ -113,7 +113,7 @@ export const setAccess = (uids: string[], aid: string, v: boolean | null) => {
 };
 
 // Participant menus the professor can hide: config/ui { hidden: { exam: true, ... } }
-export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate', 'announcements', 'calendar', 'badges', 'survey', 'help'] as const;
+export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate', 'announcements', 'calendar', 'badges', 'survey', 'help', 'messages'] as const;
 export type MenuId = typeof MENU_IDS[number];
 export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
   setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
@@ -280,7 +280,7 @@ export async function archiveCohort(uids: string[], o: { name: string; rule: Rec
 // Notices: events that leave no other trace a participant (or the professor) can read.
 // - notices/{id}  { uid: participant uid | '*' (everyone) | 'prof', kind, text {en, fr}, aid?, to?, from?, at }
 //   The professor writes them for participants; a participant writes only 'prof' notices about themselves.
-export type NoticeKind = 'opened' | 'access' | 'correction' | 'grade' | 'exam-reset' | 'courses' | 'attempt' | 'retake' | 'profile' | 'request';
+export type NoticeKind = 'opened' | 'access' | 'correction' | 'grade' | 'exam-reset' | 'courses' | 'attempt' | 'retake' | 'profile' | 'request' | 'report';
 export interface NoticeDoc { id: string; uid: string; kind: NoticeKind; text: { en: string; fr: string }; aid?: string; to?: string; from?: string; at?: Timestamp }
 const act = (aid: string) => `/course/cdo-5day/activity/${aid}`;
 /** Never blocks the action it follows: a failed notice is simply not shown. */

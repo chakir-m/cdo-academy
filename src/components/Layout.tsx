@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -12,6 +12,9 @@ import { usePendingCount } from '../pages/admin/Registrations';
 import type { MenuId } from '../lib/data';
 import { useSurveyOpen } from '../pages/Survey';
 import { NotificationBell } from './Notifications';
+import { useUnreadChats } from '../pages/Messages';
+import { saveDirectory } from '../lib/chat';
+import { useAuth } from '../lib/auth';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
@@ -50,6 +53,7 @@ const participantNav: NavItem[] = [
   { to: '/exam', key: 'navExam', Icon: Timer , menu: 'exam' },
   { to: '/results', key: 'navResults', Icon: ClipboardCheck , menu: 'results' },
   { to: '/certificate', key: 'navCertificate', Icon: Award , menu: 'certificate' },
+  { to: '/messages', key: 'navMessages', Icon: MessagesSquare, menu: 'messages' },
   { to: '/announcements', key: 'navAnnouncements', Icon: Megaphone, menu: 'announcements' },
   { to: '/calendar', key: 'navCalendar', Icon: CalendarRange, menu: 'calendar' },
   { to: '/badges', key: 'navBadges', Icon: Trophy, menu: 'badges' },
@@ -61,6 +65,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', key: 'navAdminCourses', Icon: BookOpen },
   { to: '/admin/activities', key: 'navAdminActivities', Icon: ListChecks },
   { to: '/admin/live', key: 'navAdminLive', Icon: Radio },
+  { to: '/messages', key: 'navMessages', Icon: MessagesSquare },
   { to: '/admin/announcements', key: 'navAnnouncements', Icon: Megaphone },
   { to: '/admin/calendar', key: 'navCalendar', Icon: CalendarRange },
   { to: '/admin/attendance', key: 'navAdminAttendance', Icon: ClipboardList },
@@ -84,6 +89,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const surveyOpen = useSurveyOpen(!DEMO && role === 'participant' && !hiddenMenus.survey);
   const nav = role === 'professor' ? adminNav : participantNav.filter((n) => (!n.menu || !hiddenMenus[n.menu]) && (!n.survey || surveyOpen));
   const pending = usePendingCount(role === 'professor');
+  const unreadChats = useUnreadChats(!DEMO && !!role && !(role === 'participant' && hiddenMenus.messages)).length;
   return (
     <nav className="flex flex-col gap-6 p-4 text-[15px]" aria-label={t('menu')}>
       <ul className="space-y-0.5">
@@ -91,6 +97,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <li key={to}>
             <NavLink to={to} end onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-2', isActive ? 'bg-brand font-semibold text-white shadow-[0_8px_18px_-10px_rgb(var(--accent)/.9)]' : 'text-muted hover:bg-raised hover:text-ink')}>
               <Icon size={18} aria-hidden /> {t(key)}
+              {to === '/messages' && unreadChats > 0 && <span className="ml-auto rounded-full bg-red-600 px-2 text-xs font-bold text-white tabular-nums" aria-label={`${unreadChats} unread`}>{unreadChats}</span>}
               {to === '/admin/registrations' && pending > 0 && <span className="ml-auto rounded-full bg-red-600 px-2 text-xs font-bold text-white tabular-nums">{pending}</span>}
             </NavLink>
           </li>
@@ -125,8 +132,11 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 export function Layout({ children }: { children: ReactNode }) {
   const { t, pick } = useI18n();
-  const { signOut, userName, role } = useSession();
+  const { signOut, userName, role, uid } = useSession();
   const [open, setOpen] = useState(false);
+  const me = useAuth().profile;
+  // Keep my entry in the Messages directory current, so others can find me before I open Messages.
+  useEffect(() => { if (!DEMO && uid && role && me?.name) void saveDirectory(uid, { name: me.name, organisation: me.organisation, role }); }, [uid, role, me?.name, me?.organisation]);
   const loc = useLocation();
   useEffect(() => { window.scrollTo(0, 0); setOpen(false); }, [loc.pathname]);
   return (

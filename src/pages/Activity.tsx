@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TeamChats } from './Messages';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, RotateCcw, Save, Send, Wrench } from 'lucide-react';
@@ -115,6 +116,7 @@ export default function ActivityPage() {
         <div className="grid gap-8 lg:grid-cols-[1fr_15rem]">
           <div className="min-w-0">
             <DocsCard activityId={a.id} moduleId={a.moduleId} />
+            <TeamChats aid={a.id} />
             {(a.tools.length > 0 || a.files.length > 0) && (
               <div className="mb-6 grid max-w-read gap-4 sm:grid-cols-2">
                 {a.tools.length > 0 && <Card className="p-4"><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Wrench size={16} /> {t('tools')}</div><div className="flex flex-wrap gap-1.5">{a.tools.map((x) => <Chip key={x}>{pickS(x)}</Chip>)}</div></Card>}

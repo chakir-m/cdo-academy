@@ -113,6 +113,19 @@ export const userGuide: GuideSection[] = [
       ['**Course feedback**: at the end, a short anonymous survey (about 3 minutes) appears in the menu and on the dashboard.', '**Évaluation** : à la fin, un court questionnaire anonyme (environ 3 minutes) apparaît dans le menu et sur le tableau de bord.'],
     ),
   ] },
+  { id: 'u-messages', title: b('Messages and team chats', 'Messages et discussions d’équipe'), blocks: [
+    h2('u-messages', 'Messages and team chats', 'Messages et discussions d’équipe'),
+    p('**Messages** (left menu) lets you chat with the professor and the other participants, one to one or in groups. A red number shows unread chats, and new messages also appear in the bell.', '**Messages** (menu de gauche) permet d’échanger avec le professeur et les autres participants, en direct ou en groupe. Un nombre rouge indique les discussions non lues, et les nouveaux messages apparaissent aussi dans la cloche.'),
+    ul(
+      ['**+** starts a private chat with one person. Only the two of you can read it; the professor cannot read chats between participants.', '**+** ouvre une discussion privée avec une personne. Vous seuls pouvez la lire ; le professeur ne lit pas les discussions entre participants.'],
+      ['**New group** (people icon): **private** (only the members you add can read it) or **public** (everyone in the course, including the professor, can read and join it). You can link a group to an activity, or keep it general.', '**Nouveau groupe** (icône personnes) : **privé** (seuls les membres ajoutés peuvent le lire) ou **public** (tout le monde dans le cours, professeur compris, peut le lire et le rejoindre). Vous pouvez lier un groupe à une activité, ou le garder général.'],
+      ['**Team chat**: on an activity page, **+ New team chat** creates a group linked to that activity, and the groups you belong to are listed there.', '**Discussion d’équipe** : sur la page d’une activité, **+ Nouvelle discussion d’équipe** crée un groupe lié à cette activité, et vos groupes y sont listés.'],
+      ['**Class (everyone)** is the public group of the whole course: open it and click **Join this group** to post.', '**Classe (tout le monde)** est le groupe public de tout le cours : ouvrez-le et cliquez sur **Rejoindre ce groupe** pour écrire.'],
+      ['Write and press Enter to send (Shift + Enter for a new line). The smiley adds emojis; the paperclip attaches a file of any type up to **700 KB**. Share bigger files as a link (Drive, OneDrive…).', 'Écrivez et appuyez sur Entrée pour envoyer (Maj + Entrée pour une nouvelle ligne). Le smiley ajoute des émojis ; le trombone joint un fichier de tout type jusqu’à **700 Ko**. Partagez les plus gros par un lien (Drive, OneDrive…).'],
+      ['The line under each chat name says who can read it. The bin deletes your own message; the flag reports a message to the professor (only that message is sent to them).', 'La ligne sous le nom de chaque discussion indique qui peut la lire. La corbeille supprime votre message ; le drapeau signale un message au professeur (seul ce message lui est envoyé).'],
+      ['Group details (settings icon): see the members, leave the group; its creator can rename it, link it to an activity, add or remove members, close or delete it.', 'Détails du groupe (icône réglages) : voir les membres, quitter le groupe ; son créateur peut le renommer, le lier à une activité, ajouter ou retirer des membres, le fermer ou le supprimer.'],
+    ),
+  ] },
   { id: 'u-help', title: b('Help and privacy', 'Aide et confidentialité'), blocks: [
     h2('u-help', 'Help and privacy', 'Aide et confidentialité'),
     ul(
@@ -212,6 +225,16 @@ export const adminGuide: GuideSection[] = [
       ['[Feedback survey](/admin/survey): open it at the end of the course, follow averages, NPS and anonymous comments, export or print. Participants see it (menu and a dashboard banner) only when it is open **and** the Course feedback menu is on in Settings; the banner disappears once they answer.', '[Évaluation](/admin/survey) : ouvrez-la en fin de cours, suivez moyennes, NPS et commentaires anonymes, exportez ou imprimez. Les participants la voient (menu et bandeau du tableau de bord) seulement si elle est ouverte **et** que le menu Évaluation du cours est activé dans les Paramètres ; le bandeau disparaît après leur réponse.'],
       ['[Announcements](/admin/announcements): post, pin, edit or delete messages to the group. Nothing is emailed.', '[Annonces](/admin/announcements) : publiez, épinglez, modifiez ou supprimez des messages au groupe. Rien n’est envoyé par e-mail.'],
       ['[Calendar](/admin/calendar): add sessions, deadlines and events. Activity and exam dates appear by themselves.', '[Calendrier](/admin/calendar) : ajoutez séances, échéances et événements. Les dates des activités et des examens apparaissent d’elles-mêmes.'],
+    ),
+  ] },
+  { id: 'a-messages', title: b('Messages and groups', 'Messages et groupes'), blocks: [
+    h2('a-messages', 'Messages and groups', 'Messages et groupes'),
+    ul(
+      ['[Messages](/messages) works like for participants (see the User guide): private chats, public and private groups, groups linked to an activity, emojis and files up to 700 KB.', '[Messages](/messages) fonctionne comme pour les participants (voir le guide utilisateur) : discussions privées, groupes publics et privés, groupes liés à une activité, émojis et fichiers jusqu’à 700 Ko.'],
+      ['**What you can read**: your own chats, and every public group (including **Class (everyone)**, created when you first open Messages). Chats between participants and private groups you are not in stay private: the security rules do not let you read them, and the participants are told so.', '**Ce que vous pouvez lire** : vos propres discussions, et tous les groupes publics (dont **Classe (tout le monde)**, créé à votre première ouverture de Messages). Les discussions entre participants et les groupes privés dont vous n’êtes pas membre restent privés : les règles de sécurité ne vous permettent pas de les lire, et les participants en sont informés.'],
+      ['**Reports**: a participant can report a message; it reaches your bell with the message text and who wrote it.', '**Signalements** : un participant peut signaler un message ; il arrive dans votre cloche avec le texte et son auteur.'],
+      ['**Moderation**: in a public group, Group details → **Pause their messages** stops a participant from posting anywhere (until you allow them again). You can close, reopen or delete public groups and the groups you are in.', '**Modération** : dans un groupe public, Détails du groupe → **Suspendre ses messages** empêche un participant d’écrire partout (jusqu’à ce que vous le réautorisiez). Vous pouvez fermer, rouvrir ou supprimer les groupes publics et ceux dont vous êtes membre.'],
+      ['Messages is a participant menu you can hide in Settings → Participant menus. Files are stored in the database (free plan): keep them small.', 'Messages est un menu des participants que vous pouvez masquer dans Paramètres → Menus des participants. Les fichiers sont stockés dans la base (offre gratuite) : gardez-les petits.'],
     ),
   ] },
   { id: 'a-data', title: b('Analytics, exports and cohorts', 'Analyses, exports et cohortes'), blocks: [

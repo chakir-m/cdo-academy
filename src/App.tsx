@@ -1,4 +1,5 @@
 import type { MenuId } from './lib/data';
+import MessagesPage from './pages/Messages';
 import ProfilePage from './pages/Profile';
 import { AdminSurvey, SurveyPage } from './pages/Survey';
 import { HelpPage } from './pages/Help';
@@ -47,6 +48,7 @@ function Gate() {
         <Route path="/survey" element={H('survey', <SurveyPage />)} />
         <Route path="/help" element={H('help', <HelpPage />)} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/messages" element={H('messages', <MessagesPage />)} />
         <Route path="/announcements" element={H('announcements', <AnnouncementsPage />)} />
         <Route path="/calendar" element={H('calendar', <CalendarPage />)} />
         <Route path="/badges" element={H('badges', <BadgesPage />)} />

@@ -78,7 +78,7 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate'];
+      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat'];
     }
 
     // private/{id}: the professor's own settings that participants must not read (private/links: every document link,
@@ -273,6 +273,104 @@ service cloud.firestore {
     }
 
     // keys/{activityId}: { url, items, notes }: Drive link to the key and the per-question corrections.
+    // ---------------------------------------------------------------- Messages
+    // directory/{uid}: { name, organisation, role } so people can find each other in Messages. Each person writes their own.
+    // chats/{cid}: { kind: direct | public | private, name?, aid?, members[], createdBy, createdAt, lastAt?, lastText?, lastFrom?, closed? }
+    //   direct chats have the id dm__{uidA}__{uidB} (sorted); public groups are readable by everyone, others by their members only.
+    //   The professor reads only the chats they are a member of, and the public groups.
+    // chats/{cid}/messages/{mid}: { from, text, at, file? { id, name, type, size }, deleted? }
+    // chats/{cid}/files/{fid}: { data (data URL, up to about 700 KB of file), from, at }
+    // chatReads/{uid}: { reads: { cid: time } } when each chat was last read. config/chat: { profUid, muted: { uid: true } }.
+    function chatUser() { return isProfessor() || isApproved(); }
+    function muted() {
+      let c = /databases/$(database)/documents/config/chat;
+      return exists(c) && request.auth.uid in get(c).data.get('muted', {});
+    }
+    function canSeeChat(c) { return c.kind == 'public' || request.auth.uid in c.members; }
+    function validChat(d) {
+      return d.keys().hasOnly(['kind', 'name', 'aid', 'members', 'createdBy', 'createdAt', 'lastAt', 'lastText', 'lastFrom', 'closed'])
+        && d.kind in ['direct', 'public', 'private']
+        && d.members is list && d.members.size() <= 80
+        && (!('name' in d) || (d.name is string && d.name.size() <= 80))
+        && (!('aid' in d) || (d.aid is string && d.aid.size() <= 10))
+        && (!('lastText' in d) || (d.lastText is string && d.lastText.size() <= 140))
+        && (!('closed' in d) || d.closed is bool);
+    }
+    match /directory/{uid} {
+      allow read: if chatUser();
+      allow create, update: if chatUser() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'organisation', 'role', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 100
+        && (!('organisation' in request.resource.data) || (request.resource.data.organisation is string && request.resource.data.organisation.size() <= 120))
+        && request.resource.data.role == (isProfessor() ? 'professor' : 'participant');
+      allow delete: if isProfessor() || (signedIn() && request.auth.uid == uid);
+    }
+    match /chatReads/{uid} {
+      allow read: if chatUser() && request.auth.uid == uid;
+      allow write: if chatUser() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['reads']) && request.resource.data.reads is map;
+    }
+    match /chats/{cid} {
+      allow read: if chatUser() && (resource == null || canSeeChat(resource.data));
+      allow create: if chatUser() && !muted() && validChat(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.kind != 'direct'
+            || (request.resource.data.members.size() == 2
+                && request.resource.data.members[0] < request.resource.data.members[1]
+                && cid == 'dm__' + request.resource.data.members[0] + '__' + request.resource.data.members[1]));
+      allow update: if chatUser() && validChat(request.resource.data)
+        && request.resource.data.kind == resource.data.kind && request.resource.data.createdBy == resource.data.createdBy && (
+          // a message was posted: only the preview changes
+          (request.auth.uid in resource.data.members && !muted() && !resource.data.get('closed', false)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastText', 'lastFrom'])
+            && request.resource.data.lastFrom == request.auth.uid && request.resource.data.lastAt == request.time)
+          // join a public group
+          || (resource.data.kind == 'public' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+            && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet()))
+          // leave a group
+          || (resource.data.kind != 'direct' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+            && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet()))
+          // its creator, or the professor on a group they can see, manages a group
+          || (resource.data.kind != 'direct' && (resource.data.createdBy == request.auth.uid || (isProfessor() && canSeeChat(resource.data)))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'members', 'closed', 'aid'])));
+      allow delete: if chatUser() && resource.data.kind != 'direct'
+        && (resource.data.createdBy == request.auth.uid || (isProfessor() && canSeeChat(resource.data)));
+
+      function theChat() { return get(/databases/$(database)/documents/chats/$(cid)).data; }
+      function canPost() {
+        let c = theChat();
+        return chatUser() && !muted() && request.auth.uid in c.members && !c.get('closed', false);
+      }
+      match /messages/{mid} {
+        allow read: if chatUser() && canSeeChat(theChat());
+        allow create: if canPost()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file'])
+          && request.resource.data.from == request.auth.uid && request.resource.data.at == request.time
+          && request.resource.data.text is string && request.resource.data.text.size() <= 4000
+          && (request.resource.data.text.size() > 0 || 'file' in request.resource.data)
+          && (!('file' in request.resource.data) || (request.resource.data.file is map
+            && request.resource.data.file.keys().hasOnly(['id', 'name', 'type', 'size'])
+            && request.resource.data.file.id is string && request.resource.data.file.id.size() <= 40
+            && request.resource.data.file.name is string && request.resource.data.file.name.size() <= 200
+            && request.resource.data.file.type is string && request.resource.data.file.type.size() <= 100
+            && request.resource.data.file.size is int && request.resource.data.file.size <= 716800));
+        // The author can delete their own message (it stays as "deleted").
+        allow update: if chatUser() && resource.data.from == request.auth.uid
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'deleted'])
+          && request.resource.data.from == resource.data.from && request.resource.data.at == resource.data.at
+          && request.resource.data.deleted == true && request.resource.data.text == '';
+      }
+      match /files/{fid} {
+        allow read: if chatUser() && canSeeChat(theChat());
+        allow create: if canPost()
+          && request.resource.data.keys().hasOnly(['data', 'from', 'at'])
+          && request.resource.data.from == request.auth.uid && request.resource.data.at == request.time
+          && request.resource.data.data is string && request.resource.data.data.size() <= 960000;
+        allow delete: if chatUser() && resource.data.from == request.auth.uid;
+      }
+    }
+
     // notices/{id}: events shown in the notification bell. The professor writes them for one participant (uid),
     // for everyone ('*') or receives them ('prof'); a participant only writes 'prof' notices about themselves.
     function validNotice(d) {
@@ -291,7 +389,7 @@ service cloud.firestore {
       allow create: if validNotice(request.resource.data) && (
         (isProfessor() && request.resource.data.kind in ['opened', 'access', 'correction', 'grade', 'exam-reset', 'courses', 'attempt'] && request.resource.data.uid != 'prof')
         || (isApproved() && request.resource.data.uid == 'prof' && request.resource.data.get('from', '') == request.auth.uid
-            && request.resource.data.kind in ['attempt', 'retake', 'profile', 'request']));
+            && request.resource.data.kind in ['attempt', 'retake', 'profile', 'request', 'report']));
       allow delete: if isProfessor();
     }
 
