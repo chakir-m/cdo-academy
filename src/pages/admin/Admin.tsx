@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, AlertTriangle, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
@@ -301,6 +301,15 @@ export function AdminGrading() {
   const gradeOf = (id: string) => grades.find((g) => g.id === id && (g.attempt ?? 1) === (subOf(id)?.attempt ?? 1));
   const graded = c.submissions.filter((x) => gradeOf(x.id) && c.members.some((m) => m.id === x.uid));
   const list = tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded;
+  // ?s=submissionId (from a notification): open that participant's submission, in whichever tab it is.
+  const [sp] = useSearchParams();
+  const wanted = sp.get('s') ?? '';
+  useEffect(() => {
+    if (!wanted || !subOf(wanted)) return;
+    setSelId(wanted); setTab(gradeOf(wanted) ? 'done' : 'todo');
+    if (window.innerWidth < 1024) setTimeout(() => document.getElementById('grade-detail')?.scrollIntoView({ block: 'start' }), 300);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, !!subOf(wanted)]);
   const item = list.find((x) => x.id === selId) ?? list[0];
   const a = item ? activityById(item.activityId) : undefined;
   const key = useKey(a?.id ?? '-', !!a?.hasKey, null);
@@ -323,7 +332,7 @@ export function AdminGrading() {
           <li key={q.id}><button onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
             <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'released', fr: 'publié' }) : pick({ en: 'not released', fr: 'non publié' })}</>}</div></button></li>); })}</ul></Card>
-        <Card className="min-w-0 p-5">
+        <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
           <GradeForm key={item.id + (item.attempt ?? 1)} proposal={proposal} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />

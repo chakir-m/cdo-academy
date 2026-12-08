@@ -32,8 +32,8 @@ export function ButtonLink({ to, variant = 'primary', className, children }: { t
   );
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx('rounded-2xl border border-line bg-surface shadow-soft', className)}>{children}</div>;
+export function Card({ className, children, id }: { className?: string; children: ReactNode; id?: string }) {
+  return <div id={id} className={cx('rounded-2xl border border-line bg-surface shadow-soft', className)}>{children}</div>;
 }
 
 export function PageHeader({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) {

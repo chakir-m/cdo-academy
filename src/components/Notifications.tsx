@@ -116,7 +116,7 @@ function useProfessorNotices(live: boolean): Notice[] {
       if (!members.some((m) => m.id === s.uid)) continue;
       const g = grades.find((x) => x.id === s.id);
       if (g && (g.attempt ?? 1) === (s.attempt ?? 1)) continue;
-      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: '/admin/grading' });
+      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: `/admin/grading?s=${encodeURIComponent(s.id)}` });
     }
     for (const a of attempts.filter((x) => x.status === 'submitted' && !results.some((r) => r.id === x.id))) {
       if (!members.some((m) => m.id === a.uid)) continue;
