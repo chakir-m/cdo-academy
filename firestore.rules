@@ -264,6 +264,28 @@ service cloud.firestore {
     }
 
     // keys/{activityId}: { url, items, notes }: Drive link to the key and the per-question corrections.
+    // notices/{id}: events shown in the notification bell. The professor writes them for one participant (uid),
+    // for everyone ('*') or receives them ('prof'); a participant only writes 'prof' notices about themselves.
+    function validNotice(d) {
+      return d.keys().hasOnly(['uid', 'kind', 'text', 'aid', 'to', 'from', 'at'])
+        && d.keys().hasAll(['uid', 'kind', 'text', 'at'])
+        && d.uid is string && d.uid.size() <= 128
+        && d.text is map && d.text.keys().hasOnly(['en', 'fr'])
+        && d.text.en is string && d.text.en.size() <= 300 && d.text.fr is string && d.text.fr.size() <= 300
+        && (!('aid' in d) || (d.aid is string && d.aid.size() <= 10))
+        && (!('to' in d) || (d.to is string && d.to.size() <= 200 && d.to.matches('/.*')))
+        && d.at == request.time;
+    }
+    match /notices/{id} {
+      allow read: if isProfessor()
+        || (isApproved() && (resource.data.uid in [request.auth.uid, '*'] || resource.data.get('from', '') == request.auth.uid));
+      allow create: if validNotice(request.resource.data) && (
+        (isProfessor() && request.resource.data.kind in ['opened', 'access', 'correction', 'grade', 'exam-reset', 'courses', 'attempt'] && request.resource.data.uid != 'prof')
+        || (isApproved() && request.resource.data.uid == 'prof' && request.resource.data.get('from', '') == request.auth.uid
+            && request.resource.data.kind in ['attempt', 'retake', 'profile', 'request']));
+      allow delete: if isProfessor();
+    }
+
     match /keys/{aid} {
       allow read: if isProfessor() || (isApproved() && keyReleased(aid));
       allow write: if isProfessor()

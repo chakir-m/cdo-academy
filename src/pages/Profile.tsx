@@ -6,6 +6,7 @@ import { auth, db } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
 import { authMessage, useAuth } from '../lib/auth';
 import { DEMO, useSession } from '../lib/session';
+import { notifyProf } from '../lib/data';
 import { Button, Card, PageHeader, cx } from '../components/ui';
 
 /** My account: my details, my courses, and changing my password. */
@@ -26,7 +27,7 @@ export default function ProfilePage() {
     if (DEMO || !a.user) return;
     if (name.trim().length < 2) { setMsg({ k: 'info', ok: false, t: pick({ en: 'Enter your full name.', fr: 'Saisissez votre nom complet.' }) }); return; }
     setBusy('info');
-    try { await updateDoc(doc(db, 'users', a.user.uid), { name: name.trim(), organisation: org.trim() }); setMsg({ k: 'info', ok: true, t: pick({ en: 'Saved.', fr: 'Enregistré.' }) }); } catch (e) { fail('info', e); }
+    try { await updateDoc(doc(db, 'users', a.user.uid), { name: name.trim(), organisation: org.trim() }); if (name.trim() !== (a.profile?.name ?? '') || org.trim() !== (a.profile?.organisation ?? '')) void notifyProf(a.user.uid, 'profile', { en: `updated their details (${name.trim()}${org.trim() ? `, ${org.trim()}` : ''})`, fr: `a mis à jour ses informations (${name.trim()}${org.trim() ? `, ${org.trim()}` : ''})` }, '/admin/participants'); setMsg({ k: 'info', ok: true, t: pick({ en: 'Saved.', fr: 'Enregistré.' }) }); } catch (e) { fail('info', e); }
     setBusy('');
   };
   const changePw = async () => {

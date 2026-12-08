@@ -10,7 +10,7 @@ import { moduleById } from '../data/courses';
 import { Button, Callout, Card, Chip, EmptyState, Hero, StatusChip, cx } from '../components/ui';
 import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
-import { parseAnswers, saveSubmission, startNewAttempt, useCol, useKey, type Allowance, type HistoryEntry } from '../lib/data';
+import { notifyProf, parseAnswers, saveSubmission, startNewAttempt, useCol, useKey, type Allowance, type HistoryEntry } from '../lib/data';
 import { authMessage } from '../lib/auth';
 import { checkOne, questionsOf, type KeyItem } from '../lib/autocheck';
 
@@ -40,6 +40,7 @@ export default function ActivityPage() {
   const attemptNo = mine?.attempt ?? 1;
   const canRetry = !!allow && mine?.status === 'submitted' && (allow.max === 0 || attemptNo < allow.max);
   const [retryErr, setRetryErr] = useState('');
+  const [asked, setAsked] = useState(false);
   const prof = role === 'professor';
   const [showKey, setShowKey] = useState(false);
   const key = useKey(activityId, (role === 'participant' || prof) && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}|${myGrade?.gradedAt?.toMillis() ?? ''}`);
@@ -155,6 +156,12 @@ export default function ActivityPage() {
                   {retryErr && <div role="alert" className="text-red-600">{retryErr}</div>}</div>
                 {canRetry && mine && <Button onClick={() => { setRetryErr(''); startNewAttempt(mine).catch((e) => setRetryErr(String(e.code ?? e))); }}><RotateCcw size={16} /> {pick({ en: `Start attempt ${attemptNo + 1}`, fr: `Commencer la tentative ${attemptNo + 1}` })}</Button>}
               </Card>)}
+            {role === 'participant' && mine?.status === 'submitted' && !canRetry && uid && (
+              <div className="mb-4 flex max-w-read flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 text-muted">{pick({ en: 'Need to change your answers? Ask the professor for another attempt.', fr: 'Besoin de modifier vos réponses ? Demandez une nouvelle tentative au professeur.' })}</span>
+                <Button variant="secondary" className="py-1" disabled={asked} onClick={() => { setAsked(true); void notifyProf(uid, 'request', { en: `asks for another attempt at ${a.id}`, fr: `demande une nouvelle tentative pour ${a.id}` }, `/admin/grading?s=${encodeURIComponent(mine.id)}`, a.id); }}>
+                  {asked ? pick({ en: 'Request sent', fr: 'Demande envoyée' }) : pick({ en: 'Ask for another attempt', fr: 'Demander une nouvelle tentative' })}</Button>
+              </div>)}
             {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} verdicts={myVerdicts} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (

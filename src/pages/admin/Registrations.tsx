@@ -130,7 +130,7 @@ export function MemberEditor({ m, onDone }: { m: { id: string; name: string; org
   const err = (e: unknown) => setMsg({ ok: false, t: authMessage((e as { code?: string }).code ?? String(e), lang) });
   const save = async () => {
     if (name.trim().length < 2 || cs.length === 0) { setMsg({ ok: false, t: pick({ en: 'A name (2 characters or more) and at least one course are needed.', fr: 'Un nom (2 caractères au moins) et au moins un cours sont nécessaires.' }) }); return; }
-    try { await updateMember(m.id, { name: name.trim(), organisation: org.trim(), courses: cs }, `profile edited (courses ${cs.join(' + ')})`); setMsg({ ok: true, t: pick({ en: 'Saved.', fr: 'Enregistré.' }) }); } catch (e) { err(e); }
+    try { await updateMember(m.id, { name: name.trim(), organisation: org.trim(), courses: cs }, `profile edited (courses ${cs.join(' + ')})`, { courses: m.courses }); setMsg({ ok: true, t: pick({ en: 'Saved.', fr: 'Enregistré.' }) }); } catch (e) { err(e); }
   };
   const reset = async () => {
     if (!window.confirm(pick({ en: `Send a password reset link to ${m.email}?`, fr: `Envoyer un lien de réinitialisation du mot de passe à ${m.email} ?` }))) return;

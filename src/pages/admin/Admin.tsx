@@ -137,7 +137,7 @@ function BulkRelease({ ids, label }: { ids: string[]; label: string }) {
     if (!window.confirm(pick({ en: `Release now, for ${label}: ${keyed.length} correction(s) and ${pending.length} grade(s)? Participants see them at once.`, fr: `Publier maintenant, pour ${label} : ${keyed.length} correction(s) et ${pending.length} note(s) ? Les participants les voient aussitôt.` }))) return;
     setMsg('…');
     try {
-      if (keyed.length) await setRelease({ rule: Object.fromEntries(keyed.map((i) => [i, 'manual' as ReleaseRule])), released: Object.fromEntries(keyed.map((i) => [i, true])) });
+      if (keyed.length) await setRelease({ rule: Object.fromEntries(keyed.map((i) => [i, 'manual' as ReleaseRule])), released: Object.fromEntries(keyed.map((i) => [i, true])) }, release);
       if (pending.length) await releaseGrades(pending.map((g) => g.id));
       setMsg(pick({ en: 'Released', fr: 'Publié' }));
     } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
@@ -170,7 +170,7 @@ function ReleaseControls({ a }: { a: Activity }) {
         </select>
         {rule === 'date' && <input type="datetime-local" defaultValue={local} onBlur={(e) => e.target.value && run(setRelease({ date: { [a.id]: new Date(e.target.value) } }))} aria-label={t('rule_date')} className="rounded-lg border border-line bg-bg px-2 py-1" />}
         {rule === 'all' && <span className={cx('text-xs', released ? 'text-ok' : 'text-muted')}>{released ? pick({ en: 'Released: everyone has submitted', fr: 'Publiée : tout le monde a rendu' }) : pick({ en: 'Released automatically when the last participant submits (while this console is open)', fr: 'Publiée automatiquement quand le dernier participant rend (console ouverte)' })}</span>}
-        {rule === 'manual' && <Button variant={released ? 'ghost' : 'primary'} className="py-1" disabled={!key?.url && !key?.items} onClick={() => run(setRelease({ released: { [a.id]: !released } }))}>
+        {rule === 'manual' && <Button variant={released ? 'ghost' : 'primary'} className="py-1" disabled={!key?.url && !key?.items} onClick={() => run(setRelease({ released: { [a.id]: !released } }, release))}>
           {released ? pick({ en: 'Released · withdraw', fr: 'Publiée · retirer' }) : t('releaseCorrections')}</Button>}
       </>}
       {msg && <span className="text-xs text-muted" role="status">{msg}</span>}

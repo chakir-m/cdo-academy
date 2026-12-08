@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
-import { logged } from './data';
+import { logged, notify, notifyProf } from './data';
 import { courseById } from '../data/courses';
 import type { L10n } from '../data/types';
 
@@ -152,6 +152,7 @@ export async function selfRetake(a: Attempt, r: Result) {
   batch.delete(doc(db, 'results', a.id));
   batch.set(doc(db, 'attempts', a.id), { uid: a.uid, examId: a.examId, answers: {}, status: 'started', startedAt: serverTimestamp(), updatedAt: serverTimestamp(), n: n + 1 });
   await batch.commit();
+  void notifyProf(a.uid, 'retake', { en: `started attempt ${n + 1} of the ${a.examId === 'final' ? 'final exam' : 'diagnostic'}`, fr: `a commencé la tentative ${n + 1} ${a.examId === 'final' ? 'de l’examen final' : 'du diagnostic'}` }, '/admin/exams');
 }
 
 export const startAttempt = (uid: string, examId: ExamId) =>
@@ -174,6 +175,7 @@ export async function resetAttempt(id: string, by: string, attempt?: Attempt, re
   // Retake papers are drawn again too, so a new series never reuses questions already seen.
   for (let n = 2; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(id, n)));
   await logged(batch.commit(), 'exam new attempt', { uid, details: examId });
+  void notify(uid, 'exam-reset', examId === 'final' ? { en: 'You can take the final exam again', fr: 'Vous pouvez repasser l’examen final' } : { en: 'You can take the diagnostic again', fr: 'Vous pouvez repasser le diagnostic' }, { to: '/exam' });
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */

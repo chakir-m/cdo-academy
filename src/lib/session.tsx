@@ -126,7 +126,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const who = members.filter((m) => effectiveOpen(opened, allAccess[m.id], a.id) || submissions.some((x) => x.id === `${m.id}__${a.id}`));
       return who.length > 0 && who.every((m) => submissions.some((x) => x.id === `${m.id}__${a.id}` && x.status === 'submitted'));
     });
-    if (ready.length) void setRelease({ released: Object.fromEntries(ready.map((a) => [a.id, true])) }).catch(() => undefined);
+    if (ready.length) void setRelease({ released: Object.fromEntries(ready.map((a) => [a.id, true])) }, release).catch(() => undefined);
   }, [role, members, submissions, release, opened, allAccess]);
 
   const certCfg = useCertCfg(!DEMO && live);
