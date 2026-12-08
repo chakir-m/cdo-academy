@@ -180,4 +180,9 @@ export const modules: Module[] = [
 ];
 
 export const courseById = (id: string) => courses.find((c) => c.id === id);
+/** Courses a participant is enrolled in (users/{uid}.courses). No list means every course (accounts approved before enrolment existed). */
+export const enrolledCourses = (ids?: string[] | null) => (ids && ids.length ? courses.filter((c) => ids.includes(c.id)) : courses);
+/** Activity ids scheduled in the given courses. */
+export const courseActivityIds = (cs: { schedule: { activityIds: string[] }[] }[]) => new Set(cs.flatMap((c) => c.schedule.flatMap((d) => d.activityIds)));
+export const COURSE_SHORT: Record<string, { en: string; fr: string }> = { 'cdo-5day': { en: '5-day program', fr: 'Programme 5 jours' }, 'cdo-exec': { en: '3-day executive certificate', fr: 'Certificat exécutif 3 jours' } };
 export const moduleById = (id: string) => modules.find((m) => m.id === id);

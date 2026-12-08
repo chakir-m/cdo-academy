@@ -14,7 +14,7 @@ export interface Submission {
   id: string; uid: string; activityId: string; answersJson: string; status: 'draft' | 'submitted';
   updatedAt?: Timestamp; submittedAt?: Timestamp; attempt?: number;
 }
-export interface Member { id: string; name: string; email: string; organisation: string; status: string; createdAt?: Timestamp }
+export interface Member { id: string; name: string; email: string; organisation: string; status: string; createdAt?: Timestamp; courses?: string[] }
 
 export function useDoc<T>(path: string, enabled: boolean): T | undefined {
   const [v, setV] = useState<T | undefined>(undefined);
@@ -113,6 +113,10 @@ export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results'
 export type MenuId = typeof MENU_IDS[number];
 export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
   setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
+
+/** Professor: change a participant's profile (name, organisation, enrolled courses) or approve them with their courses. */
+export const updateMember = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string }, details: string) =>
+  logged(setDoc(doc(db, 'users', uid), { ...data, ...(data.status ? { decidedAt: serverTimestamp() } : {}) }, { merge: true }), 'participant', { uid, details });
 
 // Document links: private/links { slides, docs, off: { slides: {id: true}, docs: {...} }, allOff } is the professor's master copy
 // (professor only). config/links (readable by participants) holds only the links currently shared, so a link that is not

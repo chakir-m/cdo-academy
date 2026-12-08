@@ -23,7 +23,7 @@ export default function ActivityPage() {
   const section = search.get('s');
   useEffect(() => { if (!section) return; const t = setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); return () => clearTimeout(t); }, [section, activityId]);
   const { t, pick, pickS, lang } = useI18n();
-  const { statuses, submissions, uid, role, grades, release } = useSession();
+  const { statuses, submissions, uid, role, grades, release, myActIds } = useSession();
   const a = activityById(activityId);
   const mine = submissions.find((x) => x.activityId === activityId && x.uid === uid);
   const [answers, setAnswers] = useState<Answers>(() => (role === 'participant' ? parseAnswers(mine) : {}));
@@ -62,6 +62,13 @@ export default function ActivityPage() {
   }, [canSave, uid, activityId, answers, mine?.attempt]);
   useEffect(() => { if (!dirty) return; const id = setTimeout(() => void persist(false), 4000); return () => clearTimeout(id); }, [dirty, persist]);
   if (!a) return <Navigate to={`/course/${courseId}`} replace />;
+  if (role === 'participant' && !myActIds.has(a.id)) return (
+    <Card className="mx-auto mt-8 max-w-read p-8 text-center">
+      <Lock className="mx-auto text-muted" size={28} aria-hidden />
+      <div className="mt-3 text-lg font-semibold">{pick({ en: 'This activity is not part of your course', fr: 'Cette activité ne fait pas partie de votre cours' })}</div>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'Ask the professor if you think you should have it.', fr: 'Demandez au professeur si vous pensez devoir y accéder.' })}</p>
+      <Link to="/activities" className="mt-4 inline-block text-sm font-semibold text-accent">{pick({ en: 'My activities', fr: 'Mes activités' })} →</Link>
+    </Card>);
   const m = moduleById(a.moduleId)!;
   const status = statuses[a.id] ?? 'locked';
   const locked = status === 'locked';

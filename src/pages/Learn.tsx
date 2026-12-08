@@ -4,7 +4,7 @@ import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { AnnouncementsBanner, BadgesCard } from './Community';
 import { canStart, useOne, type ExamCfg } from '../lib/exam';
-import { courses, courseById, moduleById, modules } from '../data/courses';
+import { courseActivityIds, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
 import { ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, cx } from '../components/ui';
@@ -67,27 +67,29 @@ function SurveyBanner() {
 
 export function Dashboard() {
   const { t, pick } = useI18n();
-  const { userName, statuses, hiddenMenus } = useSession();
-  const overall = overallProgress(statuses);
-  const next = activities.find((a) => statuses[a.id] === 'in-progress') ?? activities.find((a) => statuses[a.id] === 'available');
-  const pending = activities.filter((a) => ['submitted', 'under-evaluation'].includes(statuses[a.id]));
-  const released = activities.filter((a) => statuses[a.id] === 'corrected');
+  const { userName, statuses, hiddenMenus, myCourses, myActIds } = useSession();
+  const myActs = activities.filter((a) => myActIds.has(a.id));
+  const overall = overallProgress(statuses, myActIds);
+  const next = myActs.find((a) => statuses[a.id] === 'in-progress') ?? myActs.find((a) => statuses[a.id] === 'available');
+  const pending = myActs.filter((a) => ['submitted', 'under-evaluation'].includes(statuses[a.id]));
+  const released = myActs.filter((a) => statuses[a.id] === 'corrected');
   const examCfg = useOne<ExamCfg & { id: string }>(DEMO ? null : 'config/exam');
   const examOpenNow = canStart(examCfg?.final) || canStart(examCfg?.diagnostic);
-  const upcoming = activities.filter((a) => statuses[a.id] === 'locked').slice(0, 3);
-  const doneMods = modules.filter((m) => moduleProgress(m.id, statuses) === 100).length;
+  const upcoming = myActs.filter((a) => statuses[a.id] === 'locked').slice(0, 3);
+  const myMods = modules.filter((m) => myActs.some((a) => a.moduleId === m.id));
+  const doneMods = myMods.filter((m) => moduleProgress(m.id, statuses, myActIds) === 100).length;
   return (
     <>
       <Hero>
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-white/80">{pick(courses[0].title)}</div>
+            <div className="text-sm font-medium text-white/80">{myCourses.map((c) => pick(c.title)).join(' · ')}</div>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{t('hello', { name: userName.split(' ')[0] })} 👋</h1>
             <p className="mt-2 max-w-lg text-white/85">{t('heroText')}</p>
           </div>
           <div className="flex items-center gap-4 rounded-2xl bg-white/15 p-4 backdrop-blur sm:mr-40">
             <ProgressRing value={overall} size={88} light />
-            <div><div className="font-semibold">{t('overallProgress')}</div><div className="text-sm text-white/80">{t('modulesDone', { done: doneMods, total: modules.length })}</div></div>
+            <div><div className="font-semibold">{t('overallProgress')}</div><div className="text-sm text-white/80">{t('modulesDone', { done: doneMods, total: myMods.length })}</div></div>
           </div>
         </div>
       </Hero>
@@ -115,11 +117,11 @@ export function Dashboard() {
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <Card className="p-5 md:col-span-2">
           <div className="mb-4 font-semibold">{t('progressByModule')}</div>
-          <div className="space-y-3">{modules.map((m) => (
+          <div className="space-y-3">{myMods.map((m) => (
             <Link key={m.id} to={`/course/cdo-5day/module/${m.id}`} className="grid grid-cols-[2rem_1fr] items-center gap-3 rounded-lg hover:bg-raised/60 sm:grid-cols-[2rem_14rem_1fr]">
               <PartTile id={m.id} size="sm" />
               <span className="hidden truncate text-sm sm:block">{pick(m.title)}</span>
-              <ProgressBar value={moduleProgress(m.id, statuses)} label={pick(m.title)} />
+              <ProgressBar value={moduleProgress(m.id, statuses, myActIds)} label={pick(m.title)} />
             </Link>))}</div>
         </Card>
         <div className="space-y-4">
@@ -149,11 +151,11 @@ function MiniList({ title, items, icon, tone }: { title: string; items: Activity
 
 export function Courses() {
   const { t, pick } = useI18n();
-  const { statuses } = useSession();
+  const { statuses, myCourses } = useSession();
   return (
     <>
       <PageHeader title={t('navCourses')} />
-      <div className="stagger grid gap-4 md:grid-cols-2">{courses.map((c) => {
+      <div className="stagger grid gap-4 md:grid-cols-2">{myCourses.map((c) => {
         const acts = activities.filter((a) => c.schedule.some((d) => d.activityIds.includes(a.id)));
         const labs = acts.filter((a) => a.kind === 'lab').length;
         return (
@@ -171,8 +173,8 @@ export function Courses() {
               <span className="flex items-center gap-1.5"><CalendarDays size={16} /> {c.schedule.length} {t('statSessions')}</span>
               <span className="flex items-center gap-1.5"><FlaskConical size={16} /> {labs} {t('statLabs')}</span>
             </div>
-            {c.id === 'cdo-5day' && <div className="mt-4"><ProgressBar value={overallProgress(statuses)} /></div>}
-            <div className="mt-auto pt-5"><ButtonLink to={`/course/${c.id}`} variant={c.id === 'cdo-5day' ? 'primary' : 'secondary'}>{t('openCourse')} <ArrowRight size={16} /></ButtonLink></div>
+            <div className="mt-4"><ProgressBar value={overallProgress(statuses, courseActivityIds([c]))} /></div>
+            <div className="mt-auto pt-5"><ButtonLink to={`/course/${c.id}`} variant={c.id === myCourses[0].id ? 'primary' : 'secondary'}>{t('openCourse')} <ArrowRight size={16} /></ButtonLink></div>
             </div>
           </Card>);
       })}</div>
@@ -183,8 +185,8 @@ export function Courses() {
 export function CoursePage() {
   const { courseId = '' } = useParams();
   const { t, pick } = useI18n();
-  const { statuses } = useSession();
-  const c = courseById(courseId);
+  const { statuses, myCourses } = useSession();
+  const c = myCourses.find((x) => x.id === courseId);
   if (!c) return <Navigate to="/courses" replace />;
   const ids = new Set(c.schedule.flatMap((d) => d.activityIds));
   const acts = activities.filter((a) => ids.has(a.id));
@@ -229,7 +231,8 @@ export function CoursePage() {
 export function Programme() {
   const { courseId = '' } = useParams();
   const { t, pick } = useI18n();
-  const c = courseById(courseId);
+  const { myCourses } = useSession();
+  const c = myCourses.find((x) => x.id === courseId) ?? (courseId === 'mine' ? myCourses[0] : undefined);
   if (!c) return <Navigate to="/courses" replace />;
   return (
     <>
@@ -250,6 +253,7 @@ export function Programme() {
 export function ModulePage() {
   const { courseId = 'cdo-5day', moduleId = '' } = useParams();
   const { t, pick, untranslated } = useI18n();
+  const { myActIds } = useSession();
   const m = moduleById(moduleId);
   if (!m) return <Navigate to={`/course/${courseId}`} replace />;
   const toc = m.content ? tocOf(m.content) : [];
@@ -278,7 +282,7 @@ export function ModulePage() {
           <SlidesCard moduleId={m.id} total={m.slides} />
           {m.content && <ContentRenderer blocks={m.content} />}
           <h2 className="mb-3 mt-10 text-[22px] font-semibold">{t('moduleActivities')}</h2>
-          <div className="stagger grid gap-3">{activitiesOf(m.id).map((a) => <ActivityRow key={a.id} a={a} courseId={courseId} />)}</div>
+          <div className="stagger grid gap-3">{activitiesOf(m.id).filter((a) => myActIds.has(a.id)).map((a) => <ActivityRow key={a.id} a={a} courseId={courseId} />)}</div>
         </div>
         {toc.length > 0 && (
           <aside className="hidden lg:block"><div className="sticky top-24"><div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{t('onThisPage')}</div>

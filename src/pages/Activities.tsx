@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { CalendarClock, CheckCheck, Hourglass, ListTodo, Lock } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
-import { courses, modules } from '../data/courses';
-import { activities, activityById } from '../data/activities';
+import { modules } from '../data/courses';
+import { activities as allActivities, activityById } from '../data/activities';
 import type { ActivityKind, ActivityStatus, L10n } from '../data/types';
 import { Card, PageHeader, PartTile, ProgressBar, cx } from '../components/ui';
 import { ActivityRow } from './Learn';
@@ -23,8 +23,9 @@ const GROUPS: { id: Group | 'all'; label: L10n }[] = [
 
 export default function ActivitiesPage() {
   const { t, pick } = useI18n();
-  const { statuses } = useSession();
-  const course = courses[0];
+  const { statuses, myCourses, myActIds } = useSession();
+  const course = myCourses[0];
+  const activities = useMemo(() => allActivities.filter((a) => myActIds.has(a.id)), [myActIds]);
   const dayOf = useMemo(() => {
     const m: Record<string, L10n> = {};
     course.schedule.forEach((d) => d.activityIds.forEach((a) => { m[a] ??= d.day; }));
@@ -46,7 +47,7 @@ export default function ActivitiesPage() {
     ? modules.map((m) => ({ key: m.id, head: <><PartTile id={m.id} size="sm" /> {pick(m.title)}</>, items: shown.filter((a) => a.moduleId === m.id) }))
     : course.schedule.map((d, i) => ({ key: String(i), head: <><span className="grid h-7 w-7 place-items-center rounded-full bg-brand text-xs font-bold text-white">{i + 1}</span> {pick(d.day)} · <span className="font-normal text-muted">{pick(d.title)}</span></>, items: shown.filter((a) => dayOf[a.id] === d.day) }));
   const kinds = [...new Set(activities.map((a) => a.kind))];
-  const sel = 'rounded-lg border border-line bg-surface px-3 py-2 text-sm';
+  const sel = 'rounded-lg border border-line bg-surface max-w-full px-3 py-2 text-sm';
 
   return (
     <>

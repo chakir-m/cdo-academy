@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarClock, AlertTriangle, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
-import { courses, modules } from '../../data/courses';
+import { courseActivityIds, courses, enrolledCourses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
 import { archiveCohort, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
@@ -12,6 +12,7 @@ import { checkImport, runImport, useBank, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
 import { CohortExports } from './Analytics';
 import { AttemptsPanel } from './Attempts';
+import { MemberEditor } from './Registrations';
 import type { Activity } from '../../data/types';
 import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
@@ -506,24 +507,28 @@ export function AdminParticipants() {
   const { access } = useSession();
   const [q, setQ] = useState('');
   const [open, setOpenRow] = useState<string | null>(null);
+  const [mode, setMode] = useState<'acts' | 'edit'>('acts');
+  const toggle = (id: string, md: 'acts' | 'edit') => { if (open === id && mode === md) setOpenRow(null); else { setOpenRow(id); setMode(md); } };
   const rows = c.members.filter((p) => (p.name + ' ' + p.organisation + ' ' + p.email).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <PageHeader title={t('navAdminParticipants')}>{pick({ en: 'Approved participants. New registrations are approved on the Registrations page.', fr: 'Participants validés. Les nouvelles inscriptions se valident dans la page Inscriptions.' })}</PageHeader>
+      <PageHeader title={t('navAdminParticipants')}>{pick({ en: 'Approved participants. New registrations are approved on the Registrations page, where you also choose their course(s). Edit changes the name, organisation and courses, or sends a password reset link.', fr: 'Participants validés. Les nouvelles inscriptions se valident dans la page Inscriptions, où vous choisissez aussi leur(s) cours. Modifier change le nom, l’organisation et les cours, ou envoie un lien de nouveau mot de passe.' })}</PageHeader>
       <div className="mb-4 flex flex-wrap gap-3"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-full max-w-xs rounded-lg border border-line bg-surface px-3 py-2 text-sm" /></div>
       {rows.length === 0 ? <Card className="p-8 text-center text-muted">{pick({ en: 'No approved participant yet.', fr: 'Aucun participant validé pour le moment.' })}</Card> : (
       <Card className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm">
-        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('email')}</th><th className="px-4 py-2">{pick({ en: 'Submitted', fr: 'Rendus' })}</th><th className="px-4 py-2">{t('progress')}</th><th className="px-4 py-2">{pick({ en: 'Access', fr: 'Accès' })}</th></tr></thead>
+        <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('email')}</th><th className="px-4 py-2">{pick({ en: 'Submitted', fr: 'Rendus' })}</th><th className="px-4 py-2">{t('progress')}</th><th className="px-4 py-2">{pick({ en: 'Courses', fr: 'Cours' })}</th><th className="px-4 py-2">{pick({ en: 'Access', fr: 'Accès' })}</th></tr></thead>
         <tbody>{rows.map((m) => {
-          const done = activities.filter((a) => DONE.includes(c.st(m, a.id))).length;
+          const mine = activities.filter((a) => courseActivityIds(enrolledCourses(m.courses)).has(a.id));
+          const done = mine.filter((a) => DONE.includes(c.st(m, a.id))).length;
           return ([
             <tr key={m.id} className="border-t border-line">
               <td className="px-4 py-2 font-medium">{m.name}</td><td className="px-4 py-2 text-muted">{m.organisation}</td><td className="px-4 py-2 text-muted">{m.email}</td>
-              <td className="px-4 py-2 tabular-nums">{done} / {activities.length}</td>
-              <td className="w-48 px-4 py-2"><ProgressBar value={pct(done, activities.length)} /></td>
-              <td className="px-4 py-2"><button onClick={() => setOpenRow(open === m.id ? null : m.id)} aria-expanded={open === m.id} className="whitespace-nowrap rounded-lg px-2 py-1 text-muted hover:bg-raised hover:text-ink">{pick({ en: 'Activities', fr: 'Activités' })}{Object.keys(access[m.id] ?? {}).length > 0 && <span className="ml-1.5 rounded-full bg-accent px-1.5 text-xs font-bold text-white">{Object.keys(access[m.id] ?? {}).length}</span>}</button></td>
+              <td className="px-4 py-2 tabular-nums">{done} / {mine.length}</td>
+              <td className="w-48 px-4 py-2"><ProgressBar value={pct(done, mine.length)} /></td>
+              <td className="px-4 py-2"><div className="flex flex-wrap gap-1">{enrolledCourses(m.courses).map((x) => <span key={x.id} className="whitespace-nowrap rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{x.code}</span>)}</div></td>
+              <td className="px-4 py-2"><div className="flex gap-1"><button onClick={() => toggle(m.id, 'edit')} aria-expanded={open === m.id && mode === 'edit'} className="whitespace-nowrap rounded-lg px-2 py-1 text-muted hover:bg-raised hover:text-ink">{pick({ en: 'Edit', fr: 'Modifier' })}</button><button onClick={() => toggle(m.id, 'acts')} aria-expanded={open === m.id && mode === 'acts'} className="whitespace-nowrap rounded-lg px-2 py-1 text-muted hover:bg-raised hover:text-ink">{pick({ en: 'Activities', fr: 'Activités' })}{Object.keys(access[m.id] ?? {}).length > 0 && <span className="ml-1.5 rounded-full bg-accent px-1.5 text-xs font-bold text-white">{Object.keys(access[m.id] ?? {}).length}</span>}</button></div></td>
             </tr>,
-            open === m.id && <tr key={m.id + '-acc'} className="bg-raised/40"><td colSpan={6} className="px-4 py-2"><MemberAccess m={m} /></td></tr>]);
+            open === m.id && <tr key={m.id + '-acc'} className="bg-raised/40"><td colSpan={7} className="px-4 py-2"><div className="sticky left-4 max-w-[calc(100vw-4.5rem)] md:max-w-none">{mode === 'edit' ? <MemberEditor m={m} /> : <MemberAccess m={m} />}</div></td></tr>]);
         })}</tbody>
       </table></Card>)}
     </>

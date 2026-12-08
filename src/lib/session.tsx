@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EXAMS, autoRelease, useCertCfg, useOne, type ExamCfg } from './exam';
-import type { ActivityStatus, Role } from '../data/types';
+import type { ActivityStatus, Course, Role } from '../data/types';
+import { courseActivityIds, enrolledCourses } from '../data/courses';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
@@ -50,6 +51,9 @@ interface Session {
   allLinksOff: boolean;
   setLinkShared: (kind: LinkKind, id: string, shared: boolean) => Promise<void>;
   setAllLinksOff: (off: boolean) => Promise<void>;
+  /** Courses the signed-in participant is enrolled in (every course for the professor), and their activities. */
+  myCourses: Course[];
+  myActIds: Set<string>;
   /** Firestore data has arrived. */
   loaded: boolean;
 }
@@ -160,14 +164,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const linkShared = useCallback((kind: LinkKind, k: string) => !master.allOff && !master.off?.[kind]?.[k], [master]);
   const shownLinks = useMemo(() => role === 'professor' ? { slides: master.slides ?? {}, docs: master.docs ?? {} } : DEMO ? publicLinks(demoLinks) : { slides: cfgLinks?.slides ?? {}, docs: cfgLinks?.docs ?? {} }, [role, master, demoLinks, cfgLinks]);
 
+  const enrolIds = role === 'participant' && !DEMO ? authState.profile?.courses : undefined;
+  const myCourses = useMemo(() => enrolledCourses(enrolIds), [JSON.stringify(enrolIds)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myActIds = useMemo(() => courseActivityIds(myCourses), [myCourses]);
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
     statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : { ...(ui?.hidden ?? {}), ...(certCfg.enabled ? {} : { certificate: true }) }, schedule: cfgActs?.schedule ?? {},
     slideLinks: shownLinks.slides, setSlideLink,
     docLinks: shownLinks.docs, setDocLink, linkShared, allLinksOff: !!master.allOff, setLinkShared, setAllLinksOff,
+    myCourses, myActIds,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, shownLinks, master, setSlideLink, setDocLink, linkShared, setLinkShared, setAllLinksOff, live, cfgActs, access, ui, certCfg.enabled]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, shownLinks, master, setSlideLink, setDocLink, linkShared, setLinkShared, setAllLinksOff, live, cfgActs, access, ui, certCfg.enabled, myCourses, myActIds]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

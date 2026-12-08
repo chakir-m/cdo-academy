@@ -123,7 +123,7 @@ const KIND: Record<Item['kind'], { l: L10n; c: string }> = {
 /** Everything dated: activity opening and closing dates, exam dates and the professor's own events. */
 export function useCalendarItems(): Item[] {
   const { pick } = useI18n();
-  const { role, schedule, statuses, hiddenMenus } = useSession();
+  const { role, schedule, statuses, hiddenMenus, myActIds } = useSession();
   const live = role !== null;
   const events = useEvents(live);
   const exam = useOne<ExamCfg>(live && !DEMO ? 'config/exam' : null);
@@ -132,7 +132,7 @@ export function useCalendarItems(): Item[] {
     for (const a of activities) {
       const s = schedule[a.id];
       if (!s) continue;
-      if (role === 'participant' && statuses[a.id] === 'locked' && !s.from) continue;
+      if (role === 'participant' && (!myActIds.has(a.id) || (statuses[a.id] === 'locked' && !s.from))) continue;
       const to = `/course/cdo-5day/activity/${a.id}`;
       if (s.from) out.push({ ms: s.from.toMillis(), title: `${a.id} · ${pick(a.title)}`, kind: 'opens', to });
       if (s.until) out.push({ ms: s.until.toMillis(), title: `${a.id} · ${pick(a.title)}`, kind: 'deadline', to });
@@ -147,7 +147,7 @@ export function useCalendarItems(): Item[] {
     }
     for (const ev of events) out.push({ ms: ev.date.toMillis(), title: ev.title, kind: ev.kind, note: ev.note });
     return out.sort((a, b) => a.ms - b.ms);
-  }, [schedule, statuses, role, events, exam, pick, hiddenMenus]);
+  }, [schedule, statuses, role, events, exam, pick, hiddenMenus, myActIds]);
 }
 
 function MonthGrid({ items, month, setMonth }: { items: Item[]; month: Date; setMonth: (d: Date) => void }) {

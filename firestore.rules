@@ -58,9 +58,15 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
 
       allow update: if
+        // The professor approves (with the courses the person is enrolled in), and can correct the name, organisation and courses.
         (isProfessor()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
-          && request.resource.data.status in ['pending', 'approved', 'rejected', 'archived'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'name', 'organisation', 'courses'])
+          && request.resource.data.status in ['pending', 'approved', 'rejected', 'archived']
+          && validName(request.resource.data.name)
+          && validOrg(request.resource.data.organisation)
+          && (!('courses' in request.resource.data) || (request.resource.data.courses is list
+              && request.resource.data.courses.size() <= 2
+              && request.resource.data.courses.hasOnly(['cdo-5day', 'cdo-exec']))))
         || (signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation'])
           && validName(request.resource.data.name)

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, type Timestamp } from 'firebase/firestore';
-import { Check, Loader2, RotateCcw, Search, X } from 'lucide-react';
-import { db, PROFESSOR_EMAIL } from '../../lib/firebase';
+import { Check, KeyRound, Loader2, Pencil, RotateCcw, Search, X } from 'lucide-react';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { courses, COURSE_SHORT } from '../../data/courses';
+import { updateMember } from '../../lib/data';
+import { auth, db, PROFESSOR_EMAIL } from '../../lib/firebase';
 import { useI18n } from '../../lib/i18n';
 import { authMessage, type AccountStatus } from '../../lib/auth';
 import { DEMO } from '../../lib/session';
 import { Button, Card, PageHeader, cx } from '../../components/ui';
 
 // Real registrations from Firestore (users collection). Only the professor can read and change them (see firestore.rules).
-interface Row { id: string; name: string; organisation: string; email: string; status: AccountStatus; createdAt?: Timestamp; decidedAt?: Timestamp }
+interface Row { id: string; name: string; organisation: string; email: string; status: AccountStatus; createdAt?: Timestamp; decidedAt?: Timestamp; courses?: string[] }
 
 /** Number of registrations waiting for approval, for the menu badge. */
 export function usePendingCount(enabled: boolean): number {
@@ -42,9 +45,15 @@ export function AdminRegistrations() {
       (e) => setErr(authMessage(e.code, lang)));
   }, [lang]);
 
-  const decide = async (id: string, status: AccountStatus) => {
+  const [pick2, setPick2] = useState<Record<string, string[]>>({});
+  const [editing, setEditing] = useState('');
+  const chosen = (r: Row) => pick2[r.id] ?? r.courses ?? ['cdo-5day'];
+  const decide = async (id: string, status: AccountStatus, withCourses?: string[]) => {
     setBusy(id);
-    try { await updateDoc(doc(db, 'users', id), { status, decidedAt: serverTimestamp() }); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
+    try {
+      if (withCourses) await updateMember(id, { status, courses: withCourses }, `approved, courses ${withCourses.join(' + ')}`);
+      else await updateDoc(doc(db, 'users', id), { status, decidedAt: serverTimestamp() });
+    } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
     setBusy('');
   };
   const fmt = (t?: Timestamp) => (t ? t.toDate().toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -79,14 +88,68 @@ export function AdminRegistrations() {
             <div className="min-w-[12rem] flex-1">
               <div className="font-semibold">{r.name}{r.organisation && <span className="font-normal text-muted"> · {r.organisation}</span>}</div>
               <div className="text-sm text-muted">{r.email} · {pick({ en: 'registered', fr: 'inscrit le' })} {fmt(r.createdAt)}</div>
+              {r.status === 'approved' && <div className="mt-1 flex flex-wrap gap-1">{(r.courses?.length ? r.courses : courses.map((c) => c.id)).map((c) => <span key={c} className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{pick(COURSE_SHORT[c] ?? { en: c })}</span>)}</div>}
+              {r.status === 'pending' && <CoursePicker value={chosen(r)} onChange={(v) => setPick2({ ...pick2, [r.id]: v })} />}
             </div>
             {busy === r.id ? <Loader2 size={18} className="animate-spin text-muted" /> : <div className="flex flex-wrap gap-2">
-              {r.status !== 'approved' && <Button className="py-1.5" onClick={() => decide(r.id, 'approved')}><Check size={16} /> {pick({ en: 'Approve', fr: 'Valider' })}</Button>}
+              {r.status !== 'approved' && <Button className="py-1.5" disabled={chosen(r).length === 0} onClick={() => decide(r.id, 'approved', chosen(r))}><Check size={16} /> {pick({ en: 'Approve', fr: 'Valider' })}</Button>}
+              {r.status === 'approved' && <Button variant="secondary" className="py-1.5" onClick={() => setEditing(editing === r.id ? '' : r.id)} aria-expanded={editing === r.id}><Pencil size={15} /> {pick({ en: 'Edit', fr: 'Modifier' })}</Button>}
               {r.status !== 'rejected' && <Button variant="secondary" className="py-1.5" onClick={() => decide(r.id, 'rejected')}><X size={16} /> {r.status === 'approved' ? pick({ en: 'Remove access', fr: 'Retirer l’accès' }) : pick({ en: 'Reject', fr: 'Refuser' })}</Button>}
               {r.status !== 'pending' && <Button variant="ghost" className="py-1.5" onClick={() => decide(r.id, 'pending')}><RotateCcw size={15} /> {pick({ en: 'Back to waiting', fr: 'Remettre en attente' })}</Button>}
             </div>}
+            {editing === r.id && <div className="w-full"><MemberEditor m={r} onDone={() => setEditing('')} /></div>}
           </li>))}</ul></Card>
       )}
     </>
   );
+}
+
+/** Tick the course(s) a participant is enrolled in. */
+export function CoursePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const { pick } = useI18n();
+  return (
+    <fieldset className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <legend className="sr-only">{pick({ en: 'Enrolled in', fr: 'Inscrit à' })}</legend>
+      <span className="text-xs font-semibold text-muted">{pick({ en: 'Enrol in:', fr: 'Inscrire à :' })}</span>
+      {courses.map((c) => (
+        <label key={c.id} className="flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" className="accent-[rgb(var(--accent))]" checked={value.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...value, c.id] : value.filter((x) => x !== c.id))} />
+          {pick(COURSE_SHORT[c.id] ?? c.title)}
+        </label>))}
+      {value.length === 0 && <span className="text-xs text-red-600">{pick({ en: 'Choose at least one course.', fr: 'Choisissez au moins un cours.' })}</span>}
+    </fieldset>);
+}
+
+/** Professor: correct a participant's name, organisation and courses, or send them a password reset link. */
+export function MemberEditor({ m, onDone }: { m: { id: string; name: string; organisation: string; email: string; courses?: string[] }; onDone?: () => void }) {
+  const { pick, lang } = useI18n();
+  const [name, setName] = useState(m.name);
+  const [org, setOrg] = useState(m.organisation ?? '');
+  const [cs, setCs] = useState<string[]>(m.courses?.length ? m.courses : courses.map((c) => c.id));
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const err = (e: unknown) => setMsg({ ok: false, t: authMessage((e as { code?: string }).code ?? String(e), lang) });
+  const save = async () => {
+    if (name.trim().length < 2 || cs.length === 0) { setMsg({ ok: false, t: pick({ en: 'A name (2 characters or more) and at least one course are needed.', fr: 'Un nom (2 caractères au moins) et au moins un cours sont nécessaires.' }) }); return; }
+    try { await updateMember(m.id, { name: name.trim(), organisation: org.trim(), courses: cs }, `profile edited (courses ${cs.join(' + ')})`); setMsg({ ok: true, t: pick({ en: 'Saved.', fr: 'Enregistré.' }) }); } catch (e) { err(e); }
+  };
+  const reset = async () => {
+    if (!window.confirm(pick({ en: `Send a password reset link to ${m.email}?`, fr: `Envoyer un lien de réinitialisation du mot de passe à ${m.email} ?` }))) return;
+    try { await sendPasswordResetEmail(auth, m.email); setMsg({ ok: true, t: pick({ en: `Link sent to ${m.email}. They choose the new password themselves.`, fr: `Lien envoyé à ${m.email}. La personne choisit elle-même le nouveau mot de passe.` }) }); } catch (e) { err(e); }
+  };
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-raised/40 p-4 text-sm" data-member-editor>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="font-medium">{pick({ en: 'Full name', fr: 'Nom complet' })}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 font-normal" /></label>
+        <label className="font-medium">{pick({ en: 'Organisation', fr: 'Organisation' })}<input value={org} onChange={(e) => setOrg(e.target.value)} maxLength={120} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 font-normal" /></label>
+      </div>
+      <CoursePicker value={cs} onChange={setCs} />
+      <p className="mt-2 text-xs text-muted">{pick({ en: `Sign-in email: ${m.email} (it cannot be changed here).`, fr: `E-mail de connexion : ${m.email} (il ne peut pas être modifié ici).` })}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button className="py-1.5" onClick={() => void save()}>{pick({ en: 'Save', fr: 'Enregistrer' })}</Button>
+        <Button variant="secondary" className="py-1.5" onClick={() => void reset()}><KeyRound size={15} /> {pick({ en: 'Send a password reset link', fr: 'Envoyer un lien de nouveau mot de passe' })}</Button>
+        {onDone && <Button variant="ghost" className="py-1.5" onClick={onDone}>{pick({ en: 'Close', fr: 'Fermer' })}</Button>}
+      </div>
+      <p className="mt-2 text-xs text-muted">{pick({ en: 'For security, nobody (not even you) can see or type a participant’s password. The link lets them choose a new one.', fr: 'Par sécurité, personne (pas même vous) ne peut voir ou saisir le mot de passe d’un participant. Le lien lui permet d’en choisir un nouveau.' })}</p>
+      {msg && <p role="status" className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red-600')}>{msg.t}</p>}
+    </div>);
 }

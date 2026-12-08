@@ -62,7 +62,7 @@ function useSoon(enabled: boolean): Notice[] {
 }
 
 function useParticipantNotices(live: boolean): Notice[] {
-  const { uid, hiddenMenus: h, grades, schedule, statuses } = useSession();
+  const { uid, hiddenMenus: h, grades, schedule, statuses, myActIds } = useSession();
   const ann = useAnnouncements(live && !h.announcements);
   const soon = useSoon(live && !h.calendar);
   const exam = useOne<ExamCfg>(live ? 'config/exam' : null);
@@ -78,7 +78,7 @@ function useParticipantNotices(live: boolean): Notice[] {
     for (const a of ann) out.push({ id: `ann-${a.id}`, ms: ms(a.at) || now, kind: 'announcement', title: a.title, body: a.body.slice(0, 140), to: '/announcements' });
     out.push(...soon);
     for (const g of grades.filter((x) => x.released)) out.push({ id: `grade-${g.id}-${ms(g.gradedAt)}`, ms: ms(g.gradedAt), kind: 'grade', title: { en: `Your grade for ${g.activityId} is out`, fr: `Votre note pour ${g.activityId} est disponible` }, body: actTitle(g.activityId), to: `/course/cdo-5day/activity/${g.activityId}` });
-    if (!h.activities) for (const a of activities) {
+    if (!h.activities) for (const a of activities.filter((x) => myActIds.has(x.id))) {
       const from = ms(schedule[a.id]?.from);
       if (from && from <= now && statuses[a.id] !== 'locked') out.push({ id: `open-${a.id}-${from}`, ms: from, kind: 'opens', title: { en: `${a.id} is open`, fr: `${a.id} est ouverte` }, body: a.title, to: `/course/cdo-5day/activity/${a.id}` });
     }
@@ -96,7 +96,7 @@ function useParticipantNotices(live: boolean): Notice[] {
     if (survey?.open && mySurvey && !mySurvey.submittedAt) out.push({ id: `survey-${ms(survey.openedAt)}`, ms: ms(survey.openedAt), kind: 'survey', title: { en: 'The course feedback survey is open', fr: 'Le questionnaire d’évaluation est ouvert' }, body: { en: 'About 3 minutes, anonymous.', fr: 'Environ 3 minutes, anonyme.' }, to: '/survey' });
     for (const c of certs) out.push({ id: `cert-${c.id}`, ms: ms(c.issuedAt), kind: 'certificate', title: { en: 'Your certificate is ready', fr: 'Votre certificat est prêt' }, to: '/certificate' });
     return out;
-  }, [live, ann, soon, grades, schedule, statuses, h, exam, attempts, results, survey, mySurvey, certs]);
+  }, [live, ann, soon, grades, schedule, statuses, h, exam, attempts, results, survey, mySurvey, certs, myActIds]);
 }
 
 function useProfessorNotices(live: boolean): Notice[] {

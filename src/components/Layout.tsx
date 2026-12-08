@@ -46,7 +46,7 @@ const participantNav: NavItem[] = [
   { to: '/', key: 'navDashboard', Icon: LayoutDashboard },
   { to: '/courses', key: 'navCourses', Icon: BookOpen , menu: 'courses' },
   { to: '/activities', key: 'navActivities', Icon: ListChecks , menu: 'activities' },
-  { to: '/course/cdo-5day/programme', key: 'navProgramme', Icon: CalendarDays , menu: 'programme' },
+  { to: '/course/mine/programme', key: 'navProgramme', Icon: CalendarDays , menu: 'programme' },
   { to: '/exam', key: 'navExam', Icon: Timer , menu: 'exam' },
   { to: '/results', key: 'navResults', Icon: ClipboardCheck , menu: 'results' },
   { to: '/certificate', key: 'navCertificate', Icon: Award , menu: 'certificate' },
@@ -80,7 +80,7 @@ const adminNav: NavItem[] = [
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t, pick } = useI18n();
-  const { role, statuses, hiddenMenus } = useSession();
+  const { role, statuses, hiddenMenus, myActIds } = useSession();
   const surveyOpen = useSurveyOpen(!DEMO && role === 'participant' && !hiddenMenus.survey);
   const nav = role === 'professor' ? adminNav : participantNav.filter((n) => (!n.menu || !hiddenMenus[n.menu]) && (!n.survey || surveyOpen));
   const pending = usePendingCount(role === 'professor');
@@ -100,8 +100,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div>
           <div className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted">{t('courseOutline')}</div>
           <ul className="space-y-0.5">
-            {modules.map((m) => {
-              const acts = activitiesOf(m.id);
+            {modules.filter((m) => activitiesOf(m.id).some((a) => myActIds.has(a.id))).map((m) => {
+              const acts = activitiesOf(m.id).filter((a) => myActIds.has(a.id));
               const done = acts.filter((a) => ['completed', 'corrected', 'submitted', 'under-evaluation'].includes(statuses[a.id])).length;
               return (
                 <li key={m.id}>
@@ -124,7 +124,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   const { signOut, userName, role } = useSession();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
@@ -140,7 +140,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <TopControls />
             <NotificationBell />
-            <span className="hidden items-center gap-2 text-sm md:flex"><span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-pink-500 text-xs font-bold text-white">{userName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{userName}</span>
+            <Link to="/profile" title={pick({ en: 'My account', fr: 'Mon compte' })} aria-label={pick({ en: 'My account', fr: 'Mon compte' })} className="flex items-center gap-2 rounded-lg p-1 text-sm hover:bg-raised"><span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-pink-500 text-xs font-bold text-white">{userName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><span className="hidden md:inline">{userName}</span></Link>
             <button onClick={signOut} className="rounded-lg p-2 text-muted hover:bg-raised hover:text-ink" aria-label={t('signOut')} title={t('signOut')}><LogOut size={18} /></button>
           </div>
         </div>

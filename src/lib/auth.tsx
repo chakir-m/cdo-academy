@@ -13,7 +13,7 @@ export const PARTICIPANT_EMAIL_VERIFICATION = false;
 // A new participant starts as "pending" and can use the platform only after the professor approves the account.
 
 export type AccountStatus = 'pending' | 'approved' | 'rejected' | 'archived';
-export interface Profile { name: string; organisation: string; email: string; status: AccountStatus }
+export interface Profile { name: string; organisation: string; email: string; status: AccountStatus; courses?: string[] }
 
 interface AuthState {
   ready: boolean;

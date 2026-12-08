@@ -49,7 +49,8 @@ export default function Certificate() {
   const final = useOne<Result>(role === 'participant' && uid ? `results/${uid}__final` : null);
   const { grades } = useSession();
   const cfg = useCertCfg(role !== null);
-  const openActs = activities.filter((a) => statuses[a.id] !== 'locked');
+  const { myActIds } = useSession();
+  const openActs = activities.filter((a) => myActIds.has(a.id) && statuses[a.id] !== 'locked');
   const mineG = grades.filter((g) => g.released && g.uid === uid).map((g) => g.grade);
   const reqs = certRequirements(cfg, { open: openActs.length, done: openActs.filter((a) => DONE.includes(statuses[a.id])).length, final: final?.released ? final : null, attendance: undefined, activityAvg: mineG.length ? Math.round((mineG.reduce((a, b) => a + b, 0) / mineG.length) * 10) / 10 : null });
   return (
