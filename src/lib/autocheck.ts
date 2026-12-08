@@ -12,7 +12,8 @@ export type Check =
   | { type: 'match'; answer: Record<string, string>; accept?: Record<string, string[]> }
   | { type: 'choice'; answer: number | number[] }
   | { type: 'text'; accept: string[] }
-  | { type: 'points'; points: KeyPoint[] };
+  /** need: how many points make a full answer ("give 3 red flags" out of 5 listed); default all. */
+  | { type: 'points'; points: KeyPoint[]; need?: number };
 export type KeyItem = L10n & { check?: Check };
 
 export interface Verdict {
@@ -82,8 +83,10 @@ export function checkOne(q: Question, v: unknown, item?: KeyItem): Verdict {
       const t = norm(asText(v));
       const found: L10n[] = [], missing: L10n[] = [];
       for (const p of ck.points) (p.any.some((a) => hit(t, a)) ? found : missing).push(p.label);
-      const n = ck.points.length;
-      return { score: found.length / n, answered, found, missing, summary: { en: `${found.length} of ${n} key points found`, fr: `${found.length} sur ${n} points clés trouvés` } };
+      const n = ck.points.length, need = Math.min(ck.need ?? n, n);
+      return { score: Math.min(1, found.length / need), answered, found, missing: found.length >= need ? [] : missing, summary: need < n
+        ? { en: `${found.length} key points found (${need} expected, ${n} possible)`, fr: `${found.length} points clés trouvés (${need} attendus, ${n} possibles)` }
+        : { en: `${found.length} of ${n} key points found`, fr: `${found.length} sur ${n} points clés trouvés` } };
     }
   }
 }
@@ -98,11 +101,17 @@ export function propose(qs: Question[], answers: Answers, items: Record<string, 
   let answerable = 0, answered = 0, longWords = 0, longCount = 0;
   for (const q of qs) {
     const v = answers[q.id], vd = verdicts[q.id], ck = items?.[q.id]?.check;
+    if (!vd?.answered && /optional|facultati/i.test(q.prompt.en + ' ' + (q.prompt.fr ?? ''))) continue; // an optional item left empty costs nothing
     answerable++; if (vd?.answered) answered++;
     if (q.kind === 'long' || q.kind === 'table') { if (vd?.answered) { longWords += words(v); longCount++; } }
     if (q.kind === 'evidence') { add('evid', vd?.answered ? 1 : 0, 1); continue; }
     if (!ck) continue;
-    if (ck.type === 'points') {
+    if (ck.type === 'points' && ck.need && ck.need < ck.points.length) {
+      const t = norm(asText(v));
+      const got = vd?.answered ? ck.points.filter((p) => p.any.some((a) => hit(t, a))).length : 0;
+      add(ck.points[0].c ?? 'acc', Math.min(got, ck.need), ck.need);
+      if (got < ck.need) { missing.push(`${short(q.prompt.en)}: ${got} of ${ck.need} expected`); missingFr.push(`${short(q.prompt.fr ?? q.prompt.en)} : ${got} sur ${ck.need} attendus`); }
+    } else if (ck.type === 'points') {
       const t = norm(asText(v));
       for (const p of ck.points) {
         const ok = !!vd?.answered && p.any.some((a) => hit(t, a));
