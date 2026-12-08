@@ -4,7 +4,7 @@ import type { Block, L10n } from './types';
 // Keep these guides up to date: every change to the platform updates the matching section here,
 // and the "Last updated" date below.
 
-export const GUIDE_UPDATED = '2026-12-07';
+export const GUIDE_UPDATED = '2026-12-08';
 
 const b = (en: string, fr: string): L10n => ({ en, fr });
 const h2 = (id: string, en: string, fr: string): Block => ({ type: 'h2', id, text: b(en, fr) });
@@ -155,6 +155,9 @@ export const adminGuide: GuideSection[] = [
     h2('a-grading', 'Grading and attempts', 'Correction et tentatives'),
     ol(
       ['[Grading](/admin/grading) lists submissions oldest first. Open one to see the answers with the instructor key next to them.', '[Correction](/admin/grading) liste les rendus du plus ancien au plus récent. Ouvrez-en un pour voir les réponses avec le corrigé à côté.'],
+      ['Under each answer you see an **automatic check**, then the model answer. Questions with one right answer (drop-down lists, choices, numbers) get ✓ or ✗. Written answers show which **key points** of the model answer were found (word matching only: read the answer, a good one can use other words). Evidence links are only marked as provided or missing: open them yourself.', 'Sous chaque réponse, vous voyez une **vérification automatique**, puis la réponse modèle. Les questions à réponse unique (listes déroulantes, choix, nombres) reçoivent ✓ ou ✗. Les réponses écrites indiquent quels **points clés** de la réponse modèle ont été trouvés (simple recherche de mots : lisez la réponse, une bonne réponse peut utiliser d’autres mots). Les liens de preuve sont seulement marqués fournis ou manquants : ouvrez-les vous-même.'],
+      ['**Proposed marks** at the top give a mark from 0 to 5 for each rubric criterion, with how it was computed. **Use these marks and comment** fills the rubric and a comment listing what is missing. Change anything you want, then save. Nothing is released until you choose to.', 'Les **notes proposées** en haut donnent une note de 0 à 5 pour chaque critère de la grille, avec leur mode de calcul. **Utiliser ces notes et ce commentaire** remplit la grille et un commentaire listant ce qui manque. Modifiez ce que vous voulez, puis enregistrez. Rien n’est publié tant que vous ne le décidez pas.'],
+      ['The checks come from the answer key file (Settings → Answer keys and question bank). Load the newest file to get them. For a careful second reading of written answers, export the submissions (Analytics and exports) and send the file to Claude.', 'Les vérifications viennent du fichier des corrigés (Paramètres → Corrigés et banque de questions). Chargez le fichier le plus récent pour les obtenir. Pour une seconde lecture attentive des réponses écrites, exportez les rendus (Statistiques et exports) et envoyez le fichier à Claude.'],
       ['Score the 4 rubric criteria, add feedback, save. Then release the grade (one by one or all at once).', 'Notez les 4 critères de la grille, ajoutez un commentaire, enregistrez. Puis publiez la note (une par une ou toutes).'],
     ),
     h3('Attempts and history', 'Tentatives et historique'),

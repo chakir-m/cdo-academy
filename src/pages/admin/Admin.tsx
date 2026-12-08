@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, AlertTriangle, ClipboardList, Gauge, Lock, Send as SendIcon, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
+import { CalendarClock, AlertTriangle, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
@@ -15,6 +15,7 @@ import { AttemptsPanel } from './Attempts';
 import type { Activity } from '../../data/types';
 import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
+import { checkOne, propose, questionsOf, type KeyItem, type Proposal } from '../../lib/autocheck';
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : 0);
@@ -301,6 +302,12 @@ export function AdminGrading() {
   const list = tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded;
   const item = list.find((x) => x.id === selId) ?? list[0];
   const a = item ? activityById(item.activityId) : undefined;
+  const key = useKey(a?.id ?? '-', !!a?.hasKey, null);
+  const keyItems = key?.items && Object.keys(key.items).length ? (key.items as Record<string, KeyItem>) : undefined;
+  const answers = useMemo(() => parseAnswers(item), [item]);
+  const qs = useMemo(() => (a?.content ? questionsOf(a.content) : []), [a]);
+  const verdicts = useMemo(() => Object.fromEntries(qs.map((q) => [q.id, checkOne(q, answers[q.id], keyItems?.[q.id])])), [qs, answers, keyItems]);
+  const proposal = useMemo(() => (keyItems ? propose(qs, answers, keyItems, verdicts) : undefined), [qs, answers, keyItems, verdicts]);
   return (
     <>
       <PageHeader title={t('navAdminGrading')}>{pick({ en: 'Grade each submission with the rubric, add a comment, then release it. Participants see nothing until you release.', fr: 'Notez chaque rendu avec la grille, ajoutez un commentaire, puis publiez. Les participants ne voient rien avant la publication.' })}</PageHeader>
@@ -318,10 +325,11 @@ export function AdminGrading() {
         <Card className="min-w-0 p-5">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
-          <GradeForm key={item.id + (item.attempt ?? 1)} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
+          <GradeForm key={item.id + (item.attempt ?? 1)} proposal={proposal} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
           <details className="mt-6 rounded-xl border border-line" open>
             <summary className="cursor-pointer px-4 py-3 font-semibold">{pick({ en: 'Participant’s answers', fr: 'Réponses du participant' })}</summary>
-            <div className="border-t border-line p-4">{a.content && <ContentRenderer key={item.id} blocks={a.content} answers={parseAnswers(item)} readOnly />}</div>
+            <div className="border-t border-line p-4">{keyItems ? <p className="mb-2 text-sm text-muted">{pick({ en: 'Under each answer: the automatic check, then the model answer. Only you see them.', fr: 'Sous chaque réponse : la vérification automatique, puis la réponse modèle. Vous seul les voyez.' })}</p> : a.hasKey ? <p className="mb-2 text-sm text-muted">{pick({ en: 'Load the answer key file in Settings → Answer keys and question bank to see the automatic checks and model answers here.', fr: 'Chargez le fichier des corrigés dans Paramètres → Corrigés et banque de questions pour voir ici les vérifications automatiques et les réponses modèles.' })}</p> : null}
+              {a.content && <ContentRenderer key={item.id} blocks={a.content} answers={answers} readOnly corrections={keyItems} verdicts={keyItems ? verdicts : undefined} />}</div>
           </details>
         </Card>
       </div>)}
@@ -329,7 +337,7 @@ export function AdminGrading() {
   );
 }
 
-function GradeForm({ sub, existing, previous, onSaved, setMsg }: { sub: Submission; existing?: Grade; previous?: Grade; onSaved: () => void; setMsg: (m: string) => void }) {
+function GradeForm({ sub, existing, previous, onSaved, setMsg, proposal }: { sub: Submission; existing?: Grade; previous?: Grade; onSaved: () => void; setMsg: (m: string) => void; proposal?: Proposal }) {
   const { t, pick } = useI18n();
   const rubric = [t('rub1'), t('rub2'), t('rub3'), t('rub4')];
   const [r, setR] = useState<number[]>(existing?.rubric ?? [-1, -1, -1, -1]);
@@ -349,8 +357,18 @@ function GradeForm({ sub, existing, previous, onSaved, setMsg }: { sub: Submissi
       setMsg(released ? pick({ en: 'Saved and released to the participant.', fr: 'Enregistré et publié au participant.' }) : pick({ en: 'Saved. Not visible to the participant yet.', fr: 'Enregistré. Pas encore visible par le participant.' }));
     } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
   };
+  const applyProposal = () => { if (!proposal) return; setR([...proposal.marks]); setTouched(false); setFeedback(pick(proposal.comment)); };
   return (
     <div className="mt-5">
+      {proposal && (
+        <div className="mb-5 rounded-xl border border-accent/40 bg-accent-soft/50 p-4" data-proposal>
+          <div className="flex flex-wrap items-center gap-2"><Sparkles size={16} className="text-accent" aria-hidden /><span className="font-semibold">{pick({ en: 'Proposed marks', fr: 'Notes proposées' })}</span>
+            <span className="rounded-full bg-accent px-2 text-sm font-bold tabular-nums text-accent-ink">{proposal.marks.reduce((x, y) => x + y, 0)}/20</span></div>
+          <ul className="mt-2 space-y-1 text-sm">{rubric.map((label, k) => (
+            <li key={label} className="flex gap-2"><span className="w-6 shrink-0 text-right font-bold tabular-nums">{proposal.marks[k]}</span><span className="min-w-0"><span className="font-medium">{label}</span> <span className="text-muted">· {pick(proposal.basis[k])}</span></span></li>))}</ul>
+          <div className="mt-3 flex flex-wrap items-center gap-3"><Button variant="secondary" onClick={applyProposal}>{pick({ en: 'Use these marks and comment', fr: 'Utiliser ces notes et ce commentaire' })}</Button>
+            <span className="text-xs text-muted">{pick({ en: 'Fills the rubric and the comment below. You can change everything before saving.', fr: 'Remplit la grille et le commentaire ci-dessous. Vous pouvez tout modifier avant d’enregistrer.' })}</span></div>
+        </div>)}
       <div className="font-semibold">{t('rubric')} <span className="text-sm font-normal text-muted">(4 × 5 = 20)</span></div>
       <div className="mt-2 space-y-2">{rubric.map((label, k) => (
         <div key={label} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{label}</span>

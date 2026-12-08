@@ -1,20 +1,21 @@
 import type { Block, L10n, Question } from '../data/types';
 import { useI18n } from '../lib/i18n';
-import { Lightbulb } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Lightbulb, XCircle } from 'lucide-react';
+import type { Verdict } from '../lib/autocheck';
 import { Callout, RichText, cx } from './ui';
 import { CodeBlock, OutputBlock } from './CodeBlock';
 
 export type Answers = Record<string, unknown>;
 /** Released corrections, by question id (from keys/{activityId}.items). */
 export type Corrections = Record<string, L10n>;
-type Extra = { answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean; corrections?: Corrections };
+type Extra = { answers?: Answers; onAnswer?: (id: string, v: unknown) => void; readOnly?: boolean; corrections?: Corrections; verdicts?: Record<string, Verdict> };
 
 export function ContentRenderer({ blocks, ...x }: { blocks: Block[] } & Extra) {
   return <div className="prose-cdo max-w-read">{blocks.map((b, i) => <BlockView key={i} b={b} {...x} />)}</div>;
 }
 
 function BlockView({ b, ...x }: { b: Block } & Extra) {
-  const { answers, onAnswer, readOnly, corrections } = x;
+  const { answers, onAnswer, readOnly, corrections, verdicts } = x;
   const { pick, pickS } = useI18n();
   switch (b.type) {
     case 'h2': return <h2 id={b.id} className="mt-10 mb-3 scroll-mt-24 text-[22px] font-semibold tracking-tight">{pick(b.text)}</h2>;
@@ -59,13 +60,13 @@ function BlockView({ b, ...x }: { b: Block } & Extra) {
         {b.blocks.map((y, i) => <BlockView key={i} b={y} {...x} />)}
       </section>
     );
-    case 'question': return <QuestionBlock q={b.q} value={answers?.[b.q.id]} onChange={(v) => onAnswer?.(b.q.id, v)} readOnly={readOnly} correction={corrections?.[b.q.id]} />;
+    case 'question': return <QuestionBlock q={b.q} value={answers?.[b.q.id]} onChange={(v) => onAnswer?.(b.q.id, v)} readOnly={readOnly} correction={corrections?.[b.q.id]} verdict={verdicts?.[b.q.id]} />;
   }
 }
 
 const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none disabled:opacity-70';
 
-export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q: Question; value: unknown; onChange: (v: unknown) => void; readOnly?: boolean; correction?: L10n }) {
+export function QuestionBlock({ q, value, onChange, readOnly, correction, verdict }: { q: Question; value: unknown; onChange: (v: unknown) => void; readOnly?: boolean; correction?: L10n; verdict?: Verdict }) {
   const { pick, t } = useI18n();
   const label = <div className="mb-2 font-medium"><RichText text={pick(q.prompt)} /></div>;
   const fix = correction && pick(correction) ? (
@@ -73,7 +74,7 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q:
       <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ok">{pick({ en: 'Correction', fr: 'Correction' })}</div>
       <div className="whitespace-pre-line break-words">{pick(correction)}</div>
     </div>) : null;
-  const wrap = (c: React.ReactNode) => <div className="my-4 rounded-xl border border-accent/30 bg-accent-soft/50 p-4">{label}{c}{fix}</div>;
+  const wrap = (c: React.ReactNode) => <div className="my-4 rounded-xl border border-accent/30 bg-accent-soft/50 p-4">{label}{c}{verdict && <VerdictBox v={verdict} />}{fix}</div>;
   switch (q.kind) {
     case 'single':
     case 'multi': {
@@ -144,3 +145,22 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction }: { q:
 /** Headings of a page, for the "On this page" list. */
 type Heading = Extract<Block, { type: 'h2' | 'h3' }>;
 export const tocOf = (blocks: Block[]) => blocks.filter((b): b is Heading => b.type === 'h2' && !!b.id);
+
+/** Automatic check result, shown to the professor on the grading screen, between the answer and the model answer. */
+function VerdictBox({ v }: { v: Verdict }) {
+  const { pick } = useI18n();
+  const tone = v.score === null ? 'none' : v.score >= 1 ? 'ok' : v.score <= 0 ? 'bad' : 'part';
+  const Icon = tone === 'ok' ? CheckCircle2 : tone === 'bad' ? XCircle : CircleDashed;
+  return (
+    <div data-verdict={tone} className={cx('mt-3 rounded-lg border px-3 py-2 text-sm', tone === 'ok' ? 'border-ok/40 bg-ok-soft/60' : tone === 'bad' ? 'border-red-500/40 bg-red-500/10' : tone === 'part' ? 'border-amber-500/40 bg-amber-500/10' : 'border-line bg-surface')}>
+      <div className={cx('flex flex-wrap items-center gap-x-1.5 font-semibold', tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-red-600' : tone === 'part' ? 'text-amber-600' : 'text-muted')}>
+        <Icon size={16} aria-hidden /> <span className="text-xs uppercase tracking-wide">{pick({ en: 'Automatic check', fr: 'Vérification automatique' })}:</span> {pick(v.summary)}
+      </div>
+      {(v.found?.length || v.missing?.length) ? <ul className="mt-1.5 space-y-0.5">
+        {v.found?.map((f, i) => <li key={'f' + i} className="flex gap-1.5"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-ok" aria-label={pick({ en: 'found', fr: 'trouvé' })} />{pick(f)}</li>)}
+        {v.missing?.map((f, i) => <li key={'m' + i} className="flex gap-1.5 text-muted"><XCircle size={14} className="mt-0.5 shrink-0 text-red-500" aria-label={pick({ en: 'missing', fr: 'manquant' })} />{pick(f)}</li>)}
+      </ul> : null}
+      {v.wrong?.length ? <div className="mt-1.5"><div className="text-xs text-muted">{pick({ en: 'To review (number: chosen → expected):', fr: 'À revoir (numéro : choisi → attendu) :' })}</div><ul className="mt-0.5 font-mono text-xs [overflow-wrap:anywhere]">{v.wrong.map((w) => <li key={w}>{w}</li>)}</ul></div> : null}
+      {v.score !== null && tone !== 'ok' && v.found && <div className="mt-1.5 text-xs text-muted">{pick({ en: 'Word matching only: read the answer, it may say the same thing in other words.', fr: 'Simple recherche de mots : lisez la réponse, elle peut dire la même chose autrement.' })}</div>}
+    </div>);
+}
