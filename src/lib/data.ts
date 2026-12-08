@@ -140,6 +140,8 @@ export async function saveLinks(m: LinkMaster, details: string) {
 
 export interface Grade {
   id: string; uid: string; activityId: string; grade: number; rubric: number[]; feedback: string; released: boolean; gradedAt?: Timestamp; attempt?: number;
+  /** The correction (expected answers) is released to this participant only, for this attempt. */
+  correction?: boolean;
 }
 export type ReleaseRule = 'manual' | 'immediate' | 'date' | 'all';
 export interface ReleaseCfg { rule?: Record<string, ReleaseRule>; released?: Record<string, boolean>; date?: Record<string, Timestamp> }
@@ -155,9 +157,9 @@ export function useGrades(uid: string | null, all: boolean): Grade[] {
   return v;
 }
 
-export const saveGrade = (uid: string, activityId: string, g: { grade: number; rubric: number[]; feedback: string; released: boolean; attempt?: number }, previous?: Grade) =>
-  logged(setDoc(doc(db, 'grades', `${uid}__${activityId}`), { uid, activityId, grade: g.grade, rubric: g.rubric, feedback: g.feedback, released: g.released, ...(g.attempt && g.attempt > 1 ? { attempt: g.attempt } : {}), gradedAt: serverTimestamp() }), 'grade', { uid, activityId,
-    details: `${g.grade}/20${g.released ? ', released' : ''}${g.attempt && g.attempt > 1 ? `, attempt ${g.attempt}` : ''}${previous && previous.grade !== g.grade ? ` (was ${previous.grade}/20${(previous.attempt ?? 1) !== (g.attempt ?? 1) ? ` for attempt ${previous.attempt ?? 1}` : ''})` : ''}` });
+export const saveGrade = (uid: string, activityId: string, g: { grade: number; rubric: number[]; feedback: string; released: boolean; attempt?: number; correction?: boolean }, previous?: Grade) =>
+  logged(setDoc(doc(db, 'grades', `${uid}__${activityId}`), { uid, activityId, grade: g.grade, rubric: g.rubric, feedback: g.feedback, released: g.released, correction: !!g.correction, ...(g.attempt && g.attempt > 1 ? { attempt: g.attempt } : {}), gradedAt: serverTimestamp() }), 'grade', { uid, activityId,
+    details: `${g.grade}/20${g.released ? ', released' : ''}${g.correction ? ', correction released' : ''}${g.attempt && g.attempt > 1 ? `, attempt ${g.attempt}` : ''}${previous && previous.grade !== g.grade ? ` (was ${previous.grade}/20${(previous.attempt ?? 1) !== (g.attempt ?? 1) ? ` for attempt ${previous.attempt ?? 1}` : ''})` : ''}` });
 
 export const releaseGrades = (ids: string[]) => logged(Promise.all(ids.map((id) => setDoc(doc(db, 'grades', id), { released: true }, { merge: true }))), 'release grades', { details: `${ids.length} grade(s): ${ids.map((i) => i.split('__')[1]).filter((v, k, a) => a.indexOf(v) === k).join(', ')}` });
 

@@ -230,11 +230,12 @@ service cloud.firestore {
       allow read: if isProfessor()
         || (signedIn() && resource.data.uid == request.auth.uid && resource.data.released == true);
       allow write: if isProfessor()
-        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'grade', 'rubric', 'feedback', 'released', 'gradedAt', 'attempt'])
+        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'grade', 'rubric', 'feedback', 'released', 'gradedAt', 'attempt', 'correction'])
         && request.resource.data.keys().hasAll(['uid', 'activityId', 'grade', 'released'])
         && gid == request.resource.data.uid + '__' + request.resource.data.activityId
         && request.resource.data.grade is number && request.resource.data.grade >= 0 && request.resource.data.grade <= 20
         && request.resource.data.released is bool
+        && (!('correction' in request.resource.data) || request.resource.data.correction is bool)
         && (!('feedback' in request.resource.data) || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 5000))
         && (!('rubric' in request.resource.data) || (request.resource.data.rubric is list && request.resource.data.rubric.size() <= 10));
       allow delete: if isProfessor();
@@ -249,7 +250,17 @@ service cloud.firestore {
       return (rule in ['manual', 'all'] && 'released' in r && aid in r.released && r.released[aid] == true)
         || (rule == 'immediate'
             && get(/databases/$(database)/documents/submissions/$(request.auth.uid + '__' + aid)).data.status == 'submitted')
-        || (rule == 'date' && 'date' in r && aid in r.date && request.time > r.date[aid]);
+        || (rule == 'date' && 'date' in r && aid in r.date && request.time > r.date[aid])
+        || personalKey(aid);
+    }
+    // The professor can also release the correction to one participant, from Grading (grades/{uid}__{aid}.correction),
+    // for the attempt that was graded and only while it stays submitted.
+    function personalKey(aid) {
+      let gp = /databases/$(database)/documents/grades/$(request.auth.uid + '__' + aid);
+      let sp = /databases/$(database)/documents/submissions/$(request.auth.uid + '__' + aid);
+      return exists(gp) && get(gp).data.get('correction', false) == true
+        && exists(sp) && get(sp).data.status == 'submitted'
+        && get(sp).data.get('attempt', 1) == get(gp).data.get('attempt', 1);
     }
 
     // keys/{activityId}: { url, items, notes }: Drive link to the key and the per-question corrections.

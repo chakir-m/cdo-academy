@@ -331,7 +331,7 @@ export function AdminGrading() {
         <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line">{list.map((q) => { const g = gradeOf(q.id); return (
           <li key={q.id}><button onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
-            <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'released', fr: 'publié' }) : pick({ en: 'not released', fr: 'non publié' })}</>}</div></button></li>); })}</ul></Card>
+            <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'grade released', fr: 'note publiée' }) : pick({ en: 'grade not released', fr: 'note non publiée' })}{g.correction && pick({ en: ' · correction released', fr: ' · correction publiée' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
@@ -355,6 +355,11 @@ function GradeForm({ sub, existing, previous, onSaved, setMsg, proposal }: { sub
   const [grade, setGrade] = useState(existing ? String(existing.grade) : '');
   const [touched, setTouched] = useState(!!existing);
   const [feedback, setFeedback] = useState(existing?.feedback ?? '');
+  const [corr, setCorr] = useState(!!existing?.correction);
+  const { release } = useSession();
+  const aid = sub.activityId; const rule = release.rule?.[aid] ?? 'manual';
+  const forAll = rule === 'immediate' || (rule === 'date' && !!release.date?.[aid] && release.date[aid].toMillis() < Date.now()) || (['manual', 'all'].includes(rule) && !!release.released?.[aid]);
+  const hasKey = !!activityById(aid)?.hasKey;
   const shown = touched ? grade : sum !== null ? String(sum) : grade;
   const value = Number(shown.replace(',', '.'));
   const valid = shown.trim() !== '' && !Number.isNaN(value) && value >= 0 && value <= 20;
@@ -363,8 +368,9 @@ function GradeForm({ sub, existing, previous, onSaved, setMsg, proposal }: { sub
     setMsg('…');
     onSaved(); // move to the Graded tab first, so this form stays on screen when the grade arrives
     try {
-      await saveGrade(sub.uid, sub.activityId, { grade: Math.round(value * 10) / 10, rubric: r.map((x) => Math.max(0, x)), feedback: feedback.trim(), released, attempt: sub.attempt ?? 1 }, previous);
-      setMsg(released ? pick({ en: 'Saved and released to the participant.', fr: 'Enregistré et publié au participant.' }) : pick({ en: 'Saved. Not visible to the participant yet.', fr: 'Enregistré. Pas encore visible par le participant.' }));
+      await saveGrade(sub.uid, sub.activityId, { grade: Math.round(value * 10) / 10, rubric: r.map((x) => Math.max(0, x)), feedback: feedback.trim(), released, attempt: sub.attempt ?? 1, correction: corr }, previous);
+      setMsg((released ? pick({ en: 'Saved. The grade is released to the participant.', fr: 'Enregistré. La note est publiée au participant.' }) : pick({ en: 'Saved. The grade is not visible to the participant yet.', fr: 'Enregistré. La note n’est pas encore visible par le participant.' }))
+        + (corr && !forAll ? ' ' + pick({ en: 'The correction is released to this participant.', fr: 'La correction est publiée à ce participant.' }) : ''));
     } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
   };
   const applyProposal = () => { if (!proposal) return; setR([...proposal.marks]); setTouched(false); setFeedback(pick(proposal.comment)); };
@@ -388,9 +394,15 @@ function GradeForm({ sub, existing, previous, onSaved, setMsg, proposal }: { sub
         <label className="text-sm font-medium">{t('grade')} / 20<input value={shown} onChange={(e) => { setGrade(e.target.value); setTouched(true); }} inputMode="decimal" className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
         <label className="text-sm font-medium">{t('comment')}<textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} maxLength={5000} className="mt-1 min-h-[90px] w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
       </div>
+      {hasKey && (forAll
+        ? <p className="mt-4 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{pick({ en: 'The correction of this activity is already released to everyone (Activities page).', fr: 'La correction de cette activité est déjà publiée pour tous (page Activités).' })}</p>
+        : <label className="mt-4 flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm" data-corr>
+            <input type="checkbox" checked={corr} onChange={(e) => setCorr(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" />
+            <span><b>{pick({ en: 'Release the correction to this participant', fr: 'Publier la correction à ce participant' })}</b><span className="block text-muted">{pick({ en: 'They see the expected answers and ✓/✗ under their own answers. Others see nothing until you release the correction for everyone in Activities.', fr: 'Il voit les réponses attendues et ✓/✗ sous ses propres réponses. Les autres ne voient rien tant que vous ne publiez pas la correction pour tous dans Activités.' })}</span></span>
+          </label>)}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button onClick={() => save(true)}>{pick({ en: 'Save and release', fr: 'Enregistrer et publier' })}</Button>
-        <Button variant="secondary" onClick={() => save(false)}>{pick({ en: 'Save without releasing', fr: 'Enregistrer sans publier' })}</Button>
+        <Button onClick={() => save(true)}>{pick({ en: 'Save and release the grade', fr: 'Enregistrer et publier la note' })}</Button>
+        <Button variant="secondary" onClick={() => save(false)}>{pick({ en: 'Save without releasing the grade', fr: 'Enregistrer sans publier la note' })}</Button>
       </div>
       {previous && previous !== existing && (previous.attempt ?? 1) !== (sub.attempt ?? 1) && <p className="mt-2 text-xs text-muted">{pick({ en: `Attempt ${previous.attempt ?? 1} was graded ${previous.grade}/20. Saving replaces it; the earlier grade stays in the activity log.`, fr: `La tentative ${previous.attempt ?? 1} a été notée ${previous.grade}/20. Enregistrer la remplace ; l’ancienne note reste dans le journal des actions.` })}</p>}
       <AttemptsPanel uid={sub.uid} activityId={sub.activityId} sub={sub} grade={existing ?? previous} onDone={setMsg} />

@@ -42,7 +42,7 @@ export default function ActivityPage() {
   const [retryErr, setRetryErr] = useState('');
   const prof = role === 'professor';
   const [showKey, setShowKey] = useState(false);
-  const key = useKey(activityId, (role === 'participant' || prof) && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}`);
+  const key = useKey(activityId, (role === 'participant' || prof) && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}|${myGrade?.gradedAt?.toMillis() ?? ''}`);
   const keyUrl = key?.url ?? '';
   const keyItems = key?.items && Object.keys(key.items).length ? key.items : undefined;
   // The professor sees the key only when they open it; participants only once it is released (the rules decide).
