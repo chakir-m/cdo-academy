@@ -33,7 +33,7 @@ export default function ActivityPage() {
   const [saveErr, setSaveErr] = useState('');
   const [confirm, setConfirm] = useState(false);
   const loadedFor = useRef<string | null>(null);
-  const myGrade = role === 'participant' ? grades.find((g) => g.activityId === activityId && g.released && (g.attempt ?? 1) === (mine?.attempt ?? 1)) : undefined;
+  const myGrade = role === 'participant' ? grades.find((g) => g.activityId === activityId && g.released && mine?.status === 'submitted' && (g.attempt ?? 1) === (mine?.attempt ?? 1)) : undefined;
   const allowances = useCol<Allowance>('allowance', role === 'participant' && !!uid, uid);
   const myHistory = useCol<HistoryEntry>('history', role === 'participant' && !!uid, uid).filter((h) => h.activityId === activityId);
   const allow = allowances.find((x) => x.activityId === activityId);
@@ -43,7 +43,7 @@ export default function ActivityPage() {
   const [asked, setAsked] = useState(false);
   const prof = role === 'professor';
   const [showKey, setShowKey] = useState(false);
-  const key = useKey(activityId, (role === 'participant' || prof) && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}|${myGrade?.gradedAt?.toMillis() ?? ''}`);
+  const key = useKey(activityId, (role === 'participant' || prof) && !!activityById(activityId)?.hasKey, `${statuses[activityId]}|${JSON.stringify(release)}|${myGrade?.gradedAt?.toMillis() ?? ''}|${allow?.max ?? ''}|${mine?.status ?? ''}`);
   const keyUrl = key?.url ?? '';
   const keyItems = key?.items && Object.keys(key.items).length ? key.items : undefined;
   // The professor sees the key only when they open it; participants only once it is released (the rules decide).

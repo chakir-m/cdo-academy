@@ -253,6 +253,15 @@ service cloud.firestore {
         || (rule == 'date' && 'date' in r && aid in r.date && request.time > r.date[aid])
         || personalKey(aid);
     }
+    // Never while my own work on it is open again: reopened, or a new attempt started (draft),
+    // or more attempts are still allowed to me (I could see the answers, then submit again).
+    function keyBlocked(aid) {
+      let sp = /databases/$(database)/documents/submissions/$(request.auth.uid + '__' + aid);
+      let ap = /databases/$(database)/documents/allowance/$(request.auth.uid + '__' + aid);
+      let n = exists(sp) ? get(sp).data.get('attempt', 1) : 1;
+      return (exists(sp) && get(sp).data.status != 'submitted')
+        || (exists(ap) && (get(ap).data.max == 0 || n < get(ap).data.max));
+    }
     // The professor can also release the correction to one participant, from Grading (grades/{uid}__{aid}.correction),
     // for the attempt that was graded and only while it stays submitted.
     function personalKey(aid) {
@@ -287,7 +296,7 @@ service cloud.firestore {
     }
 
     match /keys/{aid} {
-      allow read: if isProfessor() || (isApproved() && keyReleased(aid));
+      allow read: if isProfessor() || (isApproved() && keyReleased(aid) && !keyBlocked(aid));
       allow write: if isProfessor()
         && request.resource.data.keys().hasOnly(['url', 'items', 'notes'])
         && (!('url' in request.resource.data) || (request.resource.data.url is string

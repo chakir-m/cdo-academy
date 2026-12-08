@@ -226,11 +226,15 @@ export async function profAction(sub: Submission, action: 'reopen' | 'reset' | '
     uid: sub.uid, activityId: sub.activityId, attempt: attemptOf(sub), answersJson: sub.answersJson, status: sub.status,
     ...(sub.submittedAt ? { submittedAt: sub.submittedAt } : {}), ...(grade ? { grade: grade.grade } : {}), action, by, at: serverTimestamp(),
   });
-  if (action === 'reopen') await setDoc(doc(db, 'submissions', sub.id), { status: 'draft' }, { merge: true });
+  if (action === 'reopen') {
+    await setDoc(doc(db, 'submissions', sub.id), { status: 'draft' }, { merge: true });
+    // Reopened work is not finished: its grade and its personal correction are withdrawn until it is graded again.
+    if (grade) await setDoc(doc(db, 'grades', grade.id), { released: false, correction: false }, { merge: true });
+  }
   else { await deleteDoc(doc(db, 'submissions', sub.id)); if (grade) await deleteDoc(doc(db, 'grades', grade.id)); }
   await audit(by, action, { uid: sub.uid, activityId: sub.activityId, details: `attempt ${attemptOf(sub)}${grade ? `, grade ${grade.grade}/20 kept in history` : ''}` });
   const a = sub.activityId;
-  void notifyAct(sub.uid, 'attempt', a, action === 'reopen' ? { en: `${a} was reopened: you can edit and submit again`, fr: `${a} a été rouverte : vous pouvez modifier et rendre à nouveau` }
+  void notifyAct(sub.uid, 'attempt', a, action === 'reopen' ? { en: `${a} was reopened: you can edit and submit again. Its grade and correction are hidden until it is graded again.`, fr: `${a} a été rouverte : vous pouvez modifier et rendre à nouveau. Sa note et sa correction sont masquées jusqu’à la nouvelle correction.` }
     : action === 'reset' ? { en: `${a} was reset: you can start again`, fr: `${a} a été réinitialisée : vous pouvez recommencer` }
     : { en: `Your submission of ${a} was cancelled by the professor`, fr: `Votre rendu de ${a} a été annulé par le professeur` });
 }
