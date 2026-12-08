@@ -189,6 +189,9 @@ export interface Allowance { id: string; uid: string; activityId: string; max: n
 export interface HistoryEntry { id: string; uid: string; activityId: string; attempt: number; answersJson: string; status: string; submittedAt?: Timestamp; grade?: number; action: 'new-attempt' | 'reopen' | 'reset' | 'invalidate'; by: string; at?: Timestamp }
 export interface LogEntry { id: string; at?: Timestamp; by: string; action: string; uid?: string; activityId?: string; details?: string }
 export const attemptOf = (x?: { attempt?: number }) => x?.attempt ?? 1;
+/** A grade still applies to a submission: same attempt, and given after it was (re)submitted. A reopened then resubmitted work needs grading again. */
+export const gradeIsCurrent = (g: { attempt?: number; gradedAt?: Timestamp } | undefined, s: { attempt?: number; submittedAt?: Timestamp } | undefined) =>
+  !!g && !!s && attemptOf(g) === attemptOf(s) && (!g.gradedAt || !s.submittedAt || g.gradedAt.toMillis() >= s.submittedAt.toMillis());
 
 export function useCol<T>(name: string, enabled: boolean, uid?: string | null): T[] {
   const [v, setV] = useState<T[]>([]);

@@ -6,7 +6,7 @@ import { db, PROFESSOR_EMAIL } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { canStart, useMine, useOne, type Attempt, type Certificate, type ExamCfg, type Result } from '../lib/exam';
-import { useDoc, useNotices, type NoticeDoc } from '../lib/data';
+import { gradeIsCurrent, useDoc, useNotices, type NoticeDoc } from '../lib/data';
 import { activities } from '../data/activities';
 import type { L10n } from '../data/types';
 import { useAnnouncements, useCalendarItems } from '../pages/Community';
@@ -145,8 +145,8 @@ function useProfessorNotices(live: boolean): Notice[] {
     for (const s of submissions.filter((x) => x.status === 'submitted')) {
       if (!members.some((m) => m.id === s.uid)) continue;
       const g = grades.find((x) => x.id === s.id);
-      if (g && (g.attempt ?? 1) === (s.attempt ?? 1)) continue;
-      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: `/admin/grading?s=${encodeURIComponent(s.id)}` });
+      if (gradeIsCurrent(g, s)) continue;
+      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}-${ms(s.submittedAt)}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: `/admin/grading?s=${encodeURIComponent(s.id)}` });
     }
     for (const a of attempts.filter((x) => x.status === 'submitted' && !results.some((r) => r.id === x.id))) {
       if (!members.some((m) => m.id === a.uid)) continue;

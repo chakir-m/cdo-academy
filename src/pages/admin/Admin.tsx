@@ -6,7 +6,7 @@ import { useSession } from '../../lib/session';
 import { courseActivityIds, courses, enrolledCourses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { archiveCohort, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, useBank, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
@@ -129,10 +129,10 @@ const RULES: ReleaseRule[] = ['manual', 'immediate', 'date', 'all'];
 /** One click: release every correction and every grade of a Part, or of the whole course. */
 function BulkRelease({ ids, label }: { ids: string[]; label: string }) {
   const { pick } = useI18n();
-  const { grades, release } = useSession();
+  const { grades, release, submissions } = useSession();
   const [msg, setMsg] = useState('');
   const keyed = ids.filter((i) => activityById(i)?.hasKey && !(((release.rule?.[i] ?? 'manual') === 'manual' || release.rule?.[i] === 'all') && release.released?.[i]));
-  const pending = grades.filter((g) => ids.includes(g.activityId) && !g.released);
+  const pending = grades.filter((g) => ids.includes(g.activityId) && !g.released && gradeIsCurrent(g, submissions.find((s) => s.id === g.id)));
   const go = async () => {
     if (!window.confirm(pick({ en: `Release now, for ${label}: ${keyed.length} correction(s) and ${pending.length} grade(s)? Participants see them at once.`, fr: `Publier maintenant, pour ${label} : ${keyed.length} correction(s) et ${pending.length} note(s) ? Les participants les voient aussitôt.` }))) return;
     setMsg('…');
@@ -147,10 +147,10 @@ function BulkRelease({ ids, label }: { ids: string[]; label: string }) {
 
 function ReleaseControls({ a }: { a: Activity }) {
   const { t, pick } = useI18n();
-  const { grades, release } = useSession();
+  const { grades, release, submissions } = useSession();
   const key = useKey(a.id, a.hasKey, null);
   const [msg, setMsg] = useState('');
-  const pendingGrades = grades.filter((g) => g.activityId === a.id && !g.released);
+  const pendingGrades = grades.filter((g) => g.activityId === a.id && !g.released && gradeIsCurrent(g, submissions.find((s) => s.id === g.id)));
   const rule = release.rule?.[a.id] ?? 'manual';
   const released = !!release.released?.[a.id];
   const date = release.date?.[a.id]?.toDate();
@@ -298,7 +298,7 @@ export function AdminGrading() {
   const [selId, setSelId] = useState('');
   const [msg, setMsg] = useState('');
   // A grade belongs to one attempt: a new attempt goes back to “To grade”.
-  const gradeOf = (id: string) => grades.find((g) => g.id === id && (g.attempt ?? 1) === (subOf(id)?.attempt ?? 1));
+  const gradeOf = (id: string) => grades.find((g) => g.id === id && gradeIsCurrent(g, subOf(id)));
   const graded = c.submissions.filter((x) => gradeOf(x.id) && c.members.some((m) => m.id === x.uid));
   const list = tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded;
   // ?s=submissionId (from a notification): open that participant's submission, in whichever tab it is.
@@ -335,7 +335,7 @@ export function AdminGrading() {
         <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
-          <GradeForm key={item.id + (item.attempt ?? 1)} proposal={proposal} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
+          <GradeForm key={item.id + (item.attempt ?? 1) + (item.submittedAt?.toMillis() ?? '')} proposal={proposal} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
           <details className="mt-6 rounded-xl border border-line" open>
             <summary className="cursor-pointer px-4 py-3 font-semibold">{pick({ en: 'Participant’s answers', fr: 'Réponses du participant' })}</summary>
             <div className="border-t border-line p-4">{keyItems ? <p className="mb-2 text-sm text-muted">{pick({ en: 'Under each answer: the automatic check, then the model answer. Only you see them.', fr: 'Sous chaque réponse : la vérification automatique, puis la réponse modèle. Vous seul les voyez.' })}</p> : a.hasKey ? <p className="mb-2 text-sm text-muted">{pick({ en: 'Load the answer key file in Settings → Answer keys and question bank to see the automatic checks and model answers here.', fr: 'Chargez le fichier des corrigés dans Paramètres → Corrigés et banque de questions pour voir ici les vérifications automatiques et les réponses modèles.' })}</p> : null}
