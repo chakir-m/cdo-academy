@@ -12,7 +12,7 @@ import type { L10n } from '../data/types';
 import { useAnnouncements, useCalendarItems } from '../pages/Community';
 import { useAnswers } from '../pages/Survey';
 import { cx } from './ui';
-import { useMyChats, useDirectory, useReads, unreadOf, CLASS_ID } from '../lib/chat';
+import { invitesOf, useMyChats, useDirectory, useReads, unreadOf, CLASS_ID } from '../lib/chat';
 
 /** Unread chats, as notices (both roles). */
 function useChatNotices(enabled: boolean): Notice[] {
@@ -20,11 +20,19 @@ function useChatNotices(enabled: boolean): Notice[] {
   const chats = useMyChats(enabled ? uid : null);
   const reads = useReads(enabled ? uid : null);
   const people = useDirectory(enabled);
-  return useMemo(() => unreadOf(chats, reads, uid).map((c) => {
-    const who = people.find((p) => p.id === c.lastFrom)?.name ?? '';
-    const where = c.kind === 'direct' ? '' : c.id === CLASS_ID ? ' · Class' : ` · ${c.name ?? ''}`;
-    return { id: `chat-${c.id}-${c.lastAt?.toMillis()}`, ms: c.lastAt?.toMillis() ?? 0, kind: 'message' as const, title: { en: `${who}${where}`, fr: `${who}${where}` }, body: c.lastText, to: `/messages?c=${c.id}` };
-  }), [chats, reads, uid, people]);
+  return useMemo(() => {
+    const nameOf = (id?: string) => people.find((p) => p.id === id)?.name ?? '';
+    const msgs = unreadOf(chats, reads, uid).map((c) => {
+      const where = c.kind === 'direct' ? '' : c.id === CLASS_ID ? ' · Class' : ` · ${c.name ?? ''}`;
+      return { id: `chat-${c.id}-${c.lastAt?.toMillis()}`, ms: c.lastAt?.toMillis() ?? 0, kind: 'message' as const, title: { en: `${nameOf(c.lastFrom)}${where}`, fr: `${nameOf(c.lastFrom)}${where}` }, body: c.lastText, to: `/messages?c=${c.id}` };
+    });
+    // Invitations to a group, and (for the group's creator) the people who declined one.
+    const invites = invitesOf(chats, uid).map((c) => ({ id: `invite-${c.id}`, ms: Math.max(c.createdAt?.toMillis() ?? 0, c.lastAt?.toMillis() ?? 0) || Date.now(), kind: 'message' as const,
+      title: { en: `Invitation: ${c.name ?? ''}`, fr: `Invitation : ${c.name ?? ''}` }, body: { en: `${nameOf(c.createdBy)} invites you to this group. Accept or decline it in Messages.`, fr: `${nameOf(c.createdBy)} vous invite dans ce groupe. Acceptez ou refusez dans Messages.` }, to: '/messages' }));
+    const declined = chats.filter((c) => c.createdBy === uid).flatMap((c) => (c.declined ?? []).map((d) => ({ id: `declined-${c.id}-${d}`, ms: c.seen?.[d]?.toMillis() ?? 0, kind: 'message' as const,
+      title: { en: `${nameOf(d)} declined`, fr: `${nameOf(d)} a refusé` }, body: { en: `Your invitation to “${c.name ?? ''}” was declined.`, fr: `Votre invitation à « ${c.name ?? ''} » a été refusée.` }, to: `/messages?c=${c.id}` })));
+    return [...msgs, ...invites, ...declined];
+  }, [chats, reads, uid, people]);
 }
 
 // The bell in the header. Notifications are computed from what is already in the database

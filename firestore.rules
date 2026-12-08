@@ -274,23 +274,32 @@ service cloud.firestore {
 
     // keys/{activityId}: { url, items, notes }: Drive link to the key and the per-question corrections.
     // ---------------------------------------------------------------- Messages
-    // directory/{uid}: { name, organisation, role } so people can find each other in Messages. Each person writes their own.
-    // chats/{cid}: { kind: direct | public | private, name?, aid?, members[], createdBy, createdAt, lastAt?, lastText?, lastFrom?, closed? }
-    //   direct chats have the id dm__{uidA}__{uidB} (sorted); public groups are readable by everyone, others by their members only.
+    // directory/{uid}: { name, organisation, role } so people can find each other in Messages. Each person writes their own;
+    //   the professor also lists every approved participant.
+    // chats/{cid}: { kind: direct | public | private, name?, aid?, members[], invited[], declined[], seen{uid: time},
+    //   createdBy, createdAt, lastAt?, lastText?, lastFrom?, closed? }
+    //   direct chats have the id dm__{uidA}__{uidB} (sorted). People join a private group only by accepting an invitation.
+    //   Public groups are readable by everyone, others by their members only (an invited person sees the group's name).
     //   The professor reads only the chats they are a member of, and the public groups.
-    // chats/{cid}/messages/{mid}: { from, text, at, file? { id, name, type, size }, deleted? }
+    // chats/{cid}/messages/{mid}: { from, text, at, file? { id, name, type, size }, reply? { id, from, text }, reactions? { uid: emoji }, deleted? }
     // chats/{cid}/files/{fid}: { data (data URL, up to about 700 KB of file), from, at }
+    // chats/{cid}/typing/{uid}: { at } while someone is typing.
     // chatReads/{uid}: { reads: { cid: time } } when each chat was last read. config/chat: { profUid, muted: { uid: true } }.
     function chatUser() { return isProfessor() || isApproved(); }
     function muted() {
       let c = /databases/$(database)/documents/config/chat;
       return exists(c) && request.auth.uid in get(c).data.get('muted', {});
     }
-    function canSeeChat(c) { return c.kind == 'public' || request.auth.uid in c.members; }
+    function inChat(c) { return c.kind == 'public' || request.auth.uid in c.members; }
+    function canSeeChat(c) { return inChat(c) || request.auth.uid in c.get('invited', []); }
+    function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function validChat(d) {
-      return d.keys().hasOnly(['kind', 'name', 'aid', 'members', 'createdBy', 'createdAt', 'lastAt', 'lastText', 'lastFrom', 'closed'])
+      return d.keys().hasOnly(['kind', 'name', 'aid', 'members', 'invited', 'declined', 'seen', 'createdBy', 'createdAt', 'lastAt', 'lastText', 'lastFrom', 'closed'])
         && d.kind in ['direct', 'public', 'private']
         && d.members is list && d.members.size() <= 80
+        && (!('invited' in d) || (d.invited is list && d.invited.size() <= 80))
+        && (!('declined' in d) || (d.declined is list && d.declined.size() <= 80))
+        && (!('seen' in d) || d.seen is map)
         && (!('name' in d) || (d.name is string && d.name.size() <= 80))
         && (!('aid' in d) || (d.aid is string && d.aid.size() <= 10))
         && (!('lastText' in d) || (d.lastText is string && d.lastText.size() <= 140))
@@ -298,11 +307,12 @@ service cloud.firestore {
     }
     match /directory/{uid} {
       allow read: if chatUser();
-      allow create, update: if chatUser() && request.auth.uid == uid
+      allow create, update: if chatUser()
+        && (request.auth.uid == uid || (isProfessor() && request.resource.data.role == 'participant'))
         && request.resource.data.keys().hasOnly(['name', 'organisation', 'role', 'at'])
         && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 100
         && (!('organisation' in request.resource.data) || (request.resource.data.organisation is string && request.resource.data.organisation.size() <= 120))
-        && request.resource.data.role == (isProfessor() ? 'professor' : 'participant');
+        && request.resource.data.role == (isProfessor() && request.auth.uid == uid ? 'professor' : 'participant');
       allow delete: if isProfessor() || (signedIn() && request.auth.uid == uid);
     }
     match /chatReads/{uid} {
@@ -313,29 +323,48 @@ service cloud.firestore {
       allow read: if chatUser() && (resource == null || canSeeChat(resource.data));
       allow create: if chatUser() && !muted() && validChat(request.resource.data)
         && request.resource.data.createdBy == request.auth.uid
-        && request.auth.uid in request.resource.data.members
         && request.resource.data.createdAt == request.time
-        && (request.resource.data.kind != 'direct'
-            || (request.resource.data.members.size() == 2
+        && !('seen' in request.resource.data) && !('declined' in request.resource.data)
+        && (request.resource.data.kind == 'direct'
+            ? (request.resource.data.members.size() == 2
+                && request.auth.uid in request.resource.data.members
                 && request.resource.data.members[0] < request.resource.data.members[1]
-                && cid == 'dm__' + request.resource.data.members[0] + '__' + request.resource.data.members[1]));
+                && cid == 'dm__' + request.resource.data.members[0] + '__' + request.resource.data.members[1]
+                && !('invited' in request.resource.data))
+            // a group starts with its creator only (the professor also as a member of the Class group); others are invited
+            : request.resource.data.members == [request.auth.uid]);
       allow update: if chatUser() && validChat(request.resource.data)
         && request.resource.data.kind == resource.data.kind && request.resource.data.createdBy == resource.data.createdBy && (
           // a message was posted: only the preview changes
           (request.auth.uid in resource.data.members && !muted() && !resource.data.get('closed', false)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastText', 'lastFrom'])
+            && changed(['lastAt', 'lastText', 'lastFrom'])
             && request.resource.data.lastFrom == request.auth.uid && request.resource.data.lastAt == request.time)
+          // I have read up to now (read ticks)
+          || (request.auth.uid in resource.data.members && changed(['seen'])
+            && request.resource.data.seen.diff(resource.data.get('seen', {})).affectedKeys().hasOnly([request.auth.uid])
+            && request.resource.data.seen[request.auth.uid] == request.time)
           // join a public group
-          || (resource.data.kind == 'public' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          || (resource.data.kind == 'public' && changed(['members'])
             && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet()))
+          // accept an invitation
+          || (request.auth.uid in resource.data.get('invited', []) && changed(['members', 'invited'])
+            && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
+            && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet()))
+          // decline an invitation (seen.{me} = now tells the inviter when)
+          || (request.auth.uid in resource.data.get('invited', []) && changed(['invited', 'declined', 'seen'])
+            && request.resource.data.get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([request.auth.uid])
+            && request.resource.data.get('seen', {}).get(request.auth.uid, request.time) == request.time
+            && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet())
+            && request.resource.data.declined.toSet() == resource.data.get('declined', []).toSet().union([request.auth.uid].toSet()))
           // leave a group
-          || (resource.data.kind != 'direct' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          || (resource.data.kind != 'direct' && changed(['members'])
             && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet()))
-          // its creator, or the professor on a group they can see, manages a group
-          || (resource.data.kind != 'direct' && (resource.data.createdBy == request.auth.uid || (isProfessor() && canSeeChat(resource.data)))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'members', 'closed', 'aid'])));
+          // its creator, or the professor on a group they can see, manages a group: invite (not add), remove, rename, close
+          || (resource.data.kind != 'direct' && (resource.data.createdBy == request.auth.uid || (isProfessor() && inChat(resource.data)))
+            && changed(['name', 'members', 'invited', 'declined', 'closed', 'aid'])
+            && request.resource.data.members.toSet().difference(resource.data.members.toSet()).size() == 0));
       allow delete: if chatUser() && resource.data.kind != 'direct'
-        && (resource.data.createdBy == request.auth.uid || (isProfessor() && canSeeChat(resource.data)));
+        && (resource.data.createdBy == request.auth.uid || (isProfessor() && inChat(resource.data)));
 
       function theChat() { return get(/databases/$(database)/documents/chats/$(cid)).data; }
       function canPost() {
@@ -343,31 +372,47 @@ service cloud.firestore {
         return chatUser() && !muted() && request.auth.uid in c.members && !c.get('closed', false);
       }
       match /messages/{mid} {
-        allow read: if chatUser() && canSeeChat(theChat());
+        allow read: if chatUser() && inChat(theChat());
         allow create: if canPost()
-          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file'])
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file', 'reply'])
           && request.resource.data.from == request.auth.uid && request.resource.data.at == request.time
           && request.resource.data.text is string && request.resource.data.text.size() <= 4000
           && (request.resource.data.text.size() > 0 || 'file' in request.resource.data)
+          && (!('reply' in request.resource.data) || (request.resource.data.reply is map
+            && request.resource.data.reply.keys().hasOnly(['id', 'from', 'text'])
+            && request.resource.data.reply.text is string && request.resource.data.reply.text.size() <= 200))
           && (!('file' in request.resource.data) || (request.resource.data.file is map
             && request.resource.data.file.keys().hasOnly(['id', 'name', 'type', 'size'])
             && request.resource.data.file.id is string && request.resource.data.file.id.size() <= 40
             && request.resource.data.file.name is string && request.resource.data.file.name.size() <= 200
             && request.resource.data.file.type is string && request.resource.data.file.type.size() <= 100
             && request.resource.data.file.size is int && request.resource.data.file.size <= 716800));
-        // The author can delete their own message (it stays as "deleted").
-        allow update: if chatUser() && resource.data.from == request.auth.uid
-          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'deleted'])
-          && request.resource.data.from == resource.data.from && request.resource.data.at == resource.data.at
-          && request.resource.data.deleted == true && request.resource.data.text == '';
+        allow update: if chatUser() && (
+          // the author deletes their own message (it stays as "deleted")
+          (resource.data.from == request.auth.uid
+            && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'deleted'])
+            && request.resource.data.from == resource.data.from && request.resource.data.at == resource.data.at
+            && request.resource.data.deleted == true && request.resource.data.text == '')
+          // a member reacts (one emoji per person, or none)
+          || (request.auth.uid in theChat().members && !muted()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            && request.resource.data.reactions is map
+            && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+            && (!(request.auth.uid in request.resource.data.reactions)
+                || (request.resource.data.reactions[request.auth.uid] is string && request.resource.data.reactions[request.auth.uid].size() <= 16))));
       }
       match /files/{fid} {
-        allow read: if chatUser() && canSeeChat(theChat());
+        allow read: if chatUser() && inChat(theChat());
         allow create: if canPost()
           && request.resource.data.keys().hasOnly(['data', 'from', 'at'])
           && request.resource.data.from == request.auth.uid && request.resource.data.at == request.time
           && request.resource.data.data is string && request.resource.data.data.size() <= 960000;
         allow delete: if chatUser() && resource.data.from == request.auth.uid;
+      }
+      match /typing/{uid} {
+        allow read: if chatUser() && request.auth.uid in theChat().members;
+        allow write: if chatUser() && request.auth.uid == uid && request.auth.uid in theChat().members
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
       }
     }
 

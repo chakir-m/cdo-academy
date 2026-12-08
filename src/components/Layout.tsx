@@ -12,7 +12,7 @@ import { usePendingCount } from '../pages/admin/Registrations';
 import type { MenuId } from '../lib/data';
 import { useSurveyOpen } from '../pages/Survey';
 import { NotificationBell } from './Notifications';
-import { useUnreadChats } from '../pages/Messages';
+import { ChatDock, useUnreadChats } from '../pages/Messages';
 import { saveDirectory } from '../lib/chat';
 import { useAuth } from '../lib/auth';
 
@@ -167,6 +167,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         )}
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10"><div key={loc.pathname} className="mx-auto max-w-5xl animate-fade-up">{children}</div><CreatorFooter className="mx-auto mt-12 max-w-5xl" /></main>
+        <ChatDock />
       </div>
     </div>
   );

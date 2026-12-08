@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { notifyProf } from './data';
@@ -15,8 +15,8 @@ import { notifyProf } from './data';
 // The professor reads only the chats they belong to and the public groups.
 
 export type ChatKind = 'direct' | 'public' | 'private';
-export interface Chat { id: string; kind: ChatKind; name?: string; aid?: string; members: string[]; createdBy: string; createdAt?: Timestamp; lastAt?: Timestamp; lastText?: string; lastFrom?: string; closed?: boolean }
-export interface ChatMessage { id: string; from: string; text: string; at?: Timestamp; file?: { id: string; name: string; type: string; size: number }; deleted?: boolean }
+export interface Chat { id: string; kind: ChatKind; name?: string; aid?: string; members: string[]; invited?: string[]; declined?: string[]; seen?: Record<string, Timestamp>; createdBy: string; createdAt?: Timestamp; lastAt?: Timestamp; lastText?: string; lastFrom?: string; closed?: boolean }
+export interface ChatMessage { id: string; from: string; text: string; at?: Timestamp; file?: { id: string; name: string; type: string; size: number }; reply?: { id: string; from: string; text: string }; reactions?: Record<string, string>; deleted?: boolean }
 export interface Person { id: string; name: string; organisation?: string; role: 'professor' | 'participant' }
 export interface ChatCfg { profUid?: string; muted?: Record<string, boolean> }
 
@@ -42,11 +42,12 @@ const asChat = (d: { id: string; data: () => unknown }) => ({ id: d.id, ...(d.da
 export function useMyChats(uid: string | null): Chat[] {
   const mine = useLive(() => (uid ? query(collection(db, 'chats'), where('members', 'array-contains', uid)) : null), [uid], asChat);
   const pub = useLive(() => (uid ? query(collection(db, 'chats'), where('kind', '==', 'public')) : null), [uid], asChat);
+  const inv = useLive(() => (uid ? query(collection(db, 'chats'), where('invited', 'array-contains', uid)) : null), [uid], asChat);
   return useMemo(() => {
     const m = new Map<string, Chat>();
-    [...pub, ...mine].forEach((c) => m.set(c.id, c));
+    [...inv, ...pub, ...mine].forEach((c) => m.set(c.id, c));
     return [...m.values()].sort((a, b) => (b.lastAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0) - (a.lastAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0));
-  }, [mine, pub]);
+  }, [mine, pub, inv]);
 }
 
 export function useMessages(cid: string | null, n = 200): ChatMessage[] {
@@ -72,6 +73,9 @@ export function useReads(uid: string | null): Record<string, Timestamp> {
 }
 
 /** Chats with a message I have not read yet (only chats I belong to). */
+/** Group invitations waiting for my answer. */
+export const invitesOf = (chats: Chat[], uid: string | null) => chats.filter((c) => uid && c.invited?.includes(uid));
+
 export const unreadOf = (chats: Chat[], reads: Record<string, Timestamp>, uid: string | null) =>
   chats.filter((c) => uid && c.members.includes(uid) && c.lastAt && c.lastFrom !== uid && c.lastAt.toMillis() > (reads[c.id]?.toMillis() ?? 0));
 
@@ -95,11 +99,58 @@ export async function openDirect(me: string, other: string): Promise<string> {
   return id;
 }
 
+/** A group starts with its creator; the others receive an invitation they accept or decline. */
 export async function createGroup(me: string, g: { kind: 'public' | 'private'; name: string; aid?: string; members: string[] }): Promise<string> {
   const ref = doc(collection(db, 'chats'));
-  await setDoc(ref, { kind: g.kind, name: g.name.trim().slice(0, 80), ...(g.aid ? { aid: g.aid } : {}), members: [...new Set([me, ...g.members])], createdBy: me, createdAt: serverTimestamp() });
+  const invited = [...new Set(g.members)].filter((x) => x !== me);
+  await setDoc(ref, { kind: g.kind, name: g.name.trim().slice(0, 80), ...(g.aid ? { aid: g.aid } : {}), members: [me], ...(invited.length ? { invited } : {}), createdBy: me, createdAt: serverTimestamp() });
   return ref.id;
 }
+export const inviteToGroup = (cid: string, ids: string[]) => updateDoc(doc(db, 'chats', cid), { invited: arrayUnion(...ids), declined: arrayRemove(...ids) });
+export const cancelInvite = (cid: string, id: string) => updateDoc(doc(db, 'chats', cid), { invited: arrayRemove(id) });
+export async function acceptInvite(cid: string, me: string) {
+  await updateDoc(doc(db, 'chats', cid), { members: arrayUnion(me), invited: arrayRemove(me) });
+  await sendMessage(cid, me, '👋 joined the group').catch(() => undefined);
+}
+export const declineInvite = (cid: string, me: string) => updateDoc(doc(db, 'chats', cid), { invited: arrayRemove(me), declined: arrayUnion(me), [`seen.${me}`]: serverTimestamp() });
+
+/** Read ticks: the time I last saw this chat (members only). */
+export const markSeen = (cid: string, me: string) => updateDoc(doc(db, 'chats', cid), { [`seen.${me}`]: serverTimestamp() }).catch(() => undefined);
+
+// "Typing…": chats/{cid}/typing/{uid} { at }, written at most every 3 seconds while typing.
+const lastTyping: Record<string, number> = {};
+export const setTyping = (cid: string, me: string) => {
+  const now = Date.now();
+  if (now - (lastTyping[cid] ?? 0) < 3000) return;
+  lastTyping[cid] = now;
+  void setDoc(doc(db, 'chats', cid, 'typing', me), { at: serverTimestamp() }).catch(() => undefined);
+};
+export const stopTyping = (cid: string) => { lastTyping[cid] = 0; };
+/** Who else is typing in this chat now. */
+export function useTyping(cid: string | null, me: string | null, enabled: boolean): string[] {
+  const [v, setV] = useState<Record<string, number>>({});
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!cid || !enabled) { setV({}); return; }
+    return onSnapshot(collection(db, 'chats', cid, 'typing'), (s) => setV(Object.fromEntries(s.docs.map((d) => [d.id, (d.get('at') as Timestamp | null)?.toMillis() ?? Date.now()]))), () => setV({}));
+  }, [cid, enabled]);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 2000); return () => clearInterval(t); }, []);
+  const now = Date.now();
+  return Object.entries(v).filter(([u, t]) => u !== me && now - t < 6000).map(([u]) => u);
+}
+
+/** Professor: list every approved participant in the directory, so anyone can find them. */
+export async function syncDirectory(members: { id: string; name: string; organisation?: string }[], have: Person[]) {
+  for (const m of members) {
+    const p = have.find((x) => x.id === m.id);
+    if (p && p.name === m.name && (p.organisation ?? '') === (m.organisation ?? '')) continue;
+    if (p?.role === 'professor') continue;
+    await setDoc(doc(db, 'directory', m.id), { name: (m.name || '—').slice(0, 100), ...(m.organisation ? { organisation: m.organisation.slice(0, 120) } : {}), role: 'participant' }).catch(() => undefined);
+  }
+}
+
+export const react = (cid: string, mid: string, me: string, emoji: string | null) =>
+  updateDoc(doc(db, 'chats', cid, 'messages', mid), { [`reactions.${me}`]: emoji ?? deleteField() });
 
 export const joinGroup = (cid: string, me: string) => updateDoc(doc(db, 'chats', cid), { members: arrayUnion(me) });
 export const leaveGroup = (cid: string, me: string) => updateDoc(doc(db, 'chats', cid), { members: arrayRemove(me) });
@@ -118,12 +169,13 @@ export const setMuted = (uid: string, on: boolean) => setDoc(doc(db, 'config', '
 const readAsDataUrl = (f: File) => new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
 
 /** Sends a message (and its file, if any) and updates the chat preview, all at once. */
-export async function sendMessage(cid: string, me: string, text: string, file?: File | null) {
+export async function sendMessage(cid: string, me: string, text: string, file?: File | null, reply?: { id: string; from: string; text: string }) {
   const t = text.trim().slice(0, 4000);
   if (!t && !file) return;
   if (file && file.size > MAX_FILE) throw new Error('too-big');
   const b = writeBatch(db);
-  const msg: Record<string, unknown> = { from: me, text: t, at: serverTimestamp() };
+  const msg: Record<string, unknown> = { from: me, text: t, at: serverTimestamp(), ...(reply ? { reply: { id: reply.id, from: reply.from, text: reply.text.slice(0, 200) } } : {}) };
+  stopTyping(cid);
   if (file) {
     const fref = doc(collection(db, 'chats', cid, 'files'));
     b.set(fref, { data: await readAsDataUrl(file), from: me, at: serverTimestamp() });
