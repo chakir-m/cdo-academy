@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, RotateCcw, Save, Send, Wrench } from 'lucide-react';
@@ -12,6 +12,7 @@ import { Clock, Gauge } from 'lucide-react';
 import { ContentRenderer, tocOf, type Answers } from '../components/Content';
 import { parseAnswers, saveSubmission, startNewAttempt, useCol, useKey, type Allowance, type HistoryEntry } from '../lib/data';
 import { authMessage } from '../lib/auth';
+import { checkOne, questionsOf, type KeyItem } from '../lib/autocheck';
 
 // Answers are saved in Firestore (submissions/{uid}__{activityId}), never in browser storage.
 // Drafts save automatically a few seconds after the last change, and with the Save button.
@@ -46,6 +47,12 @@ export default function ActivityPage() {
   const keyItems = key?.items && Object.keys(key.items).length ? key.items : undefined;
   // The professor sees the key only when they open it; participants only once it is released (the rules decide).
   const corrections = prof ? (showKey ? keyItems : undefined) : keyItems;
+  // Once the correction is released, the participant sees whether each answer is right, as the professor does in Grading.
+  const myVerdicts = useMemo(() => {
+    const act = activityById(activityId);
+    if (prof || !corrections || !act?.content) return undefined;
+    return Object.fromEntries(questionsOf(act.content).map((q) => [q.id, checkOne(q, answers[q.id], corrections[q.id] as KeyItem | undefined)]));
+  }, [prof, corrections, activityId, answers]);
   // Load my saved answers once they arrive from Firestore.
   useEffect(() => {
     if (role !== 'participant' || !mine || loadedFor.current === activityId) return;
@@ -114,7 +121,7 @@ export default function ActivityPage() {
                   <li key={f.path}><a href={f.path} download className="flex items-center gap-2 text-sm hover:text-accent"><Download size={15} className="shrink-0 text-accent" /><span className="truncate font-mono text-[13px]">{f.name}</span><span className="ml-auto shrink-0 text-xs text-muted">{f.size}</span></a></li>))}</ul></Card>}
               </div>
             )}
-            {a.hasKey && !prof && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
+            {a.hasKey && !prof && !corrections && !/^https:\/\//.test(keyUrl) && <div className="mb-4 flex max-w-read items-center gap-2 rounded-lg bg-raised px-3 py-2 text-sm text-muted"><EyeOff size={16} className="shrink-0" /> {t('answerKeyHidden')}</div>}
             {a.hasKey && prof && (
               <Card className="mb-4 max-w-read border-amber-500/40 p-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -135,7 +142,7 @@ export default function ActivityPage() {
               <Card className="mb-4 max-w-read border-ok/40 p-5">
                 <div className="flex flex-wrap items-center gap-3">
                   <CheckCircle2 className="shrink-0 text-ok" />
-                  <div className="min-w-0 flex-1"><div className="font-semibold">{pick({ en: 'Correction available', fr: 'Correction disponible' })}</div><div className="text-sm text-muted">{corrections ? pick({ en: 'The professor released the correction. Each question now shows the expected answer and why, under your own answer.', fr: 'Le professeur a publié la correction. Chaque question affiche maintenant la réponse attendue et son explication, sous votre réponse.' }) : pick({ en: 'The professor released the answer key for this activity.', fr: 'Le professeur a publié le corrigé de cette activité.' })}</div></div>
+                  <div className="min-w-0 flex-1"><div className="font-semibold">{pick({ en: 'Correction available', fr: 'Correction disponible' })}</div><div className="text-sm text-muted">{corrections ? pick({ en: 'The professor released the correction. Under each of your answers you now see whether it is correct (✓), partly correct, or to review (✗), followed by the expected answer and why.', fr: 'Le professeur a publié la correction. Sous chacune de vos réponses, vous voyez maintenant si elle est correcte (✓), partiellement correcte ou à revoir (✗), puis la réponse attendue et son explication.' }) : pick({ en: 'The professor released the answer key for this activity.', fr: 'Le professeur a publié le corrigé de cette activité.' })}</div></div>
                   {/^https:\/\//.test(keyUrl) && <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{pick({ en: 'Open the full key', fr: 'Ouvrir le corrigé complet' })} <ExternalLink size={15} /></a>}
                 </div>
                 {key?.notes && pick(key.notes) && <div className="mt-4 border-t border-line pt-3 text-sm"><div className="mb-1 font-semibold">{pick({ en: 'Debrief: what to remember', fr: 'Débriefing : à retenir' })}</div><p className="whitespace-pre-line text-muted">{pick(key.notes)}</p></div>}
@@ -148,7 +155,7 @@ export default function ActivityPage() {
                   {retryErr && <div role="alert" className="text-red-600">{retryErr}</div>}</div>
                 {canRetry && mine && <Button onClick={() => { setRetryErr(''); startNewAttempt(mine).catch((e) => setRetryErr(String(e.code ?? e))); }}><RotateCcw size={16} /> {pick({ en: `Start attempt ${attemptNo + 1}`, fr: `Commencer la tentative ${attemptNo + 1}` })}</Button>}
               </Card>)}
-            {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} />
+            {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} verdicts={myVerdicts} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (
               <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">

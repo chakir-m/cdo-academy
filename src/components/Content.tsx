@@ -1,5 +1,6 @@
 import type { Block, L10n, Question } from '../data/types';
 import { useI18n } from '../lib/i18n';
+import { useSession } from '../lib/session';
 import { CheckCircle2, CircleDashed, Lightbulb, XCircle } from 'lucide-react';
 import type { Verdict } from '../lib/autocheck';
 import { Callout, RichText, cx } from './ui';
@@ -153,20 +154,28 @@ type Heading = Extract<Block, { type: 'h2' | 'h3' }>;
 export const tocOf = (blocks: Block[]) => blocks.filter((b): b is Heading => b.type === 'h2' && !!b.id);
 
 /** Automatic check result, shown to the professor on the grading screen, between the answer and the model answer. */
-function VerdictBox({ v }: { v: Verdict }) {
+function VerdictBox({ v: v0 }: { v: Verdict }) {
   const { pick } = useI18n();
+  const me = useSession().role === 'participant';
+  // A participant reads the same check, worded for them.
+  const v: Verdict = !me ? v0 : {
+    ...v0,
+    summary: v0.score === null ? (v0.answered ? { en: 'Compare your answer with the expected answer below.', fr: 'Comparez votre réponse avec la réponse attendue ci-dessous.' } : v0.summary)
+      : v0.summary.en.startsWith('Evidence link') ? { en: 'Evidence link provided.', fr: 'Lien de preuve fourni.' }
+      : v0.score >= 1 ? { en: 'Correct.', fr: 'Correct.' } : v0.score <= 0 && v0.answered && !v0.found?.length ? { en: 'Not correct: see the expected answer below.', fr: 'Incorrect : voyez la réponse attendue ci-dessous.' } : v0.summary,
+  };
   const tone = v.score === null ? 'none' : v.score >= 1 ? 'ok' : v.score <= 0 ? 'bad' : 'part';
   const Icon = tone === 'ok' ? CheckCircle2 : tone === 'bad' ? XCircle : CircleDashed;
   return (
     <div data-verdict={tone} className={cx('mt-3 rounded-lg border px-3 py-2 text-sm', tone === 'ok' ? 'border-ok/40 bg-ok-soft/60' : tone === 'bad' ? 'border-red-500/40 bg-red-500/10' : tone === 'part' ? 'border-amber-500/40 bg-amber-500/10' : 'border-line bg-surface')}>
       <div className={cx('flex flex-wrap items-center gap-x-1.5 font-semibold', tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-red-600' : tone === 'part' ? 'text-amber-600' : 'text-muted')}>
-        <Icon size={16} aria-hidden /> <span className="text-xs uppercase tracking-wide">{pick({ en: 'Automatic check', fr: 'Vérification automatique' })}:</span> {pick(v.summary)}
+        <Icon size={16} aria-hidden /> <span className="text-xs uppercase tracking-wide">{me ? pick({ en: 'Your answer', fr: 'Votre réponse' }) : pick({ en: 'Automatic check', fr: 'Vérification automatique' })}:</span> {pick(v.summary)}
       </div>
       {(v.found?.length || v.missing?.length) ? <ul className="mt-1.5 space-y-0.5">
         {v.found?.map((f, i) => <li key={'f' + i} className="flex gap-1.5"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-ok" aria-label={pick({ en: 'found', fr: 'trouvé' })} />{pick(f)}</li>)}
         {v.missing?.map((f, i) => <li key={'m' + i} className="flex gap-1.5 text-muted"><XCircle size={14} className="mt-0.5 shrink-0 text-red-500" aria-label={pick({ en: 'missing', fr: 'manquant' })} />{pick(f)}</li>)}
       </ul> : null}
       {v.wrong?.length ? <div className="mt-1.5"><div className="text-xs text-muted">{pick({ en: 'To review (number: chosen → expected):', fr: 'À revoir (numéro : choisi → attendu) :' })}</div><ul className="mt-0.5 font-mono text-xs [overflow-wrap:anywhere]">{v.wrong.map((w) => <li key={w}>{w}</li>)}</ul></div> : null}
-      {v.score !== null && tone !== 'ok' && v.found && <div className="mt-1.5 text-xs text-muted">{pick({ en: 'Word matching only: read the answer, it may say the same thing in other words.', fr: 'Simple recherche de mots : lisez la réponse, elle peut dire la même chose autrement.' })}</div>}
+      {v.score !== null && tone !== 'ok' && v.found && <div className="mt-1.5 text-xs text-muted">{me ? pick({ en: 'Checked by key words: your answer may say it in other words. Your grade from the professor is what counts.', fr: 'Vérifié par mots-clés : votre réponse peut le dire autrement. C’est la note du professeur qui compte.' }) : pick({ en: 'Word matching only: read the answer, it may say the same thing in other words.', fr: 'Simple recherche de mots : lisez la réponse, elle peut dire la même chose autrement.' })}</div>}
     </div>);
 }
