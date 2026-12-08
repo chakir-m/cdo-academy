@@ -4,7 +4,7 @@ import type { ActivityStatus, Role } from '../data/types';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
-import { effectiveOpen, openForAll, setLink, setOpen, setRelease, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
+import { effectiveOpen, openForAll, publicLinks, saveLinks, setOpen, type LinkKind, type LinkMaster, setRelease, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -45,6 +45,11 @@ interface Session {
   setSlideLink: (part: string, url: string) => Promise<void>;
   docLinks: Record<string, string>;
   setDocLink: (activity: string, url: string) => Promise<void>;
+  /** Professor: which links are shared with participants. */
+  linkShared: (kind: LinkKind, id: string) => boolean;
+  allLinksOff: boolean;
+  setLinkShared: (kind: LinkKind, id: string, shared: boolean) => Promise<void>;
+  setAllLinksOff: (off: boolean) => Promise<void>;
   /** Firestore data has arrived. */
   loaded: boolean;
 }
@@ -79,13 +84,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [demoOpened, setDemoOpened] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])));
-  const [demoLinks, setDemoLinks] = useState<{ slides: Record<string, string>; docs: Record<string, string> }>({ slides: {}, docs: {} });
+  const [demoLinks, setDemoLinks] = useState<LinkMaster>({ slides: {}, docs: {} });
 
   const cfgActs = useDoc<ActivitiesCfg>('config/activities', live);
   // Re-check scheduled opening and closing dates every 30 seconds.
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setTick(Date.now()), 30000); return () => clearInterval(t); }, []);
   const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>('config/links', live);
+  const privLinks = useDoc<LinkMaster>('private/links', live && role === 'professor');
+  // Master copy (professor). Before the first save, it starts from the links already published.
+  const master = useMemo<LinkMaster>(() => DEMO ? demoLinks : privLinks?.slides || privLinks?.docs ? privLinks
+    : { slides: cfgLinks?.slides ?? {}, docs: cfgLinks?.docs ?? {}, off: privLinks?.off ?? {}, allOff: privLinks?.allOff ?? false }, [demoLinks, privLinks, cfgLinks]);
   const submissions = useSubmissions(live ? uid : null, role === 'professor');
   const members = useMembers(live && role === 'professor');
   const grades = useGrades(live ? uid : null, role === 'professor');
@@ -143,23 +152,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (DEMO) { setDemoOpened((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, open])) })); return; }
     await setOpen(ids, open, cfgActs);
   }, [cfgActs]);
-  const setSlideLink = useCallback(async (k: string, url: string) => {
-    if (DEMO) { setDemoLinks((p) => ({ ...p, slides: { ...p.slides, [k]: url } })); return; }
-    await setLink('slides', k, url);
-  }, []);
-  const setDocLink = useCallback(async (k: string, url: string) => {
-    if (DEMO) { setDemoLinks((p) => ({ ...p, docs: { ...p.docs, [k]: url } })); return; }
-    await setLink('docs', k, url);
-  }, []);
+  const commitLinks = useCallback(async (m: LinkMaster, details: string) => { if (DEMO) { setDemoLinks(m); return; } await saveLinks(m, details); }, []);
+  const setSlideLink = useCallback((k: string, url: string) => commitLinks({ ...master, slides: { ...master.slides, [k]: url } }, `slides ${k} link set`), [master, commitLinks]);
+  const setDocLink = useCallback((k: string, url: string) => commitLinks({ ...master, docs: { ...master.docs, [k]: url } }, `documents ${k} link set`), [master, commitLinks]);
+  const setLinkShared = useCallback((kind: LinkKind, k: string, shared: boolean) => commitLinks({ ...master, off: { ...master.off, [kind]: { ...master.off?.[kind], [k]: !shared } } }, `${kind === 'slides' ? 'slides' : 'documents'} ${k} ${shared ? 'shared' : 'not shared'}`), [master, commitLinks]);
+  const setAllLinksOff = useCallback((off: boolean) => commitLinks({ ...master, allOff: off }, off ? 'all documents not shared' : 'documents shared again'), [master, commitLinks]);
+  const linkShared = useCallback((kind: LinkKind, k: string) => !master.allOff && !master.off?.[kind]?.[k], [master]);
+  const shownLinks = useMemo(() => role === 'professor' ? { slides: master.slides ?? {}, docs: master.docs ?? {} } : DEMO ? publicLinks(demoLinks) : { slides: cfgLinks?.slides ?? {}, docs: cfgLinks?.docs ?? {} }, [role, master, demoLinks, cfgLinks]);
 
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
     statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : { ...(ui?.hidden ?? {}), ...(certCfg.enabled ? {} : { certificate: true }) }, schedule: cfgActs?.schedule ?? {},
-    slideLinks: DEMO ? demoLinks.slides : cfgLinks?.slides ?? {}, setSlideLink,
-    docLinks: DEMO ? demoLinks.docs : cfgLinks?.docs ?? {}, setDocLink,
+    slideLinks: shownLinks.slides, setSlideLink,
+    docLinks: shownLinks.docs, setDocLink, linkShared, allLinksOff: !!master.allOff, setLinkShared, setAllLinksOff,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, demoLinks, cfgLinks, setSlideLink, setDocLink, live, cfgActs, access, ui, certCfg.enabled]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, shownLinks, master, setSlideLink, setDocLink, linkShared, setLinkShared, setAllLinksOff, live, cfgActs, access, ui, certCfg.enabled]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

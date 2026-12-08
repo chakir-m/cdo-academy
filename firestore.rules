@@ -75,6 +75,12 @@ service cloud.firestore {
       allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate'];
     }
 
+    // private/{id}: the professor's own settings that participants must not read (private/links: every document link,
+    // shared or not; only the shared ones are copied to config/links).
+    match /private/{id} {
+      allow read, write: if isProfessor() && id in ['links'];
+    }
+
     // announcements/{id}: messages from the professor to every approved participant.
     match /announcements/{id} {
       allow read: if isProfessor() || isApproved();

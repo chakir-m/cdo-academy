@@ -114,8 +114,20 @@ export type MenuId = typeof MENU_IDS[number];
 export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
   setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
 
-export const setLink = (kind: 'slides' | 'docs', key: string, url: string) =>
-  setDoc(doc(db, 'config', 'links'), { [kind]: { [key]: url } }, { merge: true });
+// Document links: private/links { slides, docs, off: { slides: {id: true}, docs: {...} }, allOff } is the professor's master copy
+// (professor only). config/links (readable by participants) holds only the links currently shared, so a link that is not
+// shared is not readable by participants at all.
+export type LinkKind = 'slides' | 'docs';
+export interface LinkMaster { slides?: Record<string, string>; docs?: Record<string, string>; off?: Partial<Record<LinkKind, Record<string, boolean>>>; allOff?: boolean }
+export const publicLinks = (m: LinkMaster) => {
+  const f = (k: LinkKind) => (m.allOff ? {} : Object.fromEntries(Object.entries(m[k] ?? {}).filter(([id, u]) => u && !m.off?.[k]?.[id])));
+  return { slides: f('slides'), docs: f('docs') };
+};
+export async function saveLinks(m: LinkMaster, details: string) {
+  await setDoc(doc(db, 'private', 'links'), { slides: m.slides ?? {}, docs: m.docs ?? {}, off: { slides: m.off?.slides ?? {}, docs: m.off?.docs ?? {} }, allOff: !!m.allOff });
+  await setDoc(doc(db, 'config', 'links'), publicLinks(m)); // full replace: links not shared disappear from the public copy
+  void audit(PROFESSOR_EMAIL, 'links', { details });
+}
 
 // Grades and corrections (step 3):
 // - grades/{uid}__{activityId}  { grade /20, rubric [0-5 x4], feedback, released }  participants read their own only once released

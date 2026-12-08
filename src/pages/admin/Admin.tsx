@@ -6,7 +6,7 @@ import { useSession } from '../../lib/session';
 import { courses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { archiveCohort, effectiveOpen, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { archiveCohort, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, useBank, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
@@ -621,7 +621,7 @@ function LinkInput({ value, save }: { value: string; save: (v: string) => Promis
   };
   const note = { '': '', saving: '…', saved: pick({ en: 'Saved', fr: 'Enregistré' }), error: pick({ en: 'Not saved', fr: 'Non enregistré' }), bad: pick({ en: 'Must start with https://', fr: 'Doit commencer par https://' }) }[state];
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
+    <span className="flex min-w-[12rem] flex-1 items-center gap-2">
       <input type="url" placeholder="https://drive.google.com/…" value={v} onChange={(e) => { setV(e.target.value); setState(''); }} onBlur={() => void commit()} className="min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 text-sm" />
       {note && <span className={cx('w-20 shrink-0 text-xs', state === 'saved' ? 'text-ok' : state === 'saving' ? 'text-muted' : 'text-red-600')}>{note}</span>}
     </span>
@@ -630,30 +630,42 @@ function LinkInput({ value, save }: { value: string; save: (v: string) => Promis
 
 export function AdminSettings() {
   const { t, pick } = useI18n();
-  const { slideLinks, setSlideLink, docLinks, setDocLink } = useSession();
+  const { slideLinks, setSlideLink, docLinks, setDocLink, linkShared, allLinksOff, setLinkShared, setAllLinksOff } = useSession();
+  const [err, setErr] = useState('');
+  const run = (p: Promise<unknown>) => { setErr(''); p.catch((x) => setErr(String((x as { code?: string }).code ?? x))); };
+  const share = (kind: LinkKind, id: string, url: string) => url ? <ShareSwitch on={linkShared(kind, id)} disabled={allLinksOff} onChange={(v) => run(setLinkShared(kind, id, v))} /> : null;
   return (
     <>
       <PageHeader title={t('navAdminSettings')} />
-      <div className="grid max-w-read gap-4">
+      <div className="grid max-w-read grid-cols-[minmax(0,1fr)] gap-4">
         <ImportCard />
         <MenusCard />
         <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO Academy</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">{t('langList')}</p></Card>
+        <Card className="p-5"><div className="font-semibold">{pick({ en: 'Sharing documents with participants', fr: 'Partage des documents avec les participants' })}</div>
+          <p className="mt-1 text-sm text-muted">{pick({ en: 'Each slides and documents link below has its own Shared switch. This main switch stops sharing all of them at once, for example when the course ends, and keeps your per-document choices for when you share again.', fr: 'Chaque lien de diapositives et de documents ci-dessous a son propre interrupteur Partagé. Cet interrupteur principal arrête le partage de tous d’un coup, par exemple à la fin du cours, et garde vos choix document par document pour le jour où vous partagez à nouveau.' })}</p>
+          <div className="mt-4 flex items-center gap-3 rounded-lg border border-line px-3 py-2">
+            <SwitchBox on={!allLinksOff} onChange={(v) => run(setAllLinksOff(!v))} label={pick({ en: 'Share course and activity documents with participants', fr: 'Partager les documents des cours et des activités avec les participants' })} />
+            <span className="flex-1 text-sm font-medium">{pick({ en: 'Share course and activity documents with participants', fr: 'Partager les documents des cours et des activités avec les participants' })}</span>
+            <span className={cx('text-xs font-semibold', allLinksOff ? 'text-red-600' : 'text-ok')}>{allLinksOff ? pick({ en: 'Nothing shared', fr: 'Rien n’est partagé' }) : pick({ en: 'On', fr: 'Activé' })}</span></div>
+          <p className="mt-2 text-xs text-muted">{pick({ en: 'A link that is not shared is removed from what participants can read. Anyone who saved the Drive link earlier can still open it: to block that, also change the sharing of the file in Google Drive.', fr: 'Un lien non partagé est retiré de ce que les participants peuvent lire. Quelqu’un qui a gardé le lien Drive peut encore l’ouvrir : pour l’empêcher, changez aussi le partage du fichier dans Google Drive.' })}</p>
+          {err && <p role="alert" className="mt-2 text-sm text-red-600">{err === 'permission-denied' ? pick({ en: 'Not saved: publish the new firestore.rules in the Firebase console first.', fr: 'Non enregistré : publiez d’abord les nouvelles firestore.rules dans la console Firebase.' }) : err}</p>}
+        </Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsSlides')}</div><p className="mt-1 text-sm text-muted">{t('settingsSlidesText')}</p>
           <div className="mt-4 space-y-2">{modules.map((m) => (
-            <label key={m.id} className="flex items-center gap-3"><PartTile id={m.id} size="sm" /><span className="sr-only">{pick(m.title)}</span>
-              <LinkInput value={slideLinks[m.id] ?? ''} save={(v) => setSlideLink(m.id, v)} /></label>))}</div>
-          <p className="mt-3 text-xs text-muted">{pick({ en: 'Each link is saved when you leave the field, and participants see it at once.', fr: 'Chaque lien est enregistré quand vous quittez le champ, et les participants le voient aussitôt.' })}</p>
+            <div key={m.id} className="flex flex-wrap items-center gap-3"><PartTile id={m.id} size="sm" /><span className="sr-only">{pick(m.title)}</span>
+              <LinkInput value={slideLinks[m.id] ?? ''} save={(v) => setSlideLink(m.id, v)} />{share('slides', m.id, slideLinks[m.id] ?? '')}</div>))}</div>
+          <p className="mt-3 text-xs text-muted">{pick({ en: 'Each link is saved when you leave the field. If its switch is on (Shared), participants see it at once.', fr: 'Chaque lien est enregistré quand vous quittez le champ. Si son interrupteur est activé (Partagé), les participants le voient aussitôt.' })}</p>
         </Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsDocs')}</div><p className="mt-1 text-sm text-muted">{t('settingsDocsText')}</p>
           <div className="mt-4 space-y-4">{modules.map((m) => { const list = activities.filter((x) => x.moduleId === m.id); return list.length === 0 ? null : (
             <div key={m.id}><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><PartTile id={m.id} size="sm" /> {pick(m.title)}</div>
               <div className="space-y-2 pl-8">{list.map((x) => (
-                <label key={x.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="w-56 shrink-0 truncate text-sm"><span className="font-mono text-xs text-muted">{x.id}</span> {pick(x.title)}</span>
-                  <LinkInput value={docLinks[x.id] ?? ''} save={(v) => setDocLink(x.id, v)} /></label>))}</div>
+                <div key={x.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="w-56 shrink-0 truncate text-sm"><span className="font-mono text-xs text-muted">{x.id}</span> {pick(x.title)}</span>
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><LinkInput value={docLinks[x.id] ?? ''} save={(v) => setDocLink(x.id, v)} />{share('docs', x.id, docLinks[x.id] ?? '')}</span></div>))}</div>
             </div>); })}</div>
-          <p className="mt-3 text-xs text-muted">{pick({ en: 'Each link is saved when you leave the field, and participants see it at once.', fr: 'Chaque lien est enregistré quand vous quittez le champ, et les participants le voient aussitôt.' })}</p>
+          <p className="mt-3 text-xs text-muted">{pick({ en: 'Each link is saved when you leave the field. If its switch is on (Shared), participants see it at once.', fr: 'Chaque lien est enregistré quand vous quittez le champ. Si son interrupteur est activé (Partagé), les participants le voient aussitôt.' })}</p>
         </Card>
       </div>
     </>
@@ -683,6 +695,17 @@ function MenusCard() {
       {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
     </Card>
   );
+}
+
+function SwitchBox({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
+  return (
+    <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" role="switch" aria-label={label} className="peer sr-only" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-accent peer-disabled:opacity-50" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" /></label>);
+}
+function ShareSwitch({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  const { pick } = useI18n();
+  const l = disabled ? pick({ en: 'Off (all)', fr: 'Coupé (tout)' }) : on ? pick({ en: 'Shared', fr: 'Partagé' }) : pick({ en: 'Not shared', fr: 'Non partagé' });
+  return <span className="flex shrink-0 items-center gap-2"><SwitchBox on={on && !disabled} disabled={disabled} onChange={onChange} label={l} /><span className={cx('w-20 text-xs', on && !disabled ? 'text-ok' : 'text-muted')}>{l}</span></span>;
 }
 
 /** Loads the private instructor file (question bank and per-question corrections) into Firestore. */

@@ -79,11 +79,14 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction, verdic
     case 'single':
     case 'multi': {
       const sel = (q.kind === 'single' ? (value === undefined ? [] : [value]) : ((value as number[]) ?? [])) as number[];
+      const exp = Array.isArray(verdict?.expected) ? verdict.expected : undefined;
       return wrap(<div className="space-y-2">{q.options.map((o, i) => (
         <label key={i} className={cx('flex cursor-pointer items-start gap-3 rounded-lg border bg-surface px-3 py-2', sel.includes(i) ? 'border-accent' : 'border-line')}>
           <input type={q.kind === 'single' ? 'radio' : 'checkbox'} disabled={readOnly} name={q.id} checked={sel.includes(i)} className="mt-1 accent-[rgb(var(--accent))]"
             onChange={() => onChange(q.kind === 'single' ? i : sel.includes(i) ? sel.filter((x) => x !== i) : [...sel, i])} />
-          <span>{pick(o)}</span>
+          <span className="flex-1">{pick(o)}</span>
+          {exp && (exp.includes(i) ? <span className={cx('flex shrink-0 items-center gap-1 text-xs font-semibold', sel.includes(i) ? 'text-ok' : 'text-amber-600')} data-mark={sel.includes(i) ? 'ok' : 'missed'}><CheckCircle2 size={16} aria-hidden />{sel.includes(i) ? '' : pick({ en: 'expected', fr: 'attendue' })}</span>
+            : sel.includes(i) ? <span className="flex shrink-0 items-center text-red-600" data-mark="bad"><XCircle size={16} aria-label={pick({ en: 'wrong', fr: 'faux' })} /></span> : null)}
         </label>))}</div>);
     }
     case 'short': return wrap(<input className={field} disabled={readOnly} placeholder={q.placeholder} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} aria-label={pick(q.prompt)} />);
@@ -117,7 +120,10 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction, verdic
               <option value="">{pick({ en: 'Choose the technique…', fr: 'Choisissez la technique…' })}</option>
               {q.options.filter((o) => o.id === v[it.n] || !used.has(o.id)).map((o) => <option key={o.id} value={o.id}>{pick(o.label)}</option>)}
             </select>
-            {v[it.n] && <div className="mt-1 text-xs text-muted sm:hidden">{pick(q.options.find((o) => o.id === v[it.n])?.label ?? { en: '' })}</div>}</>, it.hint))}
+            {v[it.n] && <div className="mt-1 text-xs text-muted sm:hidden">{pick(q.options.find((o) => o.id === v[it.n])?.label ?? { en: '' })}</div>}
+            {verdict?.itemOk && (verdict.itemOk[it.n]
+              ? <div className="mt-1 flex items-center gap-1 text-sm font-semibold text-ok" data-mark="ok"><CheckCircle2 size={16} aria-hidden /> {pick({ en: 'Correct', fr: 'Correct' })}</div>
+              : <div className="mt-1 flex items-start gap-1 text-sm text-red-600" data-mark="bad"><XCircle size={16} className="mt-0.5 shrink-0" aria-hidden /><span><span className="font-semibold">{pick({ en: 'Not correct.', fr: 'Incorrect.' })}</span> {pick({ en: 'Expected: ', fr: 'Attendu : ' })}{(() => { const e = (verdict.expected as Record<string, string> | undefined)?.[it.n]; const o = q.options.find((x) => x.id === e); return o ? pick(o.label) : e; })()}</span></div>)}</>, it.hint))}
         </ol>
       </>);
     }

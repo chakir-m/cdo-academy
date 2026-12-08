@@ -291,14 +291,15 @@ export function ModulePage() {
 }
 
 function SlidesCard({ moduleId, total }: { moduleId: string; total: number }) {
-  const { t } = useI18n();
-  const { slideLinks } = useSession();
+  const { t, pick } = useI18n();
+  const { slideLinks, role, linkShared } = useSession();
   const raw = slideLinks[moduleId] ?? '';
+  const hiddenNote = role === 'professor' && raw && !linkShared('slides', moduleId);
   const url = /^https:\/\//.test(raw) ? raw : '';
   return (
     <Card className="mt-4 flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
       <span className={cx('grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(moduleId).grad)}><FolderLock size={22} /></span>
-      <div className="min-w-0 flex-1"><div className="font-semibold">{t('fullSlides')}</div><div className="text-sm text-muted">{t('fullSlidesText', { n: total })}</div></div>
+      <div className="min-w-0 flex-1"><div className="font-semibold">{t('fullSlides')}</div><div className="text-sm text-muted">{t('fullSlidesText', { n: total })}</div>{hiddenNote && <div className="mt-1 text-xs font-semibold text-red-600">{pick({ en: 'Not shared with participants (Settings)', fr: 'Non partagé avec les participants (Paramètres)' })}</div>}</div>
       {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">{t('openSlides')} <ExternalLink size={15} /></a>
         : <span className="text-sm text-muted">{t('slidesNotSet')}</span>}
     </Card>

@@ -42,20 +42,20 @@ export function AttemptsPanel({ uid, activityId, sub, grade, onDone }: { uid: st
     <div className="mt-6 rounded-xl border border-line p-4">
       <div className="mb-3 flex items-center gap-2 font-semibold"><History size={16} /> {pick({ en: 'Attempts and history', fr: 'Tentatives et historique' })}</div>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span>{sub ? pick({ en: `Current: attempt ${cur} (${sub.status === 'submitted' ? 'submitted' : 'draft'})`, fr: `Actuelle : tentative ${cur} (${sub.status === 'submitted' ? 'rendue' : 'brouillon'})` }) : pick({ en: 'No current submission', fr: 'Aucun rendu en cours' })}</span>
+        <span>{sub ? pick({ en: `Current: version ${hist.length + 1}${cur > 1 ? `, attempt ${cur}` : ''} (${sub.status === 'submitted' ? 'submitted' : 'draft'})`, fr: `Actuelle : version ${hist.length + 1}${cur > 1 ? `, tentative ${cur}` : ''} (${sub.status === 'submitted' ? 'rendue' : 'brouillon'})` }) : pick({ en: 'No current submission', fr: 'Aucun rendu en cours' })}</span>
         <label className="flex items-center gap-2"><span className="text-muted">{pick({ en: 'Allowed', fr: 'Autorisées' })}</span>
           <select value={allow ? String(allow.max) : 'default'} onChange={(e) => setMax(e.target.value)} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm">{opts.map(([v, l]) => <option key={v} value={v}>{pick(l)}</option>)}</select></label>
       </div>
-      <p className="mt-1 text-xs text-muted">{pick({ en: 'With more than one attempt, the participant sees “Start attempt 2” after submitting. Choosing 1 again revokes the extra attempts not yet started.', fr: 'Avec plus d’une tentative, le participant voit « Commencer la tentative 2 » après avoir rendu. Revenir à 1 retire les tentatives pas encore commencées.' })}</p>
+      <p className="mt-1 text-xs text-muted">{pick({ en: 'Each reopen or new attempt keeps the earlier version below, numbered in order. ', fr: 'Chaque réouverture ou nouvelle tentative conserve la version précédente ci-dessous, numérotée dans l’ordre. ' })}{pick({ en: 'With more than one attempt, the participant sees “Start attempt 2” after submitting. Choosing 1 again revokes the extra attempts not yet started.', fr: 'Avec plus d’une tentative, le participant voit « Commencer la tentative 2 » après avoir rendu. Revenir à 1 retire les tentatives pas encore commencées.' })}</p>
       {sub && <div className="mt-3 flex flex-wrap gap-2">
         {sub.status === 'submitted' && <Button variant="secondary" className="py-1.5 text-sm" onClick={() => act('reopen')}><Undo2 size={15} /> {pick({ en: 'Reopen', fr: 'Rouvrir' })}</Button>}
         <Button variant="secondary" className="py-1.5 text-sm" onClick={() => act('reset')}><RotateCcw size={15} /> {pick({ en: 'Reset', fr: 'Réinitialiser' })}</Button>
         <Button variant="ghost" className="py-1.5 text-sm text-red-600" onClick={() => act('invalidate')}><Trash2 size={15} /> {pick({ en: 'Invalidate', fr: 'Invalider' })}</Button>
       </div>}
       {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
-      {hist.length > 0 && <ul className="mt-4 divide-y divide-line rounded-lg border border-line text-sm">{hist.map((h) => (
+      {hist.length > 0 && <ul className="mt-4 divide-y divide-line rounded-lg border border-line text-sm">{hist.map((h, i) => (
         <li key={h.id} className="px-3 py-2">
-          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{pick({ en: `Attempt ${h.attempt}`, fr: `Tentative ${h.attempt}` })}</span><span className="rounded-full bg-raised px-2 text-xs">{pick(ACTION[h.action] ?? { en: h.action, fr: h.action })}</span>
+          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{pick({ en: `Version ${hist.length - i}`, fr: `Version ${hist.length - i}` })}{h.attempt > 1 && <span className="font-normal text-muted">{pick({ en: ` · attempt ${h.attempt}`, fr: ` · tentative ${h.attempt}` })}</span>}</span><span className="rounded-full bg-raised px-2 text-xs">{pick(ACTION[h.action] ?? { en: h.action, fr: h.action })}</span>
             <span className="text-xs text-muted">{fmt(h.at?.toMillis())} · {h.by}{h.submittedAt ? ` · ${pick({ en: 'submitted', fr: 'rendu' })} ${fmt(h.submittedAt.toMillis())}` : ''}{h.grade !== undefined ? ` · ${h.grade}/20` : ''}</span>
             <button onClick={() => setView(view === h.id ? null : h.id)} className="ml-auto text-xs text-accent underline">{view === h.id ? pick({ en: 'Hide', fr: 'Masquer' }) : pick({ en: 'View answers', fr: 'Voir les réponses' })}</button></div>
           {view === h.id && a?.content && <div className="mt-2 rounded-lg bg-raised/40 p-3"><ContentRenderer blocks={a.content} answers={parseAnswers({ answersJson: h.answersJson } as Submission)} readOnly /></div>}

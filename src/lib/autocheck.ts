@@ -23,6 +23,9 @@ export interface Verdict {
   found?: L10n[];
   missing?: L10n[];
   wrong?: string[];
+  /** match: whether each item is right; choice: the expected option indexes. */
+  itemOk?: Record<string, boolean>;
+  expected?: Record<string, string> | number[];
 }
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, "'").replace(/\s+/g, ' ');
@@ -53,20 +56,22 @@ export function checkOne(q: Question, v: unknown, item?: KeyItem): Verdict {
       const got = (v && typeof v === 'object' ? v : {}) as Record<string, string>;
       const keys = Object.keys(ck.answer);
       const wrong: string[] = [];
+      const itemOk: Record<string, boolean> = {};
       let ok = 0;
       for (const n of keys) {
         const g = got[n];
-        if (g && (g === ck.answer[n] || ck.accept?.[n]?.includes(g))) ok++;
+        itemOk[n] = !!g && (g === ck.answer[n] || !!ck.accept?.[n]?.includes(g));
+        if (itemOk[n]) ok++;
         else wrong.push(`${n}: ${g || '—'} → ${ck.answer[n]}`);
       }
-      return { score: ok / keys.length, answered, wrong, summary: { en: `${ok} of ${keys.length} correct`, fr: `${ok} sur ${keys.length} correctes` } };
+      return { score: ok / keys.length, answered, wrong, itemOk, expected: ck.answer, summary: { en: `${ok} of ${keys.length} correct`, fr: `${ok} sur ${keys.length} correctes` } };
     }
     case 'choice': {
       const exp = Array.isArray(ck.answer) ? ck.answer : [ck.answer];
       const got = Array.isArray(v) ? (v as number[]) : [v as number];
       const good = got.filter((x) => exp.includes(x)).length, bad = got.length - good;
       const score = Math.max(0, (good - bad) / exp.length);
-      return { score, answered, summary: score === 1 ? { en: 'Correct', fr: 'Correct' } : score === 0 ? { en: 'Not correct', fr: 'Incorrect' } : { en: `Partly correct (${good} of ${exp.length} right, ${bad} wrong)`, fr: `Partiellement correct (${good} sur ${exp.length} justes, ${bad} fausses)` } };
+      return { score, answered, expected: exp, summary: score === 1 ? { en: 'Correct', fr: 'Correct' } : score === 0 ? { en: 'Not correct', fr: 'Incorrect' } : { en: `Partly correct (${good} of ${exp.length} right, ${bad} wrong)`, fr: `Partiellement correct (${good} sur ${exp.length} justes, ${bad} fausses)` } };
     }
     case 'text': {
       const t = norm(asText(v));
