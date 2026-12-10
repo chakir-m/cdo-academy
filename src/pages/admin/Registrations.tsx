@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, type Timestamp } from 'firebase/firestore';
-import { Check, KeyRound, Loader2, Pencil, RotateCcw, Search, X } from 'lucide-react';
+import { Check, KeyRound, Loader2, Pencil, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { courses, COURSE_SHORT } from '../../data/courses';
-import { updateMember } from '../../lib/data';
+import { deleteForever, updateMember, useDeletions } from '../../lib/data';
 import { auth, db, PROFESSOR_EMAIL } from '../../lib/firebase';
 import { useI18n } from '../../lib/i18n';
 import { authMessage, type AccountStatus } from '../../lib/auth';
@@ -56,6 +56,14 @@ export function AdminRegistrations() {
     } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
     setBusy('');
   };
+  const queued = useDeletions(!DEMO);
+  const remove = async (r: Row) => {
+    const typed = window.prompt(pick({ en: `Delete ${r.name} (${r.email}) permanently?\n\nTheir sign-in account and ALL their data (answers, grades, exams, certificates, messages, attendance) will be erased. This cannot be undone. Export first if you need a record.\n\nType DELETE to confirm.`, fr: `Supprimer définitivement ${r.name} (${r.email}) ?\n\nSon compte de connexion et TOUTES ses données (réponses, notes, examens, certificats, messages, présences) seront effacés. C’est irréversible. Exportez d’abord si vous avez besoin d’une trace.\n\nTapez DELETE pour confirmer.` }));
+    if (typed?.trim().toUpperCase() !== 'DELETE') return;
+    setBusy(r.id);
+    try { await deleteForever(r.id); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
+    setBusy('');
+  };
   const fmt = (t?: Timestamp) => (t ? t.toDate().toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const all = (rows ?? []).filter((r) => r.email?.toLowerCase() !== PROFESSOR_EMAIL); // your own account is not a participant
   const shown = all.filter((r) => r.status === tab && (r.name + ' ' + r.email + ' ' + r.organisation).toLowerCase().includes(q.toLowerCase()));
@@ -65,6 +73,7 @@ export function AdminRegistrations() {
       <PageHeader title={pick({ en: 'Registrations', fr: 'Inscriptions' })}>
         {pick({ en: 'Every new account waits here until you approve it. Approved participants get access at once; rejected ones see a message with your contact details.', fr: 'Chaque nouveau compte attend ici jusqu’à votre validation. Les participants validés ont accès immédiatement ; les refusés voient un message avec vos coordonnées.' })}
       </PageHeader>
+      {queued > 0 && <p role="status" className="mb-4 max-w-read rounded-lg border border-line bg-raised/50 px-4 py-2 text-sm" data-deletions>{pick({ en: `${queued} account${queued > 1 ? 's are' : ' is'} being deleted: access has already ended; the sign-in account and the remaining data are erased by the server task within about 15 minutes.`, fr: `${queued} compte${queued > 1 ? 's sont' : ' est'} en cours de suppression : l’accès est déjà coupé ; le compte de connexion et les données restantes sont effacés par la tâche serveur sous 15 minutes environ.` })}</p>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap rounded-lg border border-line bg-surface p-0.5 text-sm" role="tablist">
           {TABS.map((x) => {
@@ -96,6 +105,7 @@ export function AdminRegistrations() {
               {r.status === 'approved' && <Button variant="secondary" className="py-1.5" onClick={() => setEditing(editing === r.id ? '' : r.id)} aria-expanded={editing === r.id}><Pencil size={15} /> {pick({ en: 'Edit', fr: 'Modifier' })}</Button>}
               {r.status !== 'rejected' && <Button variant="secondary" className="py-1.5" onClick={() => decide(r.id, 'rejected')}><X size={16} /> {r.status === 'approved' ? pick({ en: 'Remove access', fr: 'Retirer l’accès' }) : pick({ en: 'Reject', fr: 'Refuser' })}</Button>}
               {r.status !== 'pending' && <Button variant="ghost" className="py-1.5" onClick={() => decide(r.id, 'pending')}><RotateCcw size={15} /> {pick({ en: 'Back to waiting', fr: 'Remettre en attente' })}</Button>}
+              <Button variant="ghost" className="py-1.5 text-red-600" onClick={() => void remove(r)} data-delete-forever><Trash2 size={15} /> {pick({ en: 'Delete permanently', fr: 'Supprimer définitivement' })}</Button>
             </div>}
             {editing === r.id && <div className="w-full"><MemberEditor m={r} onDone={() => setEditing('')} /></div>}
           </li>))}</ul></Card>

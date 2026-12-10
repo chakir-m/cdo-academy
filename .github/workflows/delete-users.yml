@@ -1,0 +1,36 @@
+name: Delete accounts permanently
+
+# Every 15 minutes, deletes the participants the professor queued with "Delete permanently" (deletions/{uid}):
+# their sign-in account and all their data. Does nothing when the queue is empty.
+# Needs the repository secret FIREBASE_SERVICE_ACCOUNT (the same one as notify.yml).
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delete-users
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/admin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: scripts/admin
+        run: npm ci --no-audit --no-fund
+      - name: Delete
+        working-directory: scripts/admin
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node delete-users.mjs

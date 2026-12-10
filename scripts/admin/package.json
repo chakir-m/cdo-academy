@@ -1,0 +1,9 @@
+{
+  "name": "cdo-admin",
+  "private": true,
+  "type": "module",
+  "description": "Server tasks the free plan cannot run in the browser (run by .github/workflows/delete-users.yml).",
+  "dependencies": {
+    "firebase-admin": "13.0.2"
+  }
+}

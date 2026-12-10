@@ -6,7 +6,7 @@ import { db, PROFESSOR_EMAIL } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { canStart, useMine, useOne, type Attempt, type Certificate, type ExamCfg, type Result } from '../lib/exam';
-import { gradeIsCurrent, useDoc, useNotices, type NoticeDoc } from '../lib/data';
+import { gradeIsCurrent, savePrefs, useDoc, useNotices, usePrefs, type NoticeDoc } from '../lib/data';
 import { activities } from '../data/activities';
 import type { L10n } from '../data/types';
 import { useAnnouncements, useCalendarItems } from '../pages/Community';
@@ -105,7 +105,7 @@ function useParticipantNotices(live: boolean): Notice[] {
     if (!live) return [];
     const now = Date.now();
     const out: Notice[] = [];
-    for (const a of ann) out.push({ id: `ann-${a.id}`, ms: ms(a.at) || now, kind: 'announcement', title: a.title, body: a.body.slice(0, 140), to: '/announcements' });
+    for (const a of ann.filter((x) => !x.hidden)) out.push({ id: `ann-${a.id}`, ms: ms(a.at) || now, kind: 'announcement', title: a.title, body: a.body.slice(0, 140), to: '/announcements' });
     out.push(...soon);
     // Notices the professor's actions left (opened, reopened, corrections, grades, exam resets, enrolment).
     const storedGrades = new Map<string, number>();
@@ -193,14 +193,17 @@ export function NotificationBell() {
   const chatN = useChatNotices(live && !(role === 'participant' && hiddenMenus.messages));
   const part = useParticipantNotices(live && role === 'participant');
   const prof = useProfessorNotices(live && role === 'professor');
-  const [seen, setSeen] = useState(() => readSeen(uid));
+  // "Read" is kept with the account (prefs/{uid}), so it follows the user across devices; the older per-browser time still counts.
+  const prefs = usePrefs(live ? uid : null);
+  const [local, setLocal] = useState(() => readSeen(uid));
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => setSeen(readSeen(uid)), [uid]);
+  useEffect(() => setLocal(readSeen(uid)), [uid]);
+  const seen = Math.max(local, prefs?.bellSeen ?? 0);
   const now = Date.now();
   const list = useMemo(() => [...(role === 'professor' ? prof : part), ...chatN].filter((n) => now - n.ms < KEEP || n.kind === 'registration' || n.kind === 'submission').sort((a, b) => b.ms - a.ms).slice(0, 40), [role, prof, part, chatN, now]);
   const unread = list.filter((n) => n.ms > seen).length;
-  const markRead = () => { const t = Date.now(); setSeen(t); try { localStorage.setItem(`${SEEN}-${uid}`, String(t)); } catch { /* ignore */ } };
+  const markRead = () => { const t = Date.now(); setLocal(t); void savePrefs(uid, { bellSeen: t }); };
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -223,7 +226,8 @@ export function NotificationBell() {
     <div ref={box} className="relative">
       <button onClick={() => { if (open) markRead(); setOpen(!open); }} className="relative rounded-lg p-2 text-muted hover:bg-raised hover:text-ink" aria-label={unread ? `${label} (${unread})` : label} aria-expanded={open} aria-haspopup="dialog" title={label}>
         <Bell size={18} />
-        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white tabular-nums ring-2 ring-surface">{unread > 9 ? '9+' : unread}</span>}
+        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 animate-ping rounded-full bg-red-500 opacity-60 [animation-duration:2s] motion-reduce:hidden h-[18px] w-[18px]" aria-hidden />}
+        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white tabular-nums ring-2 ring-surface" data-bell-count>{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
         <div role="dialog" aria-label={label} className="fixed inset-x-2 top-16 z-50 max-h-[75vh] overflow-hidden rounded-xl border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-96">

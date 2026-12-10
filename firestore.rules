@@ -92,9 +92,27 @@ service cloud.firestore {
       allow read: if isProfessor() || isApproved();
       allow delete: if isProfessor();
       allow create, update: if isProfessor()
-        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'by', 'at', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'hidden', 'by', 'at', 'updatedAt'])
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 5000;
+    }
+
+    // deletions/{uid}: participants the professor queued for permanent deletion. The GitHub task delete-users.yml
+    // (Admin SDK) deletes their sign-in account and all their data, then this entry. Never the professor's own account.
+    match /deletions/{uid} {
+      allow read: if isProfessor();
+      allow create: if isProfessor() && uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+    }
+
+    // prefs/{uid}: what I have read (announcements, bell), kept with my account so it follows me across devices.
+    match /prefs/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['annSeen', 'annHidden', 'bellSeen'])
+        && (!('annSeen' in request.resource.data) || request.resource.data.annSeen is number)
+        && (!('bellSeen' in request.resource.data) || request.resource.data.bellSeen is number)
+        && (!('annHidden' in request.resource.data) || (request.resource.data.annHidden is list && request.resource.data.annHidden.size() <= 200));
     }
 
     // events/{id}: the professor's calendar entries (sessions, deadlines, events).

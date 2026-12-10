@@ -25,6 +25,25 @@ export function useDoc<T>(path: string, enabled: boolean): T | undefined {
   return v;
 }
 
+/** Delete a participant permanently. Their access ends at once (users/{uid} is deleted); the GitHub task
+ *  delete-users.yml then removes their sign-in account and every other document about them (within 15 minutes). */
+export async function deleteForever(uid: string) {
+  await setDoc(doc(db, 'deletions', uid), { at: serverTimestamp() });
+  await deleteDoc(doc(db, 'directory', uid)).catch(() => undefined);
+  await deleteDoc(doc(db, 'users', uid));
+  void audit(PROFESSOR_EMAIL, 'delete participant permanently', { details: 'account and data queued for deletion' });
+}
+export function useDeletions(enabled: boolean): number {
+  const [n, setN] = useState(0);
+  useEffect(() => { if (!enabled) { setN(0); return; } return onSnapshot(collection(db, 'deletions'), (s) => setN(s.size), () => setN(0)); }, [enabled]);
+  return n;
+}
+
+/** prefs/{uid}: what I have read (announcements, bell), synced across my devices. */
+export interface Prefs { annSeen?: number; annHidden?: string[]; bellSeen?: number }
+export const usePrefs = (uid: string | null) => useDoc<Prefs>(`prefs/${uid ?? '_'}`, !!uid);
+export const savePrefs = (uid: string | null, p: Prefs) => (uid ? setDoc(doc(db, 'prefs', uid), p, { merge: true }).catch(() => undefined) : Promise.resolve());
+
 /** My own submissions (participant), or everybody's (professor). */
 export function useSubmissions(uid: string | null, all: boolean): Submission[] {
   const [v, setV] = useState<Submission[]>([]);

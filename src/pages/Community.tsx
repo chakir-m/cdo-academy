@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, Timestamp, addDoc } from 'firebase/firestore';
-import { Award, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Megaphone, MessageSquareHeart, Pin, Rocket, Star, Trash2, Trophy } from 'lucide-react';
+import { Award, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Eye, EyeOff, Flag, Megaphone, MessageSquareHeart, Pin, Rocket, Star, Trash2, Trophy, X } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
-import { logged, useDoc } from '../lib/data';
+import { logged, savePrefs, useDoc, usePrefs } from '../lib/data';
 import { activities, activitiesOf } from '../data/activities';
 import { modules } from '../data/courses';
 import { useMine, useOne, type Attempt, type Certificate, type ExamCfg, type Result } from '../lib/exam';
@@ -17,7 +17,7 @@ import type { L10n } from '../data/types';
 // The professor writes announcements and events; approved participants read them. Badges are computed from the
 // participant's own work and are never stored.
 
-export interface Announcement { id: string; title: string; body: string; pinned?: boolean; by: string; at?: Timestamp }
+export interface Announcement { id: string; title: string; body: string; pinned?: boolean; hidden?: boolean; by: string; at?: Timestamp }
 export interface CalEvent { id: string; title: string; date: Timestamp; kind: 'deadline' | 'session' | 'event'; note?: string }
 
 function useColl<T>(name: string, enabled: boolean) {
@@ -33,40 +33,91 @@ export const useAnnouncements = (enabled: boolean) => useColl<Announcement>('ann
 export const useEvents = (enabled: boolean) => useColl<CalEvent>('events', enabled).sort((a, b) => a.date.toMillis() - b.date.toMillis());
 
 const fmtDate = (ms: number, lang: string, time = true) => new Date(ms).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) });
-const SEEN = 'cdo-ann-seen';
-const seenAt = () => { try { return Number(localStorage.getItem(SEEN) ?? 0); } catch { return 0; } };
+/** A participant's announcements: the ones the professor has not hidden, which are new (not read yet) and which they
+ *  dismissed. "Read" is kept with the account (prefs/{uid}), so it follows them from phone to laptop. */
+export function useAnnouncementState() {
+  const { uid, role, hiddenMenus } = useSession();
+  const enabled = role === 'participant' && !hiddenMenus.announcements;
+  const all = useAnnouncements(enabled);
+  const prefs = usePrefs(enabled && !DEMO ? uid : null);
+  return useMemo(() => {
+    const list = all.filter((a) => !a.hidden);
+    const dismissed = new Set(prefs?.annHidden ?? []);
+    const seen = prefs?.annSeen ?? 0;
+    const isNew = (a: Announcement) => prefs !== undefined && !dismissed.has(a.id) && (a.at?.toMillis() ?? Date.now()) > seen;
+    const unread = list.filter(isNew);
+    return {
+      list, unread, dismissed, isNew,
+      markRead: () => savePrefs(uid, { annSeen: Date.now() }),
+      dismiss: (id: string) => savePrefs(uid, { annHidden: [...dismissed, id].slice(-200) }),
+      restore: (id: string) => savePrefs(uid, { annHidden: [...dismissed].filter((x) => x !== id) }),
+    };
+  }, [all, prefs, uid]);
+}
 
-/** Participant dashboard: the newest announcements (pinned first). */
+/** A soft pulsing red dot with a count (stops for people who ask their device to reduce motion). */
+export function PulseCount({ n, label }: { n: number; label: string }) {
+  if (!n) return null;
+  return (
+    <span className="relative ml-auto inline-flex" aria-label={label}>
+      <span className="absolute inset-0 animate-ping rounded-full bg-red-500 opacity-60 [animation-duration:2s] motion-reduce:hidden" aria-hidden />
+      <span className="relative rounded-full bg-red-600 px-2 text-xs font-bold text-white tabular-nums">{n}</span>
+    </span>);
+}
+
+/** Participant dashboard: new announcements stand out (pinned first) until read or dismissed; then the latest ones. */
 export function AnnouncementsBanner() {
   const { pick, lang } = useI18n();
-  const { role, hiddenMenus } = useSession();
-  const list = useAnnouncements(role === 'participant' && !hiddenMenus.announcements);
-  if (!list.length) return null;
-  const seen = seenAt();
+  const { list, unread, dismissed, isNew, markRead, dismiss } = useAnnouncementState();
+  const shown = (unread.length ? unread : list.filter((a) => !dismissed.has(a.id)).slice(0, 2));
+  if (!shown.length) return null;
+  const fresh = unread.length > 0;
   return (
-    <Card className="mb-4 p-4">
-      <div className="mb-2 flex items-center gap-2 font-semibold"><Megaphone size={16} className="text-accent" /> {pick({ en: 'Announcements', fr: 'Annonces' })}<Link to="/announcements" className="ml-auto text-sm font-semibold text-accent">{pick({ en: 'See all', fr: 'Tout voir' })} →</Link></div>
-      <ul className="space-y-2">{list.slice(0, 2).map((a) => (
-        <li key={a.id} className="rounded-lg bg-raised/50 px-3 py-2 text-sm"><div className="flex flex-wrap items-center gap-2 font-medium">{a.pinned && <Pin size={13} className="text-accent" />}{a.title}{(a.at?.toMillis() ?? 0) > seen && <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold uppercase text-white">{pick({ en: 'new', fr: 'nouveau' })}</span>}<span className="ml-auto text-xs font-normal text-muted">{a.at ? fmtDate(a.at.toMillis(), lang) : ''}</span></div>
+    <Card className={cx('mb-4 p-4', fresh && 'ring-2 ring-red-500/60')} data-ann-banner>
+      <div className="mb-2 flex flex-wrap items-center gap-2 font-semibold">
+        <span className="relative inline-flex"><Megaphone size={16} className="text-accent" />{fresh && <span className="absolute -right-1 -top-1 h-2 w-2 animate-ping rounded-full bg-red-500 [animation-duration:2s] motion-reduce:animate-none" aria-hidden />}</span>
+        {fresh ? pick({ en: unread.length > 1 ? `${unread.length} new announcements` : 'New announcement', fr: unread.length > 1 ? `${unread.length} nouvelles annonces` : 'Nouvelle annonce' }) : pick({ en: 'Announcements', fr: 'Annonces' })}
+        <Link to="/announcements" className="ml-auto text-sm font-semibold text-accent">{pick({ en: 'See all', fr: 'Tout voir' })} →</Link>
+      </div>
+      <ul className="space-y-2">{shown.slice(0, 3).map((a) => (
+        <li key={a.id} className={cx('rounded-lg px-3 py-2 text-sm', isNew(a) ? 'bg-red-500/5 ring-1 ring-red-500/30' : 'bg-raised/50')}>
+          <div className="flex flex-wrap items-center gap-2 font-medium">{a.pinned && <Pin size={13} className="text-accent" />}{a.title}{isNew(a) && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold uppercase text-white">{pick({ en: 'new', fr: 'nouveau' })}</span>}<span className="ml-auto text-xs font-normal text-muted">{a.at ? fmtDate(a.at.toMillis(), lang) : ''}</span>
+            <button onClick={() => void dismiss(a.id)} className="rounded p-0.5 text-muted hover:bg-raised hover:text-ink" aria-label={pick({ en: 'Hide this announcement', fr: 'Masquer cette annonce' })} title={pick({ en: 'Hide', fr: 'Masquer' })}><X size={14} /></button></div>
           <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-muted">{a.body}</p></li>))}</ul>
+      {fresh && <div className="mt-3 flex flex-wrap gap-2">
+        <Link to="/announcements" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white">{pick({ en: 'Read', fr: 'Lire' })}</Link>
+        <Button variant="ghost" className="py-1.5 text-sm" onClick={() => void markRead()}>{pick({ en: 'Mark as read', fr: 'Marquer comme lu' })}</Button>
+      </div>}
     </Card>
   );
 }
 
-/** Participant: every announcement. */
+/** Participant: every announcement. Opening the page marks them read; each one can be hidden (and shown again). */
 export function AnnouncementsPage() {
   const { pick, lang } = useI18n();
   const { role } = useSession();
-  const list = useAnnouncements(role !== null);
-  useEffect(() => { if (list.length) try { localStorage.setItem(SEEN, String(Date.now())); } catch { /* ignore */ } }, [list.length]);
+  const prof = role === 'professor';
+  const profList = useAnnouncements(prof);
+  const st = useAnnouncementState();
+  const [showHidden, setShowHidden] = useState(false);
+  const [fresh] = useState(() => new Set<string>());
+  // Remember which were new when the page opened (to badge them), then mark everything read.
+  useEffect(() => { if (prof || !st.unread.length) return; st.unread.forEach((a) => fresh.add(a.id)); void st.markRead(); }, [prof, st.unread.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = prof ? profList.filter((a) => !a.hidden) : st.list;
+  const list = prof ? all : all.filter((a) => showHidden || !st.dismissed.has(a.id));
+  const nHidden = prof ? 0 : all.filter((a) => st.dismissed.has(a.id)).length;
   return (
     <>
       <PageHeader title={pick({ en: 'Announcements', fr: 'Annonces' })}>{pick({ en: 'Messages from the professor to the whole group.', fr: 'Messages du professeur à tout le groupe.' })}</PageHeader>
+      {nHidden > 0 && <button onClick={() => setShowHidden(!showHidden)} className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">{showHidden ? <EyeOff size={15} /> : <Eye size={15} />} {showHidden ? pick({ en: 'Hide the announcements I hid', fr: 'Masquer les annonces que j’ai masquées' }) : pick({ en: `Show the ${nHidden} announcement${nHidden > 1 ? 's' : ''} I hid`, fr: `Afficher les ${nHidden} annonce${nHidden > 1 ? 's' : ''} masquée${nHidden > 1 ? 's' : ''}` })}</button>}
       {list.length === 0 ? <Card className="max-w-read p-8 text-center text-muted">{pick({ en: 'No announcement yet.', fr: 'Aucune annonce pour le moment.' })}</Card> : (
-        <div className="max-w-read space-y-3">{list.map((a) => (
-          <Card key={a.id} className="p-5"><div className="flex flex-wrap items-center gap-2"><span className="text-lg font-semibold">{a.title}</span>{a.pinned && <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent"><Pin size={12} /> {pick({ en: 'pinned', fr: 'épinglée' })}</span>}</div>
+        <div className="max-w-read space-y-3">{list.map((a) => {
+          const hidden = st.dismissed.has(a.id);
+          return (
+          <Card key={a.id} className={cx('p-5', fresh.has(a.id) && 'ring-2 ring-red-500/50', hidden && 'opacity-60')} data-ann={a.title}><div className="flex flex-wrap items-center gap-2"><span className="text-lg font-semibold">{a.title}</span>{a.pinned && <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent"><Pin size={12} /> {pick({ en: 'pinned', fr: 'épinglée' })}</span>}{fresh.has(a.id) && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold uppercase text-white">{pick({ en: 'new', fr: 'nouveau' })}</span>}
+            {!prof && <button onClick={() => void (hidden ? st.restore(a.id) : st.dismiss(a.id))} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted hover:bg-raised hover:text-ink" data-ann-hide>{hidden ? <><Eye size={13} /> {pick({ en: 'Show again', fr: 'Réafficher' })}</> : <><EyeOff size={13} /> {pick({ en: 'Hide', fr: 'Masquer' })}</>}</button>}</div>
             <div className="mt-0.5 text-xs text-muted">{a.by}{a.at ? ` · ${fmtDate(a.at.toMillis(), lang)}` : ''}</div>
-            <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed">{a.body}</p></Card>))}</div>)}
+            <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed">{a.body}</p></Card>); })}</div>)}
     </>
   );
 }
@@ -89,7 +140,7 @@ export function AdminAnnouncements() {
   const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm';
   return (
     <>
-      <PageHeader title={pick({ en: 'Announcements', fr: 'Annonces' })}>{pick({ en: 'Post a message to every approved participant. It shows on their dashboard and on the Announcements page. Nothing is emailed.', fr: 'Publiez un message pour tous les participants validés. Il apparaît sur leur tableau de bord et sur la page Annonces. Aucun e-mail n’est envoyé.' })}</PageHeader>
+      <PageHeader title={pick({ en: 'Announcements', fr: 'Annonces' })}>{pick({ en: 'Post a message to every approved participant. It shows on their dashboard and on the Announcements page, marked new until they read it. Nothing is emailed. Hide keeps an announcement but takes it away from participants; the bin deletes it for good.', fr: 'Publiez un message pour tous les participants validés. Il apparaît sur leur tableau de bord et sur la page Annonces, signalé comme nouveau jusqu’à sa lecture. Aucun e-mail n’est envoyé. Masquer garde l’annonce mais la retire aux participants ; la corbeille la supprime définitivement.' })}</PageHeader>
       <Card className="mb-4 max-w-read space-y-3 p-5">
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={pick({ en: 'Title', fr: 'Titre' })} aria-label="title" maxLength={200} className={field} />
         <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={pick({ en: 'Message', fr: 'Message' })} aria-label="message" rows={5} maxLength={5000} className={field} />
@@ -101,9 +152,10 @@ export function AdminAnnouncements() {
         {msg && <p className="text-sm text-muted" role="status">{msg}</p>}
       </Card>
       <div className="max-w-read space-y-3">{list.map((a) => (
-        <Card key={a.id} className="p-4"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{a.title}</span>{a.pinned && <Pin size={14} className="text-accent" />}<span className="text-xs text-muted">{a.at ? fmtDate(a.at.toMillis(), lang) : ''}</span>
+        <Card key={a.id} className={cx('p-4', a.hidden && 'opacity-60')}><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{a.title}</span>{a.pinned && <Pin size={14} className="text-accent" />}{a.hidden && <span className="rounded-full bg-raised px-2 text-xs font-semibold text-muted">{pick({ en: 'hidden from participants', fr: 'masquée aux participants' })}</span>}<span className="text-xs text-muted">{a.at ? fmtDate(a.at.toMillis(), lang) : ''}</span>
           <span className="ml-auto flex gap-1">
             <Button variant="ghost" className="py-1 text-xs" onClick={() => run(logged(setDoc(doc(db, 'announcements', a.id), { pinned: !a.pinned }, { merge: true }), a.pinned ? 'unpin announcement' : 'pin announcement', { details: a.title }), { en: 'Saved', fr: 'Enregistré' })}><Pin size={13} /> {a.pinned ? pick({ en: 'Unpin', fr: 'Désépingler' }) : pick({ en: 'Pin', fr: 'Épingler' })}</Button>
+            <Button variant="ghost" className="py-1 text-xs" onClick={() => run(logged(setDoc(doc(db, 'announcements', a.id), { hidden: !a.hidden }, { merge: true }), a.hidden ? 'show announcement' : 'hide announcement', { details: a.title }), { en: 'Saved', fr: 'Enregistré' })} data-ann-toggle>{a.hidden ? <><Eye size={13} /> {pick({ en: 'Show to participants', fr: 'Montrer aux participants' })}</> : <><EyeOff size={13} /> {pick({ en: 'Hide from participants', fr: 'Masquer aux participants' })}</>}</Button>
             <Button variant="ghost" className="py-1 text-xs" onClick={() => { setEdit(a.id); setTitle(a.title); setBody(a.body); setPinned(!!a.pinned); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{pick({ en: 'Edit', fr: 'Modifier' })}</Button>
             <Button variant="ghost" className="py-1 text-xs text-red-600" onClick={() => { if (window.confirm(pick({ en: 'Delete this announcement?', fr: 'Supprimer cette annonce ?' }))) run(logged(deleteDoc(doc(db, 'announcements', a.id)), 'delete announcement', { details: a.title }), { en: 'Deleted', fr: 'Supprimée' }); }}><Trash2 size={13} /></Button>
           </span></div>

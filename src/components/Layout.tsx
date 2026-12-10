@@ -13,6 +13,7 @@ import type { MenuId } from '../lib/data';
 import { useSurveyOpen } from '../pages/Survey';
 import { NotificationBell } from './Notifications';
 import { ChatDock, useUnreadChats } from '../pages/Messages';
+import { PulseCount, useAnnouncementState } from '../pages/Community';
 import { saveDirectory } from '../lib/chat';
 import { useAuth } from '../lib/auth';
 
@@ -89,6 +90,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const surveyOpen = useSurveyOpen(!DEMO && role === 'participant' && !hiddenMenus.survey);
   const nav = role === 'professor' ? adminNav : participantNav.filter((n) => (!n.menu || !hiddenMenus[n.menu]) && (!n.survey || surveyOpen));
   const pending = usePendingCount(role === 'professor');
+  const newAnn = useAnnouncementState().unread.length;
   const unreadChats = useUnreadChats(!DEMO && !!role && !(role === 'participant' && hiddenMenus.messages)).length;
   return (
     <nav className="flex flex-col gap-6 p-4 text-[15px]" aria-label={t('menu')}>
@@ -97,6 +99,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <li key={to}>
             <NavLink to={to} end onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-2', isActive ? 'bg-brand font-semibold text-white shadow-[0_8px_18px_-10px_rgb(var(--accent)/.9)]' : 'text-muted hover:bg-raised hover:text-ink')}>
               <Icon size={18} aria-hidden /> {t(key)}
+              {to === '/announcements' && <PulseCount n={newAnn} label={`${newAnn} new`} />}
               {to === '/messages' && unreadChats > 0 && <span className="ml-auto rounded-full bg-red-600 px-2 text-xs font-bold text-white tabular-nums" aria-label={`${unreadChats} unread`}>{unreadChats}</span>}
               {to === '/admin/registrations' && pending > 0 && <span className="ml-auto rounded-full bg-red-600 px-2 text-xs font-bold text-white tabular-nums">{pending}</span>}
             </NavLink>
