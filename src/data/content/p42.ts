@@ -35,15 +35,182 @@ export const p42Content: Block[] = [
     ['Ubuntu Server', 'eth0 · lan_zone', '10.0.20.100/24', b('Target application server', 'Serveur d’applications cible')],
   ] },
 
+  { type: 'h2', id: 'before', text: b('Before you begin · Build the lab environment', 'Avant de commencer · Construire l’environnement du lab') },
+  { type: 'p', text: b('This lab runs in PNETLab, a free network emulator that runs as one virtual machine on your computer. Inside it you run three devices: a FortiGate firewall, a Kali Linux attacker and an Ubuntu server. This section installs everything, once, before the lab day. Allow 2 to 3 hours, most of it downloads.', 'Ce lab tourne dans PNETLab, un émulateur réseau gratuit qui s’exécute comme une machine virtuelle sur votre ordinateur. À l’intérieur, vous faites tourner trois équipements : un pare-feu FortiGate, un attaquant Kali Linux et un serveur Ubuntu. Cette section installe tout, une seule fois, avant le jour du lab. Comptez 2 à 3 heures, surtout des téléchargements.') },
+  { type: 'callout', tone: 'tip', title: b('Already have a ready PNETLab?', 'Vous avez déjà un PNETLab prêt ?'), text: b('If your professor gives you access to a shared PNETLab server with the lab already built, skip this section and go to “Lab setup and prerequisites”.', 'Si votre professeur vous donne accès à un serveur PNETLab partagé où le lab est déjà construit, passez cette section et allez à « Mise en place et prérequis ».') },
+  { type: 'h3', text: b('What your computer needs', 'Ce dont votre ordinateur a besoin') },
+  { type: 'table', head: [b('Item', 'Élément'), b('Minimum (PNETLab)', 'Minimum (PNETLab)'), b('Recommended for this lab', 'Recommandé pour ce lab')], rows: [
+    [b('Processor', 'Processeur'), b('Intel i5/i7 or AMD equivalent, 4 logical processors, virtualization enabled in the BIOS', 'Intel i5/i7 ou équivalent AMD, 4 processeurs logiques, virtualisation activée dans le BIOS'), b('8 logical processors', '8 processeurs logiques')],
+    [b('Memory (RAM)', 'Mémoire (RAM)'), '8 GB', '16 GB'],
+    [b('Free disk space', 'Espace disque libre'), '40 GB', '80 GB (SSD)'],
+    [b('System', 'Système'), b('Windows 10/11, Linux, or an Intel Mac', 'Windows 10/11, Linux, ou un Mac Intel'), b('Windows 11 or Linux', 'Windows 11 ou Linux')],
+  ] },
+  { type: 'callout', tone: 'warning', title: b('Apple Silicon Macs (M1 to M4)', 'Mac Apple Silicon (M1 à M4)'), text: b('PNETLab and the FortiGate image are built for Intel/AMD (x86) processors and do not run on Apple Silicon Macs. Use a Windows or Linux PC, or ask your professor for access to a shared server.', 'PNETLab et l’image FortiGate sont conçus pour les processeurs Intel/AMD (x86) et ne tournent pas sur les Mac Apple Silicon. Utilisez un PC Windows ou Linux, ou demandez à votre professeur un accès à un serveur partagé.') },
+  { type: 'p', text: b('Sources: the official PNETLab documentation (pnetlab.com → Documentation: Install PNETLab, Hardware requirements, Supported virtualization platforms), EVE-NG image naming (PNETLab uses the same image folders), Fortinet and Kali documentation.', 'Sources : la documentation officielle de PNETLab (pnetlab.com → Documentation : Install PNETLab, Hardware requirements, Supported virtualization platforms), la convention de nommage des images EVE-NG (PNETLab utilise les mêmes dossiers d’images), les documentations Fortinet et Kali.') },
+
+  { type: 'step', n: '0.1', title: b('Enable virtualization on your computer', 'Activer la virtualisation sur votre ordinateur'), blocks: [
+    { type: 'p', text: b('PNETLab runs virtual machines inside a virtual machine (nested virtualization). The processor’s virtualization feature must be on. Without it, FortiGate, Kali and Ubuntu start and stop immediately.', 'PNETLab fait tourner des machines virtuelles dans une machine virtuelle (virtualisation imbriquée). La fonction de virtualisation du processeur doit être active. Sans elle, FortiGate, Kali et Ubuntu démarrent puis s’arrêtent aussitôt.') },
+    { type: 'list', ordered: true, items: [
+      b('Windows: open Task Manager → Performance → CPU and check “Virtualization: Enabled”. If it says Disabled, restart, enter the BIOS/UEFI setup (usually F2, F10, F12 or Del at start-up) and enable Intel VT-x (Intel Virtualization Technology) or AMD-V (SVM Mode).', 'Windows : ouvrez le Gestionnaire des tâches → Performances → Processeur et vérifiez « Virtualisation : Activé ». S’il indique Désactivé, redémarrez, entrez dans le BIOS/UEFI (souvent F2, F10, F12 ou Suppr au démarrage) et activez Intel VT-x (Intel Virtualization Technology) ou AMD-V (SVM Mode).'),
+      b('Windows: Hyper-V and “Memory integrity” take the virtualization feature for themselves and block nested virtualization in VMware and VirtualBox. Turn off Windows Security → Device security → Core isolation → Memory integrity, then run the command below in an administrator terminal and restart.', 'Windows : Hyper-V et « Intégrité de la mémoire » s’approprient la virtualisation et bloquent la virtualisation imbriquée dans VMware et VirtualBox. Désactivez Sécurité Windows → Sécurité de l’appareil → Isolation du noyau → Intégrité de la mémoire, puis lancez la commande ci-dessous dans un terminal administrateur et redémarrez.'),
+      b('Linux: run the check below; a number above 0 means it is enabled.', 'Linux : lancez la vérification ci-dessous ; un nombre supérieur à 0 signifie qu’elle est activée.'),
+    ] },
+    { type: 'code', lang: 'powershell', title: 'Windows · administrator terminal', code: `bcdedit /set hypervisorlaunchtype off
+# After the course, to switch Hyper-V back on:
+# bcdedit /set hypervisorlaunchtype auto` },
+    { type: 'code', lang: 'bash', title: 'Linux', code: `$ egrep -c '(vmx|svm)' /proc/cpuinfo` },
+    { type: 'callout', tone: 'warning', title: b('Security note', 'Note de sécurité'), text: b('Turning off Memory integrity and Hyper-V lowers some Windows protections. Do it on a personal or lab computer, and switch them back on after the course.', 'Désactiver l’intégrité de la mémoire et Hyper-V réduit certaines protections de Windows. Faites-le sur un ordinateur personnel ou de lab, et réactivez-les après le cours.') },
+  ] },
+
+  { type: 'step', n: '0.2', title: b('Install a hypervisor: VMware Workstation (recommended) or VirtualBox', 'Installer un hyperviseur : VMware Workstation (recommandé) ou VirtualBox'), blocks: [
+    { type: 'table', head: [b('Option', 'Option'), b('Where to get it', 'Où l’obtenir'), b('Notes', 'Remarques')], rows: [
+      [b('A · VMware Workstation Pro (Windows, Linux)', 'A · VMware Workstation Pro (Windows, Linux)'), b('Free for personal use since 2024. Download from the Broadcom support portal (free account): support.broadcom.com → VMware Cloud Foundation → My Downloads → VMware Workstation Pro.', 'Gratuit pour un usage personnel depuis 2024. Téléchargez-le depuis le portail Broadcom (compte gratuit) : support.broadcom.com → VMware Cloud Foundation → My Downloads → VMware Workstation Pro.'), b('Officially supported by PNETLab (Workstation/Player 12.5 or later, ESXi 6.0 or later). Best choice.', 'Officiellement pris en charge par PNETLab (Workstation/Player 12.5 ou plus, ESXi 6.0 ou plus). Le meilleur choix.')],
+      [b('B · Oracle VirtualBox 7.x (Windows, Linux, Intel Mac)', 'B · Oracle VirtualBox 7.x (Windows, Linux, Mac Intel)'), b('virtualbox.org → Downloads', 'virtualbox.org → Downloads'), b('Not on PNETLab’s official list, but the OVA imports and runs with nested virtualization switched on. Slower: use it only if VMware is not possible.', 'Absent de la liste officielle de PNETLab, mais l’OVA s’importe et tourne avec la virtualisation imbriquée activée. Plus lent : à utiliser seulement si VMware n’est pas possible.')],
+    ] },
+    { type: 'p', text: b('Install it with the default options and restart the computer if asked.', 'Installez-le avec les options par défaut et redémarrez l’ordinateur si demandé.') },
+  ] },
+
+  { type: 'step', n: '0.3', title: b('Download and import the PNETLab virtual machine', 'Télécharger et importer la machine virtuelle PNETLab'), blocks: [
+    { type: 'list', ordered: true, items: [
+      b('Go to pnetlab.com → Download and download the latest PNETLab .ova file (about 2 GB; version 4.2.10 at the time of writing).', 'Allez sur pnetlab.com → Download et téléchargez le dernier fichier .ova de PNETLab (environ 2 Go ; version 4.2.10 au moment de la rédaction).'),
+      b('VMware: File → Open → choose the .ova → Import. VirtualBox: File → Import Appliance → choose the .ova → Finish.', 'VMware : File → Open → choisissez le .ova → Import. VirtualBox : Fichier → Importer un appareil virtuel → choisissez le .ova → Terminer.'),
+      b('Before the first start, change the VM settings as in the table below.', 'Avant le premier démarrage, modifiez les réglages de la VM comme dans le tableau ci-dessous.'),
+    ] },
+    { type: 'table', head: [b('Setting', 'Réglage'), b('VMware Workstation', 'VMware Workstation'), b('VirtualBox', 'VirtualBox')], rows: [
+      [b('Processors', 'Processeurs'), b('Processors → 4 processors, 1 core each (8 if you can)', 'Processors → 4 processeurs, 1 cœur chacun (8 si possible)'), b('System → Processor → 4 CPUs (8 if you can)', 'Système → Processeur → 4 CPU (8 si possible)')],
+      [b('Nested virtualization', 'Virtualisation imbriquée'), b('Tick “Virtualize Intel VT-x/EPT or AMD-V/RVI”', 'Cochez « Virtualize Intel VT-x/EPT or AMD-V/RVI »'), b('Tick “Enable Nested VT-x/AMD-V” (if greyed out, use the command below)', 'Cochez « Activer VT-x/AMD-V imbriqué » (s’il est grisé, utilisez la commande ci-dessous)')],
+      [b('Memory', 'Mémoire'), b('8 GB for this lab (6 GB is the PNETLab minimum)', '8 Go pour ce lab (6 Go est le minimum de PNETLab)'), b('8192 MB', '8192 Mo')],
+      [b('Network adapter', 'Carte réseau'), b('NAT', 'NAT'), b('Bridged Adapter (your box gets an address from your router)', 'Accès par pont (votre box reçoit une adresse de votre routeur)')],
+    ] },
+    { type: 'code', lang: 'bash', title: 'VirtualBox · nested virtualization from the command line (VM switched off)', code: `VBoxManage modifyvm "PNETLab" --nested-hw-virt on` },
+    { type: 'callout', tone: 'tip', title: b('Why 8 GB?', 'Pourquoi 8 Go ?'), text: b('Inside PNETLab, this lab needs about 2 GB for FortiGate, 2 GB for Kali and 1 to 2 GB for Ubuntu, plus PNETLab itself.', 'Dans PNETLab, ce lab demande environ 2 Go pour le FortiGate, 2 Go pour Kali et 1 à 2 Go pour Ubuntu, plus PNETLab lui-même.') },
+  ] },
+
+  { type: 'step', n: '0.4', title: b('First start and first login', 'Premier démarrage et première connexion'), blocks: [
+    { type: 'list', ordered: true, items: [
+      b('Start the VM. When it has booted, its console shows the IP address of the box.', 'Démarrez la VM. Une fois démarrée, sa console affiche l’adresse IP de la box.'),
+      b('Log in on the console with root / pnet. A short setup wizard starts: set a new root password, keep the default answers if you are not sure (address by DHCP, no proxy).', 'Connectez-vous dans la console avec root / pnet. Un court assistant démarre : définissez un nouveau mot de passe root, gardez les réponses par défaut en cas de doute (adresse par DHCP, pas de proxy).'),
+      b('On your computer, open a browser at http://<box-IP> (the address shown on the console).', 'Sur votre ordinateur, ouvrez un navigateur sur http://<IP-de-la-box> (l’adresse affichée dans la console).'),
+      b('Choose the mode. Offline mode needs no internet and no account: log in with admin / pnet. Online mode needs internet and a free account (Sign Up, then confirm the email) and gives access to the PNETLab Store. Offline mode is enough for this lab.', 'Choisissez le mode. Le mode Offline n’a besoin ni d’internet ni de compte : connectez-vous avec admin / pnet. Le mode Online demande internet et un compte gratuit (Sign Up, puis confirmation par e-mail) et donne accès au PNETLab Store. Le mode Offline suffit pour ce lab.'),
+    ] },
+    { type: 'p', text: b('To copy images into PNETLab, install WinSCP (Windows) or FileZilla (Windows, Linux, Mac) and connect with SFTP, port 22, user root and your new root password, to the box IP. In the steps below, run commands on the PNETLab console or in an SSH session to the box (ssh root@<box-IP>).', 'Pour copier les images dans PNETLab, installez WinSCP (Windows) ou FileZilla (Windows, Linux, Mac) et connectez-vous en SFTP, port 22, utilisateur root et votre nouveau mot de passe root, à l’IP de la box. Dans les étapes suivantes, lancez les commandes dans la console de PNETLab ou dans une session SSH vers la box (ssh root@<IP-de-la-box>).') },
+    { type: 'callout', tone: 'tip', title: b('How images work in PNETLab', 'Comment fonctionnent les images dans PNETLab'), text: b('Each image is a folder in /opt/unetlab/addons/qemu/ whose name starts with the device type (fortinet- for FortiGate, linux- for any Linux), and its disk is named virtioa.qcow2. After copying an image, always run fixpermissions.', 'Chaque image est un dossier dans /opt/unetlab/addons/qemu/ dont le nom commence par le type d’équipement (fortinet- pour FortiGate, linux- pour tout Linux), et son disque s’appelle virtioa.qcow2. Après avoir copié une image, lancez toujours fixpermissions.') },
+  ] },
+
+  { type: 'step', n: '0.5', title: b('Add the FortiGate image', 'Ajouter l’image FortiGate'), blocks: [
+    { type: 'list', ordered: true, items: [
+      b('Create a free account on support.fortinet.com (FortiCloud). It is also used for the free trial licence.', 'Créez un compte gratuit sur support.fortinet.com (FortiCloud). Il sert aussi pour la licence d’essai gratuite.'),
+      b('Go to Support → VM Images (or Support → Firmware Download), product FortiGate, platform KVM, and download the newest FortiOS 7.x file named like FGT_VM64_KVM-v7.x.x…FORTINET.out.kvm.zip.', 'Allez dans Support → VM Images (ou Support → Firmware Download), produit FortiGate, plateforme KVM, et téléchargez le fichier FortiOS 7.x le plus récent, nommé comme FGT_VM64_KVM-v7.x.x…FORTINET.out.kvm.zip.'),
+      b('On the box, create the folder, copy the zip into it with WinSCP or FileZilla, then run:', 'Sur la box, créez le dossier, copiez-y le zip avec WinSCP ou FileZilla, puis lancez :'),
+    ] },
+    { type: 'code', lang: 'bash', title: 'PNETLab console · FortiGate image', code: `mkdir -p /opt/unetlab/addons/qemu/fortinet-FGT-v7
+# copy the FGT_VM64_KVM ... .zip file into this folder, then:
+cd /opt/unetlab/addons/qemu/fortinet-FGT-v7
+unzip FGT_VM64_KVM-*.zip
+mv fortios.qcow2 virtioa.qcow2
+rm -f FGT_VM64_KVM-*.zip
+/opt/unetlab/wrappers/unl_wrapper -a fixpermissions` },
+    { type: 'callout', tone: 'warning', title: b('FortiGate trial licence', 'Licence d’essai FortiGate'), text: b('Since FortiOS 7.2.1 the FortiGate-VM has a free permanent trial licence, activated with your FortiCloud account (one per account). Its limits: 1 CPU, 2 GB of memory, at most 3 interfaces, 3 firewall policies and 3 routes. That is enough for this lab (2 policies). Activation needs internet once: see step 0.8.', 'Depuis FortiOS 7.2.1, le FortiGate-VM dispose d’une licence d’essai permanente gratuite, activée avec votre compte FortiCloud (une par compte). Ses limites : 1 CPU, 2 Go de mémoire, au plus 3 interfaces, 3 politiques de pare-feu et 3 routes. C’est suffisant pour ce lab (2 politiques). L’activation demande internet une fois : voir l’étape 0.8.') },
+  ] },
+
+  { type: 'step', n: '0.6', title: b('Add the Kali Linux image', 'Ajouter l’image Kali Linux'), blocks: [
+    { type: 'p', text: b('Kali publishes a ready-made QEMU disk. Go to kali.org → Get Kali → Virtual Machines → QEMU, and download kali-linux-<version>-qemu-amd64.7z. Extract it on your computer (7-Zip), copy the .qcow2 file into the folder below, then:', 'Kali publie un disque QEMU prêt à l’emploi. Allez sur kali.org → Get Kali → Virtual Machines → QEMU et téléchargez kali-linux-<version>-qemu-amd64.7z. Extrayez-le sur votre ordinateur (7-Zip), copiez le fichier .qcow2 dans le dossier ci-dessous, puis :') },
+    { type: 'code', lang: 'bash', title: 'PNETLab console · Kali image', code: `mkdir -p /opt/unetlab/addons/qemu/linux-kali-qemu
+# copy kali-linux-<version>-qemu-amd64.qcow2 into this folder, then:
+cd /opt/unetlab/addons/qemu/linux-kali-qemu
+mv kali-linux-*-qemu-amd64.qcow2 virtioa.qcow2
+/opt/unetlab/wrappers/unl_wrapper -a fixpermissions` },
+    { type: 'p', text: b('Kali login: kali / kali. Nmap is already installed.', 'Connexion Kali : kali / kali. Nmap est déjà installé.') },
+  ] },
+
+  { type: 'step', n: '0.7', title: b('Add the Ubuntu Server image (installed from the ISO)', 'Ajouter l’image Ubuntu Server (installée depuis l’ISO)'), blocks: [
+    { type: 'p', text: b('Download the Ubuntu Server 24.04 LTS ISO from ubuntu.com → Download → Ubuntu Server. The image is built once from the ISO, following the official procedure:', 'Téléchargez l’ISO Ubuntu Server 24.04 LTS sur ubuntu.com → Download → Ubuntu Server. L’image est construite une fois depuis l’ISO, selon la procédure officielle :') },
+    { type: 'code', lang: 'bash', title: 'PNETLab console · prepare the Ubuntu image', code: `mkdir -p /opt/unetlab/addons/qemu/linux-ubuntu-server-24.04
+# copy ubuntu-24.04.x-live-server-amd64.iso into this folder (no spaces in the name), then:
+cd /opt/unetlab/addons/qemu/linux-ubuntu-server-24.04
+mv ubuntu-24.04*-live-server-amd64.iso cdrom.iso
+/opt/qemu/bin/qemu-img create -f qcow2 virtioa.qcow2 20G
+/opt/unetlab/wrappers/unl_wrapper -a fixpermissions` },
+    { type: 'list', ordered: true, items: [
+      b('In PNETLab, create a temporary lab, add one node from the image linux-ubuntu-server-24.04 (2 CPU, 2048 MB, console VNC), and connect it to a Management(Cloud0) network so the installer has internet.', 'Dans PNETLab, créez un lab temporaire, ajoutez un nœud depuis l’image linux-ubuntu-server-24.04 (2 CPU, 2048 Mo, console VNC) et reliez-le à un réseau Management(Cloud0) pour que l’installateur ait internet.'),
+      b('Start the node, open its console and install Ubuntu with the default answers. On the SSH screen, tick “Install OpenSSH server”. Create the user you will use in the lab.', 'Démarrez le nœud, ouvrez sa console et installez Ubuntu avec les réponses par défaut. Sur l’écran SSH, cochez « Install OpenSSH server ». Créez l’utilisateur que vous utiliserez dans le lab.'),
+      b('When the install has finished and the node has rebooted, shut it down (sudo poweroff).', 'Quand l’installation est finie et que le nœud a redémarré, éteignez-le (sudo poweroff).'),
+      b('Find the lab ID (Lab details in the left menu) and the node ID (right-click the node). The admin user uses pod 0. Then save the installation into the image:', 'Relevez l’ID du lab (Lab details dans le menu de gauche) et l’ID du nœud (clic droit sur le nœud). L’utilisateur admin utilise le pod 0. Puis enregistrez l’installation dans l’image :'),
+    ] },
+    { type: 'code', lang: 'bash', title: 'PNETLab console · save the installed Ubuntu as the image', code: `cd /opt/unetlab/tmp/0/<lab-id>/<node-id>/
+/opt/qemu/bin/qemu-img commit virtioa.qcow2
+rm -f /opt/unetlab/addons/qemu/linux-ubuntu-server-24.04/cdrom.iso
+/opt/unetlab/wrappers/unl_wrapper -a fixpermissions` },
+    { type: 'p', text: b('You can now delete the temporary lab. Every new Ubuntu node starts from the installed system with OpenSSH.', 'Vous pouvez maintenant supprimer le lab temporaire. Chaque nouveau nœud Ubuntu démarre sur le système installé avec OpenSSH.') },
+  ] },
+
+  { type: 'step', n: '0.8', title: b('Build the LAB1 topology', 'Construire la topologie du LAB1'), blocks: [
+    { type: 'list', ordered: true, items: [
+      b('In PNETLab, create a folder and a new lab named “Lab 1 — Defending the Architecture”.', 'Dans PNETLab, créez un dossier et un nouveau lab nommé « Lab 1 — Defending the Architecture ».'),
+      b('Add three nodes (right-click on the canvas → Node, or the + button): FortiGate-VM from the Fortinet FortiGate template (1 CPU, 2048 MB, 4 interfaces); Kali-Attacker from linux-kali-qemu (2 CPU, 2048 to 4096 MB, console VNC); Ubuntu-Target from linux-ubuntu-server-24.04 (1 CPU, 2048 MB).', 'Ajoutez trois nœuds (clic droit sur le canevas → Node, ou le bouton +) : FortiGate-VM depuis le modèle Fortinet FortiGate (1 CPU, 2048 Mo, 4 interfaces) ; Kali-Attacker depuis linux-kali-qemu (2 CPU, 2048 à 4096 Mo, console VNC) ; Ubuntu-Target depuis linux-ubuntu-server-24.04 (1 CPU, 2048 Mo).'),
+      b('Add two internal networks (type bridge) named DMZ and LAN, and one Management(Cloud0) network named Internet.', 'Ajoutez deux réseaux internes (type bridge) nommés DMZ et LAN, et un réseau Management(Cloud0) nommé Internet.'),
+      b('Connect: FortiGate port1 → DMZ, FortiGate port2 → LAN, FortiGate port3 → Internet (for the licence), Kali eth0 → DMZ, Ubuntu eth0 → LAN.', 'Reliez : FortiGate port1 → DMZ, FortiGate port2 → LAN, FortiGate port3 → Internet (pour la licence), Kali eth0 → DMZ, Ubuntu eth0 → LAN.'),
+      b('Start the three nodes and wait for green status.', 'Démarrez les trois nœuds et attendez le statut vert.'),
+    ] },
+    { type: 'p', text: b('FortiGate first login (console): user admin, empty password, then choose a new password. Give port3 an address by DHCP and activate the trial licence; the FortiGate reboots:', 'Première connexion au FortiGate (console) : utilisateur admin, mot de passe vide, puis choisissez un nouveau mot de passe. Donnez à port3 une adresse par DHCP et activez la licence d’essai ; le FortiGate redémarre :') },
+    { type: 'code', lang: 'text', title: 'FortiGate CLI · internet on port3 and trial licence', code: `config system interface
+    edit port3
+        set mode dhcp
+        set allowaccess ping
+    next
+end
+execute vm-license-options account-id <your-forticloud-email>
+execute vm-license-options account-password <your-forticloud-password>
+execute vm-license` },
+    { type: 'p', text: b('After the reboot, give port1 and port2 their lab addresses and roles (Task A starts by checking them):', 'Après le redémarrage, donnez à port1 et port2 leurs adresses et rôles du lab (la tâche A commence par les vérifier) :') },
+    { type: 'code', lang: 'text', title: 'FortiGate CLI · DMZ and LAN interfaces', code: `config system interface
+    edit port1
+        set mode static
+        set ip 10.0.10.1 255.255.255.0
+        set allowaccess ping https ssh
+        set role dmz
+        set alias DMZ
+    next
+    edit port2
+        set mode static
+        set ip 10.0.20.1 255.255.255.0
+        set allowaccess ping
+        set role lan
+        set alias LAN
+    next
+end` },
+    { type: 'p', text: b('Kali (open its VNC console, log in kali / kali, open a terminal). Find the connection name with the first command, then set the address:', 'Kali (ouvrez sa console VNC, connectez-vous kali / kali, ouvrez un terminal). Trouvez le nom de la connexion avec la première commande, puis réglez l’adresse :') },
+    { type: 'code', lang: 'bash', title: 'Kali · static address in the DMZ', code: `$ nmcli connection show
+$ sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 10.0.10.100/24 ipv4.gateway 10.0.10.1
+$ sudo nmcli connection up "Wired connection 1"
+$ ip -br addr` },
+    { type: 'p', text: b('Ubuntu: find the interface name (often ens3), then replace the content of the netplan file and apply it:', 'Ubuntu : trouvez le nom de l’interface (souvent ens3), puis remplacez le contenu du fichier netplan et appliquez-le :') },
+    { type: 'code', lang: 'bash', title: 'Ubuntu · static address in the LAN', code: `$ ip -br link
+$ sudo nano /etc/netplan/50-cloud-init.yaml` },
+    { type: 'code', lang: 'yaml', title: '/etc/netplan/50-cloud-init.yaml', code: `network:
+  version: 2
+  ethernets:
+    ens3:
+      dhcp4: false
+      addresses: [10.0.20.100/24]
+      routes:
+        - to: default
+          via: 10.0.20.1` },
+    { type: 'code', lang: 'bash', title: 'Ubuntu', code: `$ sudo netplan apply
+$ ip -br addr
+$ systemctl status ssh` },
+    { type: 'callout', tone: 'checkpoint', title: b('Environment ready', 'Environnement prêt'), text: b('FortiGate is licensed and answers on 10.0.10.1 and 10.0.20.1, Kali has 10.0.10.100, Ubuntu has 10.0.20.100 with SSH running. Continue with “Lab setup and prerequisites”. Tip: in PNETLab, keep the nodes’ disks (do not “wipe” them) so your work survives a restart.', 'Le FortiGate est licencié et répond sur 10.0.10.1 et 10.0.20.1, Kali a 10.0.10.100, Ubuntu a 10.0.20.100 avec SSH actif. Continuez avec « Mise en place et prérequis ». Astuce : dans PNETLab, gardez les disques des nœuds (ne les « wipe » pas) pour que votre travail survive à un redémarrage.') },
+  ] },
+
   { type: 'h2', id: 'setup', text: b('Lab setup and prerequisites', 'Mise en place et prérequis') },
   { type: 'list', ordered: true, items: [
     b('Log into the PNETLab web interface (http://<your-pnetlab-ip>) with your credentials.', 'Connectez-vous à l’interface web de PNETLab (http://<your-pnetlab-ip>) avec vos identifiants.'),
-    b('Open “Lab 1 — Defending the Architecture” from the course lab library.', 'Ouvrez « Lab 1 — Defending the Architecture » dans la bibliothèque de labs du cours.'),
+    b('Open “Lab 1 — Defending the Architecture” (the lab you built in “Before you begin”, or the one from the course lab library).', 'Ouvrez « Lab 1 — Defending the Architecture » (le lab construit dans « Avant de commencer », ou celui de la bibliothèque de labs du cours).'),
     b('Start all three nodes: FortiGate-VM, Kali-Attacker, Ubuntu-Target.', 'Démarrez les trois nœuds : FortiGate-VM, Kali-Attacker, Ubuntu-Target.'),
     b('Wait for all nodes to report a green status (about 90 seconds for FortiGate).', 'Attendez que tous les nœuds soient au vert (environ 90 secondes pour le FortiGate).'),
     b('Connect to each node via the web console or SSH before proceeding.', 'Connectez-vous à chaque nœud par la console web ou SSH avant de continuer.'),
   ] },
-  { type: 'callout', tone: 'warning', title: b('Before you begin', 'Avant de commencer'), text: b('Complete every item below before Task A. A misconfigured baseline gives misleading results in Tasks B and C.', 'Vérifiez chaque point ci-dessous avant la tâche A. Une base mal configurée donne des résultats trompeurs aux tâches B et C.') },
+  { type: 'callout', tone: 'warning', title: b('Final check', 'Vérification finale'), text: b('Complete every item below before Task A. A misconfigured baseline gives misleading results in Tasks B and C.', 'Vérifiez chaque point ci-dessous avant la tâche A. Une base mal configurée donne des résultats trompeurs aux tâches B et C.') },
   { type: 'list', items: [
     b('FortiGate is booted and its GUI is reachable at https://10.0.10.1', 'Le FortiGate a démarré et son interface web répond sur https://10.0.10.1'),
     b('Kali can ping the FortiGate DMZ interface', 'Kali peut pinger l’interface DMZ du FortiGate'),
@@ -223,6 +390,9 @@ msg="Policy dropped"` },
 
   { type: 'h2', id: 'troubleshooting', text: b('Troubleshooting', 'Dépannage') },
   { type: 'table', head: [b('Symptom', 'Symptôme'), b('Resolution', 'Solution')], rows: [
+    [b('A node starts and stops immediately', 'Un nœud démarre puis s’arrête aussitôt'), b('Nested virtualization is off: enable VT-x/AMD-V in the BIOS, tick “Virtualize Intel VT-x/EPT” (VMware) or “Enable Nested VT-x/AMD-V” (VirtualBox), turn off Hyper-V and Memory integrity on Windows (step 0.1). Also run fixpermissions.', 'La virtualisation imbriquée est désactivée : activez VT-x/AMD-V dans le BIOS, cochez « Virtualize Intel VT-x/EPT » (VMware) ou « Activer VT-x/AMD-V imbriqué » (VirtualBox), désactivez Hyper-V et l’intégrité de la mémoire sous Windows (étape 0.1). Lancez aussi fixpermissions.')],
+    [b('The new image does not appear in the node list', 'La nouvelle image n’apparaît pas dans la liste des nœuds'), b('Check the folder name starts with fortinet- or linux-, the disk is named virtioa.qcow2, and run /opt/unetlab/wrappers/unl_wrapper -a fixpermissions.', 'Vérifiez que le nom du dossier commence par fortinet- ou linux-, que le disque s’appelle virtioa.qcow2, et lancez /opt/unetlab/wrappers/unl_wrapper -a fixpermissions.')],
+    [b('FortiGate licence activation fails', 'L’activation de la licence FortiGate échoue'), b('port3 must reach the internet: check it got a DHCP address (get system interface) and that execute ping 8.8.8.8 works. One trial per FortiCloud account: decommission an old VM in FortiCloud before registering a new one.', 'port3 doit atteindre internet : vérifiez qu’il a une adresse DHCP (get system interface) et que execute ping 8.8.8.8 fonctionne. Un essai par compte FortiCloud : retirez l’ancienne VM dans FortiCloud avant d’en enregistrer une nouvelle.')],
     [b('Kali cannot ping 10.0.10.1', 'Kali ne pingue pas 10.0.10.1'), b('Check port1 is in dmz_zone, Kali’s IP is in 10.0.10.0/24, and FortiGate port1 is UP.', 'Vérifiez que port1 est dans dmz_zone, que l’IP de Kali est dans 10.0.10.0/24 et que port1 est UP.')],
     [b('Nmap shows “Host down” for Ubuntu', 'Nmap indique « Host down » pour Ubuntu'), b('Use -Pn to skip host discovery. Check ICMP is not blocked, or use -PE.', 'Utilisez -Pn pour ignorer la découverte d’hôte. Vérifiez qu’ICMP n’est pas bloqué, ou utilisez -PE.')],
     [b('Port 22 shows filtered, not open', 'Le port 22 apparaît filtré, pas ouvert'), b('Confirm SSH is running (sudo systemctl status ssh) and the Ubuntu IP matches the policy destination.', 'Vérifiez que SSH tourne (sudo systemctl status ssh) et que l’IP d’Ubuntu correspond à la destination de la politique.')],
