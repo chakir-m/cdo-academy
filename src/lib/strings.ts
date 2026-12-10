@@ -7,7 +7,7 @@ export const en = {
   navDashboard: 'Dashboard',
   navCourses: 'My courses',
   navActivities: 'Activities',
-  navProgramme: 'Programme',
+  navProgramme: 'Program',
   navResults: 'Results',
   navExam: 'Exams',
   navCertificate: 'Certificate',
@@ -81,7 +81,7 @@ export const en = {
   statExercises: 'exercises',
   statWorkshops: 'workshops',
   openCourse: 'Open course',
-  programme: 'Programme',
+  programme: 'Program',
   day: 'Day',
   handsOn: 'Hands-on',
   // module

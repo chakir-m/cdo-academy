@@ -141,7 +141,7 @@ export function AttendanceSheet() {
         <p className="mt-3 text-[9pt] text-stone-600">Participants: {rows.length} · Present: {rows.filter((m) => s?.marks?.[m.id] === 'present').length} · Late: {rows.filter((m) => s?.marks?.[m.id] === 'late').length} · Absent: {rows.filter((m) => s?.marks?.[m.id] === 'absent').length} · Excused: {rows.filter((m) => s?.marks?.[m.id] === 'excused').length}</p>
         <section className="mt-8 grid grid-cols-2 gap-10 break-inside-avoid text-[10pt]">
           <div><div className="font-semibold">Trainer</div><div>Chakir El Mostapha</div><div className="mt-10 border-t border-stone-500 pt-1 text-[9pt] text-stone-600">Signature</div></div>
-          <div><div className="font-semibold">Programme administration</div><div className="text-stone-600">Received and recorded</div><div className="mt-[2.4rem] border-t border-stone-500 pt-1 text-[9pt] text-stone-600">Stamp, signature and date</div></div>
+          <div><div className="font-semibold">Program administration</div><div className="text-stone-600">Received and recorded</div><div className="mt-[2.4rem] border-t border-stone-500 pt-1 text-[9pt] text-stone-600">Stamp, signature and date</div></div>
         </section>
       </article>
     </div>

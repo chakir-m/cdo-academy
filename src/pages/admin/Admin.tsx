@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarClock, AlertTriangle, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
+import { CalendarClock, AlertTriangle, EyeOff, Eye, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { courseActivityIds, courses, enrolledCourses, modules } from '../../data/courses';
@@ -23,14 +23,16 @@ const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x
 
 /** Real cohort data for the console: approved participants, their submissions and each one's status per activity. */
 export function useCohort() {
-  const { members, submissions, opened, access } = useSession();
+  const { members, submissions, opened, access, removed } = useSession();
   const byKey = new Map(submissions.map((x) => [`${x.uid}__${x.activityId}`, x]));
   const st = (m: Member, aId: string) => statusOf(effectiveOpen(opened, access[m.id], aId), byKey.get(`${m.id}__${aId}`));
   const rate = (a: Activity) => pct(members.filter((m) => DONE.includes(st(m, a.id))).length, members.length);
   const queue = submissions.filter((x) => x.status === 'submitted' && members.some((m) => m.id === x.uid))
     .sort((x, y) => (x.submittedAt?.toMillis() ?? 0) - (y.submittedAt?.toMillis() ?? 0));
   const nameOf = (uid: string) => members.find((m) => m.id === uid)?.name ?? uid;
-  return { members, submissions, opened, st, rate, queue, nameOf };
+  /** Activities still in the course (the ones the professor did not take out). */
+  const kept = activities.filter((a) => !removed.has(a.id));
+  return { members, submissions, opened, st, rate, queue, nameOf, kept, removed };
 }
 const when = (x: Submission) => x.submittedAt?.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) ?? '';
 const COHORT = '5-Day Program in Cybersecurity: Cyber Defense Operations';
@@ -93,7 +95,7 @@ export function AdminCourses() {
 function CohortSummary() {
   const { pick } = useI18n();
   const c = useCohort();
-  const all = c.members.flatMap((m) => activities.map((a) => c.st(m, a.id)));
+  const all = c.members.flatMap((m) => c.kept.map((a) => c.st(m, a.id)));
   const n = (f: (s: string) => boolean) => all.filter(f).length;
   return (
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -180,13 +182,15 @@ function ReleaseControls({ a }: { a: Activity }) {
 
 export function AdminActivities() {
   const { t, pick } = useI18n();
-  const { opened, setOpened: setOpenedRaw } = useSession();
+  const { opened, setOpened: setOpenedRaw, removed, setRemoved: setRemovedRaw } = useSession();
   const [err, setErr] = useState('');
   const setOpened = (ids: string[], v: boolean) => { setErr(''); setOpenedRaw(ids, v).catch((e) => setErr(String(e.code ?? e))); };
+  const setRemoved = (ids: string[], v: boolean) => { setErr(''); setRemovedRaw(ids, v).catch((e) => setErr(String(e.code ?? e))); };
+  const inCourse = activities.length - removed.size;
   const ids = (f: (a: Activity) => boolean) => activities.filter(f).map((a) => a.id);
   return (
     <>
-      <PageHeader title={t('navAdminActivities')}>{pick({ en: 'Open an activity to let every approved participant see it and answer. Closed activities are hidden from them; work already submitted stays.', fr: 'Ouvrez une activité pour que chaque participant validé la voie et y réponde. Les activités fermées leur sont cachées ; le travail déjà rendu est conservé.' })}</PageHeader>
+      <PageHeader title={t('navAdminActivities')}>{pick({ en: 'Open an activity to let every approved participant answer it. A closed activity stays visible to them, greyed out, and still counts in their progress. "Remove from course" hides an activity from participants completely and leaves it out of their progress and certificate count; work already submitted stays and comes back if you add the activity again.', fr: 'Ouvrez une activité pour que chaque participant validé puisse y répondre. Une activité fermée reste visible pour eux, grisée, et compte toujours dans leur progression. « Retirer du cours » cache complètement une activité aux participants et la sort de leur progression et du calcul du certificat ; le travail déjà rendu est conservé et revient si vous remettez l’activité.' })}</PageHeader>
       <CohortSummary />
       {err && <Card className="mb-4 p-4 text-sm text-red-600" ><span role="alert">{err}</span></Card>}
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-4">
@@ -197,32 +201,37 @@ export function AdminActivities() {
         <Button variant="ghost" onClick={() => setOpened(ids((a) => a.kind !== 'lab'), true)}>{t('open')}: {t('bulkExercises')}</Button>
         <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
         <BulkRelease ids={activities.map((a) => a.id)} label={pick({ en: 'Whole course', fr: 'Tout le cours' })} />
+        <span className="w-full text-sm text-muted sm:ml-auto sm:w-auto" data-in-course>{pick({ en: `${inCourse} of ${activities.length} activities in the course`, fr: `${inCourse} activités sur ${activities.length} dans le cours` })}{removed.size > 0 && <> · <button className="font-semibold text-accent hover:underline" onClick={() => setRemoved([...removed], false)}>{pick({ en: 'Add all back', fr: 'Tout remettre' })}</button></>}</span>
       </Card>
       <div className="space-y-4">{modules.map((m) => {
         const acts = activitiesOf(m.id);
         const allOpen = acts.every((a) => opened[a.id]);
+        const allOut = acts.every((a) => removed.has(a.id));
         return (
           <Card key={m.id} className="overflow-hidden">
             <div className="flex flex-wrap items-center gap-3 border-b border-line bg-raised/60 px-4 py-3">
               <PartTile id={m.id} size="sm" /><span className="flex-1 font-semibold">{pick(m.title)}</span>
               <BulkRelease ids={acts.map((a) => a.id)} label={m.id} />
               <ScheduleEditor ids={acts.map((a) => a.id)} label={pick({ en: 'Dates for the whole Part', fr: 'Dates pour toute la Partie' })} />
+              <Button variant="ghost" className="py-1.5" onClick={() => setRemoved(acts.map((a) => a.id), !allOut)}>{allOut ? <><Eye size={15} /> {pick({ en: 'Add Part back', fr: 'Remettre la Partie' })}</> : <><EyeOff size={15} /> {pick({ en: 'Remove Part', fr: 'Retirer la Partie' })}</>}</Button>
               <Button variant="secondary" className="py-1.5" onClick={() => setOpened(acts.map((a) => a.id), !allOpen)}>{allOpen ? <><Lock size={15} /> {t('closeAll')}</> : <><Unlock size={15} /> {t('openModule')}</>}</Button>
             </div>
-            <ul className="divide-y divide-line">{acts.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <ul className="divide-y divide-line">{acts.map((a) => { const out = removed.has(a.id); return (
+              <li key={a.id} className={cx('flex flex-wrap items-center gap-3 px-4 py-3', out && 'bg-raised/50')} data-removed={out || undefined}>
                 <label className="relative inline-flex cursor-pointer items-center" title={opened[a.id] ? t('open') : t('closed')}>
                   <input type="checkbox" className="peer sr-only" checked={!!opened[a.id]} onChange={(e) => setOpened([a.id], e.target.checked)} aria-label={`${a.id} ${opened[a.id] ? t('open') : t('closed')}`} />
                   <span className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-accent" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
                 </label>
                 <span className="font-mono text-sm font-semibold text-muted">{a.id}</span>
-                <span className="min-w-[12rem] flex-1 text-sm">{pick(a.title)}</span>
+                <span className={cx('min-w-[12rem] flex-1 text-sm', out && 'text-muted line-through')}>{pick(a.title)}</span>
+                {out && <span className="rounded-full bg-line px-2 py-0.5 text-xs font-semibold text-muted">{pick({ en: 'Not in course', fr: 'Hors du cours' })}</span>}
+                <button onClick={() => setRemoved([a.id], !out)} data-remove={a.id} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-sm text-muted hover:bg-raised hover:text-ink">{out ? <><Eye size={14} /> {pick({ en: 'Add back', fr: 'Remettre' })}</> : <><EyeOff size={14} /> {pick({ en: 'Remove from course', fr: 'Retirer du cours' })}</>}</button>
                 {a.hasKey && <Link to={`/course/cdo-5day/activity/${a.id}`} className="text-sm font-semibold text-accent hover:underline">{pick({ en: 'View with answers', fr: 'Voir avec les réponses' })}</Link>}
                 <ActivityCounts a={a} />
                 <ReleaseControls a={a} />
                 <ScheduleEditor ids={[a.id]} />
                 <PerPerson a={a} />
-              </li>))}</ul>
+              </li>); })}</ul>
           </Card>);
       })}</div>
     </>
@@ -539,7 +548,7 @@ export function AdminParticipants() {
       <Card className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm">
         <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('organisation')}</th><th className="px-4 py-2">{t('email')}</th><th className="px-4 py-2">{pick({ en: 'Submitted', fr: 'Rendus' })}</th><th className="px-4 py-2">{t('progress')}</th><th className="px-4 py-2">{pick({ en: 'Courses', fr: 'Cours' })}</th><th className="px-4 py-2">{pick({ en: 'Access', fr: 'Accès' })}</th></tr></thead>
         <tbody>{rows.map((m) => {
-          const mine = activities.filter((a) => courseActivityIds(enrolledCourses(m.courses)).has(a.id));
+          const mine = c.kept.filter((a) => courseActivityIds(enrolledCourses(m.courses)).has(a.id));
           const done = mine.filter((a) => DONE.includes(c.st(m, a.id))).length;
           return ([
             <tr key={m.id} className="border-t border-line">
@@ -699,7 +708,7 @@ export function AdminSettings() {
 }
 
 const MENU_LABEL: Record<string, { en: string; fr: string }> = {
-  courses: { en: 'Courses', fr: 'Cours' }, activities: { en: 'Activities', fr: 'Activités' }, programme: { en: 'Programme', fr: 'Programme' },
+  courses: { en: 'Courses', fr: 'Cours' }, activities: { en: 'Activities', fr: 'Activités' }, programme: { en: 'Program', fr: 'Programme' },
   exam: { en: 'Exams', fr: 'Examens' }, results: { en: 'Results', fr: 'Résultats' }, certificate: { en: 'Certificate', fr: 'Certificat' },
   announcements: { en: 'Announcements', fr: 'Annonces' }, calendar: { en: 'Calendar', fr: 'Calendrier' }, badges: { en: 'Badges', fr: 'Badges' },
   survey: { en: 'Course feedback (shown only while you open it)', fr: 'Évaluation du cours (affichée seulement quand vous l’ouvrez)' }, help: { en: 'Help', fr: 'Aide' },

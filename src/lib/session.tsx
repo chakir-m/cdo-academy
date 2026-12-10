@@ -5,7 +5,7 @@ import { courseActivityIds, enrolledCourses } from '../data/courses';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
-import { effectiveOpen, openForAll, publicLinks, saveLinks, setOpen, type LinkKind, type LinkMaster, setRelease, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
+import { effectiveOpen, openForAll, publicLinks, saveLinks, setOpen, setRemoved, type LinkKind, type LinkMaster, setRelease, type ActivitiesCfg, type Schedule, statusOf, useAllAccess, useDoc, useGrades, useMembers, useSubmissions, type AccessMap, type Grade, type Member, type MenuId, type ReleaseCfg, type Submission } from './data';
 
 /** Local preview builds only (VITE_DEMO=1): lets screenshots be taken without a real account. Never set for the published site. */
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -54,6 +54,9 @@ interface Session {
   /** Courses the signed-in participant is enrolled in (every course for the professor), and their activities. */
   myCourses: Course[];
   myActIds: Set<string>;
+  /** Activities the professor took out of the course (hidden from participants, not counted in progress). */
+  removed: Set<string>;
+  setRemoved: (ids: string[], removed: boolean) => Promise<void>;
   /** Firestore data has arrived. */
   loaded: boolean;
 }
@@ -166,16 +169,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const enrolIds = role === 'participant' && !DEMO ? authState.profile?.courses : undefined;
   const myCourses = useMemo(() => enrolledCourses(enrolIds), [JSON.stringify(enrolIds)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const myActIds = useMemo(() => courseActivityIds(myCourses), [myCourses]);
+  const [demoRemoved, setDemoRemoved] = useState<Record<string, boolean>>({});
+  const removedMap = DEMO ? demoRemoved : cfgActs?.removed;
+  const removed = useMemo(() => new Set(Object.entries(removedMap ?? {}).filter(([, v]) => v).map(([k]) => k)), [removedMap]);
+  // Participants only see (and are measured on) the activities still in the course. The professor sees them all.
+  const myActIds = useMemo(() => { const s = courseActivityIds(myCourses); if (role !== 'professor') removed.forEach((r) => s.delete(r)); return s; }, [myCourses, removed, role]);
+  const setRemovedCb = useCallback(async (ids: string[], v: boolean) => {
+    if (DEMO) { setDemoRemoved((p) => ({ ...p, ...Object.fromEntries(ids.map((i) => [i, v])) })); return; }
+    await setRemoved(ids, v);
+  }, []);
   const value = useMemo<Session>(() => ({
     role, uid, userName, signIn, signOut,
     theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
     statuses, submissions, members, grades, release, opened, setOpened, access, hiddenMenus: DEMO ? {} : { ...(ui?.hidden ?? {}), ...(certCfg.enabled ? {} : { certificate: true }) }, schedule: cfgActs?.schedule ?? {},
     slideLinks: shownLinks.slides, setSlideLink,
     docLinks: shownLinks.docs, setDocLink, linkShared, allLinksOff: !!master.allOff, setLinkShared, setAllLinksOff,
-    myCourses, myActIds,
+    myCourses, myActIds, removed, setRemoved: setRemovedCb,
     loaded: DEMO || !live || cfgActs !== undefined,
-  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, shownLinks, master, setSlideLink, setDocLink, linkShared, setLinkShared, setAllLinksOff, live, cfgActs, access, ui, certCfg.enabled, myCourses, myActIds]);
+  }), [role, uid, userName, signIn, signOut, theme, statuses, submissions, members, grades, release, grades, release, opened, setOpened, shownLinks, master, setSlideLink, setDocLink, linkShared, setLinkShared, setAllLinksOff, live, cfgActs, access, ui, certCfg.enabled, myCourses, myActIds, removed, setRemovedCb]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

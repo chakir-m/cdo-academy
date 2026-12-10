@@ -39,8 +39,9 @@ export default function ActivitiesPage() {
   const count = (g: Group) => activities.filter((a) => groupOf(statuses[a.id]) === g).length;
   const finished = count('waiting') + count('done');
   // "Next to do": the first course day that still has open work for this participant.
-  const today = course.schedule.find((d) => d.activityIds.some((a) => groupOf(statuses[a]) === 'todo')) ?? course.schedule[0];
-  const nowIds = today.activityIds.filter((a) => groupOf(statuses[a]) === 'todo');
+  const todo = (a: string) => myActIds.has(a) && groupOf(statuses[a]) === 'todo';
+  const today = course.schedule.find((d) => d.activityIds.some(todo)) ?? course.schedule[0];
+  const nowIds = today.activityIds.filter(todo);
 
   const shown = activities.filter((a) => (group === 'all' || groupOf(statuses[a.id]) === group) && (part === 'all' || a.moduleId === part) && (kind === 'all' || a.kind === kind));
   const sections = by === 'part'
@@ -59,7 +60,7 @@ export default function ActivitiesPage() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="font-semibold">{pick({ en: `${finished} of ${activities.length} activities submitted`, fr: `Activités rendues : ${finished} sur ${activities.length}` })}</div>
         </div>
-        <div className="mt-2"><ProgressBar value={Math.round((finished / activities.length) * 100)} /></div>
+        <div className="mt-2"><ProgressBar value={activities.length ? Math.round((finished / activities.length) * 100) : 0} /></div>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {([['todo', ListTodo, 'text-accent'], ['waiting', Hourglass, 'text-warn'], ['done', CheckCheck, 'text-ok'], ['locked', Lock, 'text-muted']] as const).map(([g, Icon, tone]) => (
             <button key={g} onClick={() => setGroup(group === g ? 'all' : g)} aria-pressed={group === g} className={cx('flex items-center gap-3 rounded-xl border p-3 text-left transition', group === g ? 'border-accent bg-accent-soft' : 'border-line hover:bg-raised')}>

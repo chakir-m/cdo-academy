@@ -4,7 +4,6 @@ import { Award, CheckCircle2, ClipboardCheck, FileText, Lock, RotateCcw, Setting
 import { Timestamp } from 'firebase/firestore';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
-import { activities } from '../../data/activities';
 import { courseById } from '../../data/courses';
 import { DONE } from '../../lib/progress';
 import { type Member } from '../../lib/data';
@@ -233,7 +232,7 @@ export function AdminCertificates() {
   const [msg, setMsg] = useState('');
   const course = courseById(d.course);
   const rows = d.members.map((m) => {
-    const open = activities.filter((a) => c.st(m, a.id) !== 'locked');
+    const open = c.kept.filter((a) => c.st(m, a.id) !== 'locked');
     const done = open.filter((a) => DONE.includes(c.st(m, a.id))).length;
     const r = d.results.find((x) => x.id === `${m.id}__final`);
     const cert = d.certs.find((x) => x.uid === m.id);

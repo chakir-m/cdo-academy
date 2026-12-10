@@ -82,7 +82,10 @@ export function saveSubmission(uid: string, activityId: string, answers: Answers
 // Schedule: config/activities.schedule[id] = { from?: Timestamp, until?: Timestamp }.
 // An activity is open for everyone when (switched on, or the "from" date has passed) and the "until" date has not passed.
 export type Schedule = Record<string, { from?: Timestamp; until?: Timestamp }>;
-export interface ActivitiesCfg { open?: Record<string, boolean>; schedule?: Schedule }
+// removed[id] = true takes the activity out of the course for participants: hidden everywhere and left out of progress.
+export interface ActivitiesCfg { open?: Record<string, boolean>; schedule?: Schedule; removed?: Record<string, boolean> }
+export const setRemoved = (ids: string[], removed: boolean) =>
+  logged(setDoc(doc(db, 'config', 'activities'), { removed: Object.fromEntries(ids.map((i) => [i, removed])) }, { merge: true }), removed ? 'removed from course' : 'back in course', { activityId: ids.length === 1 ? ids[0] : undefined, details: ids.length > 1 ? ids.join(', ') : undefined });
 export const openForAll = (cfg: ActivitiesCfg | undefined, id: string, now = Date.now()) => {
   const sch = cfg?.schedule?.[id] ?? {};
   const started = !!cfg?.open?.[id] || (!!sch.from && sch.from.toMillis() <= now);

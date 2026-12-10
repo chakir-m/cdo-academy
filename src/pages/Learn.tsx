@@ -151,12 +151,12 @@ function MiniList({ title, items, icon, tone }: { title: string; items: Activity
 
 export function Courses() {
   const { t, pick } = useI18n();
-  const { statuses, myCourses } = useSession();
+  const { statuses, myCourses, myActIds } = useSession();
   return (
     <>
       <PageHeader title={t('navCourses')} />
       <div className="stagger grid gap-4 md:grid-cols-2">{myCourses.map((c) => {
-        const acts = activities.filter((a) => c.schedule.some((d) => d.activityIds.includes(a.id)));
+        const acts = activities.filter((a) => myActIds.has(a.id) && c.schedule.some((d) => d.activityIds.includes(a.id)));
         const labs = acts.filter((a) => a.kind === 'lab').length;
         return (
           <Card key={c.id} className="card-hover flex flex-col overflow-hidden">
@@ -173,7 +173,7 @@ export function Courses() {
               <span className="flex items-center gap-1.5"><CalendarDays size={16} /> {c.schedule.length} {t('statSessions')}</span>
               <span className="flex items-center gap-1.5"><FlaskConical size={16} /> {labs} {t('statLabs')}</span>
             </div>
-            <div className="mt-4"><ProgressBar value={overallProgress(statuses, courseActivityIds([c]))} /></div>
+            <div className="mt-4"><ProgressBar value={overallProgress(statuses, new Set([...courseActivityIds([c])].filter((x) => myActIds.has(x))))} /></div>
             <div className="mt-auto pt-5"><ButtonLink to={`/course/${c.id}`} variant={c.id === myCourses[0].id ? 'primary' : 'secondary'}>{t('openCourse')} <ArrowRight size={16} /></ButtonLink></div>
             </div>
           </Card>);
@@ -185,10 +185,10 @@ export function Courses() {
 export function CoursePage() {
   const { courseId = '' } = useParams();
   const { t, pick } = useI18n();
-  const { statuses, myCourses } = useSession();
+  const { statuses, myCourses, myActIds } = useSession();
   const c = myCourses.find((x) => x.id === courseId);
   if (!c) return <Navigate to="/courses" replace />;
-  const ids = new Set(c.schedule.flatMap((d) => d.activityIds));
+  const ids = new Set(c.schedule.flatMap((d) => d.activityIds).filter((x) => myActIds.has(x)));
   const acts = activities.filter((a) => ids.has(a.id));
   const n = (k: Activity['kind'][]) => acts.filter((a) => k.includes(a.kind)).length;
   return (
@@ -231,7 +231,7 @@ export function CoursePage() {
 export function Programme() {
   const { courseId = '' } = useParams();
   const { t, pick } = useI18n();
-  const { myCourses } = useSession();
+  const { myCourses, myActIds } = useSession();
   const c = myCourses.find((x) => x.id === courseId) ?? (courseId === 'mine' ? myCourses[0] : undefined);
   if (!c) return <Navigate to="/courses" replace />;
   return (
@@ -243,7 +243,7 @@ export function Programme() {
           <div className="text-sm font-semibold text-brand">{pick(d.day)}</div>
           <h2 className="text-lg font-semibold">{pick(d.title)}</h2>
           <div className="mt-2 flex flex-wrap gap-2">{d.moduleIds.map((m) => <Link key={m} to={`/course/${c.id}/module/${m}`}><Chip className={cx('border-transparent', toneOf(m).soft, toneOf(m).text)}><Presentation size={13} /> {m} · {pick(moduleById(m)!.title)}</Chip></Link>)}</div>
-          {d.activityIds.length > 0 && <div className="mt-3 grid gap-2">{d.activityIds.map((a) => <ActivityRow key={a} a={activityById(a)!} courseId={c.id} />)}</div>}
+          {d.activityIds.some((a) => myActIds.has(a)) && <div className="mt-3 grid gap-2">{d.activityIds.filter((a) => myActIds.has(a)).map((a) => <ActivityRow key={a} a={activityById(a)!} courseId={c.id} />)}</div>}
         </li>))}
       </ol>
     </>
