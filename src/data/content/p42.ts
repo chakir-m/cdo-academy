@@ -97,7 +97,8 @@ export const p42Content: Block[] = [
     { type: 'callout', tone: 'tip', title: b('How images work in PNETLab', 'Comment fonctionnent les images dans PNETLab'), text: b('Each image is a folder in /opt/unetlab/addons/qemu/ whose name starts with the device type (fortinet- for FortiGate, linux- for any Linux), and its disk is named virtioa.qcow2. After copying an image, always run fixpermissions.', 'Chaque image est un dossier dans /opt/unetlab/addons/qemu/ dont le nom commence par le type d’équipement (fortinet- pour FortiGate, linux- pour tout Linux), et son disque s’appelle virtioa.qcow2. Après avoir copié une image, lancez toujours fixpermissions.') },
   ] },
 
-  { type: 'step', n: '0.5', title: b('Add the FortiGate image', 'Ajouter l’image FortiGate'), blocks: [
+  { type: 'callout', tone: 'tip', title: b('Two ways to add the images', 'Deux façons d’ajouter les images'), text: b('Option A (steps 0.5 to 0.7): download each image from its official website. Option B (step 0.8): download FortiGate, Kali and a switch directly inside PNETLab with the community tool ishare2. Ubuntu Server always follows step 0.7.', 'Option A (étapes 0.5 à 0.7) : téléchargez chaque image depuis son site officiel. Option B (étape 0.8) : téléchargez FortiGate, Kali et un switch directement dans PNETLab avec l’outil communautaire ishare2. Ubuntu Server suit toujours l’étape 0.7.') },
+  { type: 'step', n: '0.5', title: b('Option A · Add the FortiGate image', 'Option A · Ajouter l’image FortiGate'), blocks: [
     { type: 'list', ordered: true, items: [
       b('Create a free account on support.fortinet.com (FortiCloud). It is also used for the free trial licence.', 'Créez un compte gratuit sur support.fortinet.com (FortiCloud). Il sert aussi pour la licence d’essai gratuite.'),
       b('Go to Support → VM Images (or Support → Firmware Download), product FortiGate, platform KVM, and download the newest FortiOS 7.x file named like FGT_VM64_KVM-v7.x.x…FORTINET.out.kvm.zip.', 'Allez dans Support → VM Images (ou Support → Firmware Download), produit FortiGate, plateforme KVM, et téléchargez le fichier FortiOS 7.x le plus récent, nommé comme FGT_VM64_KVM-v7.x.x…FORTINET.out.kvm.zip.'),
@@ -110,10 +111,10 @@ unzip FGT_VM64_KVM-*.zip
 mv fortios.qcow2 virtioa.qcow2
 rm -f FGT_VM64_KVM-*.zip
 /opt/unetlab/wrappers/unl_wrapper -a fixpermissions` },
-    { type: 'callout', tone: 'warning', title: b('FortiGate trial licence', 'Licence d’essai FortiGate'), text: b('Since FortiOS 7.2.1 the FortiGate-VM has a free permanent trial licence, activated with your FortiCloud account (one per account). Its limits: 1 CPU, 2 GB of memory, at most 3 interfaces, 3 firewall policies and 3 routes. That is enough for this lab (2 policies). Activation needs internet once: see step 0.8.', 'Depuis FortiOS 7.2.1, le FortiGate-VM dispose d’une licence d’essai permanente gratuite, activée avec votre compte FortiCloud (une par compte). Ses limites : 1 CPU, 2 Go de mémoire, au plus 3 interfaces, 3 politiques de pare-feu et 3 routes. C’est suffisant pour ce lab (2 politiques). L’activation demande internet une fois : voir l’étape 0.8.') },
+    { type: 'callout', tone: 'warning', title: b('FortiGate trial licence', 'Licence d’essai FortiGate'), text: b('Since FortiOS 7.2.1 the FortiGate-VM has a free permanent trial licence, activated with your FortiCloud account (one per account). Its limits: 1 CPU, 2 GB of memory, at most 3 interfaces, 3 firewall policies and 3 routes. That is enough for this lab (2 policies). Activation needs internet once: see step 0.9.', 'Depuis FortiOS 7.2.1, le FortiGate-VM dispose d’une licence d’essai permanente gratuite, activée avec votre compte FortiCloud (une par compte). Ses limites : 1 CPU, 2 Go de mémoire, au plus 3 interfaces, 3 politiques de pare-feu et 3 routes. C’est suffisant pour ce lab (2 politiques). L’activation demande internet une fois : voir l’étape 0.9.') },
   ] },
 
-  { type: 'step', n: '0.6', title: b('Add the Kali Linux image', 'Ajouter l’image Kali Linux'), blocks: [
+  { type: 'step', n: '0.6', title: b('Option A · Add the Kali Linux image', 'Option A · Ajouter l’image Kali Linux'), blocks: [
     { type: 'p', text: b('Kali publishes a ready-made QEMU disk. Go to kali.org → Get Kali → Virtual Machines → QEMU, and download kali-linux-<version>-qemu-amd64.7z. Extract it on your computer (7-Zip), copy the .qcow2 file into the folder below, then:', 'Kali publie un disque QEMU prêt à l’emploi. Allez sur kali.org → Get Kali → Virtual Machines → QEMU et téléchargez kali-linux-<version>-qemu-amd64.7z. Extrayez-le sur votre ordinateur (7-Zip), copiez le fichier .qcow2 dans le dossier ci-dessous, puis :') },
     { type: 'code', lang: 'bash', title: 'PNETLab console · Kali image', code: `mkdir -p /opt/unetlab/addons/qemu/linux-kali-qemu
 # copy kali-linux-<version>-qemu-amd64.qcow2 into this folder, then:
@@ -144,13 +145,44 @@ rm -f /opt/unetlab/addons/qemu/linux-ubuntu-server-24.04/cdrom.iso
     { type: 'p', text: b('You can now delete the temporary lab. Every new Ubuntu node starts from the installed system with OpenSSH.', 'Vous pouvez maintenant supprimer le lab temporaire. Chaque nouveau nœud Ubuntu démarre sur le système installé avec OpenSSH.') },
   ] },
 
-  { type: 'step', n: '0.8', title: b('Build the LAB1 topology', 'Construire la topologie du LAB1'), blocks: [
+  { type: 'step', n: '0.8', title: b('Option B · Get FortiGate, Kali and a switch with ishare2', 'Option B · Obtenir FortiGate, Kali et un switch avec ishare2'), blocks: [
+    { type: 'p', text: b('ishare2 is a free command-line tool, made by the community for PNETLab and EVE-NG (github.com/ishare2-org/ishare2-cli), that searches and downloads ready-made images straight into the right folder. The PNETLab box needs internet. Run the commands as root on the PNETLab console or over SSH.', 'ishare2 est un outil gratuit en ligne de commande, créé par la communauté pour PNETLab et EVE-NG (github.com/ishare2-org/ishare2-cli), qui recherche et télécharge des images prêtes à l’emploi directement dans le bon dossier. La box PNETLab doit avoir internet. Lancez les commandes en root dans la console de PNETLab ou en SSH.') },
+    { type: 'code', lang: 'bash', title: 'PNETLab console · install ishare2', code: `curl https://ishare2.sh/install | sh
+# or: wget -qO- https://ishare2.sh/install | sh
+ishare2 upgrade` },
+    { type: 'p', text: b('Search, note the ID number of the image in the list, then pull it with that ID. Images are of type qemu (full virtual machines), bin (Cisco IOL) or dynamips.', 'Recherchez, notez le numéro (ID) de l’image dans la liste, puis téléchargez-la avec cet ID. Les images sont de type qemu (machines virtuelles complètes), bin (Cisco IOL) ou dynamips.') },
+    { type: 'code', lang: 'bash', title: 'PNETLab console · FortiGate, Kali and a switch', code: `# FortiGate: prefer a FortiOS 7.x image
+ishare2 search qemu fortinet
+ishare2 pull qemu <ID>
+
+# Kali Linux
+ishare2 search qemu kali
+ishare2 pull qemu <ID>
+
+# Layer-2 switch (for example Cisco vIOS-L2)
+ishare2 search qemu viosl2
+ishare2 pull qemu <ID>
+
+# Check what is installed, then fix the permissions (not done automatically)
+ishare2 installed all
+ishare2 fix permissions` },
+    { type: 'list', items: [
+      b('ishare2 places each image in /opt/unetlab/addons/qemu/ with the right folder name: the images appear in the node list straight away.', 'ishare2 place chaque image dans /opt/unetlab/addons/qemu/ avec le bon nom de dossier : les images apparaissent aussitôt dans la liste des nœuds.'),
+      b('FortiGate from ishare2: FortiOS 7.2.1 and later still need the free trial licence (step 0.9). Older images start with the built-in 15-day evaluation and need no account.', 'FortiGate depuis ishare2 : FortiOS 7.2.1 et plus demandent toujours la licence d’essai gratuite (étape 0.9). Les images plus anciennes démarrent avec l’évaluation intégrée de 15 jours et ne demandent pas de compte.'),
+      b('Kali from ishare2: the login is shown in the image name or its description (usually kali / kali or root / toor).', 'Kali depuis ishare2 : l’identifiant figure dans le nom de l’image ou sa description (souvent kali / kali ou root / toor).'),
+      b('Downloads can hit a daily quota: if a pull fails, try again later.', 'Les téléchargements peuvent atteindre un quota journalier : si un téléchargement échoue, réessayez plus tard.'),
+    ] },
+    { type: 'callout', tone: 'warning', title: b('Licences and trust', 'Licences et confiance'), text: b('ishare2 is not made by PNETLab, Fortinet, Cisco or Kali. It shares copies of vendor images, and the vendors’ licence terms still apply to them: use them only for learning in this course. Option A (official downloads) is always the safest route. As with any script piped into a shell, install it only on your lab box.', 'ishare2 n’est édité ni par PNETLab, ni par Fortinet, Cisco ou Kali. Il partage des copies d’images d’éditeurs, dont les licences s’appliquent toujours : utilisez-les uniquement pour l’apprentissage dans ce cours. L’option A (téléchargements officiels) reste toujours la voie la plus sûre. Comme pour tout script lancé directement dans un shell, installez-le uniquement sur votre box de lab.') },
+  ] },
+
+  { type: 'step', n: '0.9', title: b('Build the LAB1 topology', 'Construire la topologie du LAB1'), blocks: [
     { type: 'list', ordered: true, items: [
       b('In PNETLab, create a folder and a new lab named “Lab 1 — Defending the Architecture”.', 'Dans PNETLab, créez un dossier et un nouveau lab nommé « Lab 1 — Defending the Architecture ».'),
       b('Add three nodes (right-click on the canvas → Node, or the + button): FortiGate-VM from the Fortinet FortiGate template (1 CPU, 2048 MB, 4 interfaces); Kali-Attacker from linux-kali-qemu (2 CPU, 2048 to 4096 MB, console VNC); Ubuntu-Target from linux-ubuntu-server-24.04 (1 CPU, 2048 MB).', 'Ajoutez trois nœuds (clic droit sur le canevas → Node, ou le bouton +) : FortiGate-VM depuis le modèle Fortinet FortiGate (1 CPU, 2048 Mo, 4 interfaces) ; Kali-Attacker depuis linux-kali-qemu (2 CPU, 2048 à 4096 Mo, console VNC) ; Ubuntu-Target depuis linux-ubuntu-server-24.04 (1 CPU, 2048 Mo).'),
       b('Add two internal networks (type bridge) named DMZ and LAN, and one Management(Cloud0) network named Internet.', 'Ajoutez deux réseaux internes (type bridge) nommés DMZ et LAN, et un réseau Management(Cloud0) nommé Internet.'),
       b('Connect: FortiGate port1 → DMZ, FortiGate port2 → LAN, FortiGate port3 → Internet (for the licence), Kali eth0 → DMZ, Ubuntu eth0 → LAN.', 'Reliez : FortiGate port1 → DMZ, FortiGate port2 → LAN, FortiGate port3 → Internet (pour la licence), Kali eth0 → DMZ, Ubuntu eth0 → LAN.'),
-      b('Start the three nodes and wait for green status.', 'Démarrez les trois nœuds et attendez le statut vert.'),
+      b('Optional, with a switch image (step 0.8): add a switch node (for example vIOS-L2) and connect FortiGate port1 and Kali eth0 to it instead of the DMZ network. Its ports are in VLAN 1 by default, so traffic passes with no configuration. PNETLab’s bridge networks already act as simple switches.', 'Facultatif, avec une image de switch (étape 0.8) : ajoutez un nœud switch (par exemple vIOS-L2) et reliez-y FortiGate port1 et Kali eth0 au lieu du réseau DMZ. Ses ports sont dans le VLAN 1 par défaut, le trafic passe donc sans configuration. Les réseaux bridge de PNETLab se comportent déjà comme des switchs simples.'),
+      b('Start the nodes and wait for green status.', 'Démarrez les nœuds et attendez le statut vert.'),
     ] },
     { type: 'p', text: b('FortiGate first login (console): user admin, empty password, then choose a new password. Give port3 an address by DHCP and activate the trial licence; the FortiGate reboots:', 'Première connexion au FortiGate (console) : utilisateur admin, mot de passe vide, puis choisissez un nouveau mot de passe. Donnez à port3 une adresse par DHCP et activez la licence d’essai ; le FortiGate redémarre :') },
     { type: 'code', lang: 'text', title: 'FortiGate CLI · internet on port3 and trial licence', code: `config system interface
@@ -391,7 +423,8 @@ msg="Policy dropped"` },
   { type: 'h2', id: 'troubleshooting', text: b('Troubleshooting', 'Dépannage') },
   { type: 'table', head: [b('Symptom', 'Symptôme'), b('Resolution', 'Solution')], rows: [
     [b('A node starts and stops immediately', 'Un nœud démarre puis s’arrête aussitôt'), b('Nested virtualization is off: enable VT-x/AMD-V in the BIOS, tick “Virtualize Intel VT-x/EPT” (VMware) or “Enable Nested VT-x/AMD-V” (VirtualBox), turn off Hyper-V and Memory integrity on Windows (step 0.1). Also run fixpermissions.', 'La virtualisation imbriquée est désactivée : activez VT-x/AMD-V dans le BIOS, cochez « Virtualize Intel VT-x/EPT » (VMware) ou « Activer VT-x/AMD-V imbriqué » (VirtualBox), désactivez Hyper-V et l’intégrité de la mémoire sous Windows (étape 0.1). Lancez aussi fixpermissions.')],
-    [b('The new image does not appear in the node list', 'La nouvelle image n’apparaît pas dans la liste des nœuds'), b('Check the folder name starts with fortinet- or linux-, the disk is named virtioa.qcow2, and run /opt/unetlab/wrappers/unl_wrapper -a fixpermissions.', 'Vérifiez que le nom du dossier commence par fortinet- ou linux-, que le disque s’appelle virtioa.qcow2, et lancez /opt/unetlab/wrappers/unl_wrapper -a fixpermissions.')],
+    [b('The new image does not appear in the node list', 'La nouvelle image n’apparaît pas dans la liste des nœuds'), b('Check the folder name starts with fortinet- or linux-, the disk is named virtioa.qcow2, and run /opt/unetlab/wrappers/unl_wrapper -a fixpermissions (with ishare2: ishare2 fix permissions).', 'Vérifiez que le nom du dossier commence par fortinet- ou linux-, que le disque s’appelle virtioa.qcow2, et lancez /opt/unetlab/wrappers/unl_wrapper -a fixpermissions (avec ishare2 : ishare2 fix permissions).')],
+    [b('ishare2: command not found, or a pull fails', 'ishare2 : commande introuvable, ou un téléchargement échoue'), b('The box needs internet (ping 8.8.8.8 and ping github.com from the console). Re-run the install command, then ishare2 upgrade. A failed pull is often the daily quota: try later.', 'La box doit avoir internet (ping 8.8.8.8 et ping github.com depuis la console). Relancez la commande d’installation, puis ishare2 upgrade. Un téléchargement qui échoue vient souvent du quota journalier : réessayez plus tard.')],
     [b('FortiGate licence activation fails', 'L’activation de la licence FortiGate échoue'), b('port3 must reach the internet: check it got a DHCP address (get system interface) and that execute ping 8.8.8.8 works. One trial per FortiCloud account: decommission an old VM in FortiCloud before registering a new one.', 'port3 doit atteindre internet : vérifiez qu’il a une adresse DHCP (get system interface) et que execute ping 8.8.8.8 fonctionne. Un essai par compte FortiCloud : retirez l’ancienne VM dans FortiCloud avant d’en enregistrer une nouvelle.')],
     [b('Kali cannot ping 10.0.10.1', 'Kali ne pingue pas 10.0.10.1'), b('Check port1 is in dmz_zone, Kali’s IP is in 10.0.10.0/24, and FortiGate port1 is UP.', 'Vérifiez que port1 est dans dmz_zone, que l’IP de Kali est dans 10.0.10.0/24 et que port1 est UP.')],
     [b('Nmap shows “Host down” for Ubuntu', 'Nmap indique « Host down » pour Ubuntu'), b('Use -Pn to skip host discovery. Check ICMP is not blocked, or use -PE.', 'Utilisez -Pn pour ignorer la découverte d’hôte. Vérifiez qu’ICMP n’est pas bloqué, ou utilisez -PE.')],
