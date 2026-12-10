@@ -56,7 +56,7 @@ export const activities: Activity[] = [
     title: { en: 'LAB1: defending the architecture' },
     summary: { en: 'Segment a network with an NGFW, then see how a simple rule hides a server from an attacker and how logging reveals the scan.' },
     time: { en: '30–45 min' }, level: { en: 'Intermediate' },
-    tools: ['PNETLab', 'FortiGate NGFW', 'Kali Linux', 'Ubuntu Server', 'Nmap'], files: [], hasKey: true,
+    tools: ['PNETLab', 'FortiGate NGFW', 'Kali Linux', 'Ubuntu Server', 'Nmap', 'VMware Workstation'], files: [f('P4-2/PNETLab-LabMode.ps1', '21 KB')], hasKey: true,
     content: p42Content,
   },
   {
