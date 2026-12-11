@@ -13,6 +13,25 @@ import { CreatorFooter } from '../components/Footer';
 
 export const verifyUrl = (n: string) => `${location.origin}${location.pathname}#/verify/${n}`;
 
+/** Prints the certificate alone: a copy goes into a top-level container and the rest of the page is hidden while printing,
+ *  so scrolling containers and the app layout cannot push it off the page (that gave a blank page). Printed in the light theme. */
+export function printCertificate() {
+  const el = document.querySelector('.print-cert');
+  if (!el) return;
+  document.getElementById('cert-print-root')?.remove();
+  const root = document.createElement('div');
+  root.id = 'cert-print-root';
+  root.appendChild(el.cloneNode(true));
+  document.body.appendChild(root);
+  document.body.classList.add('printing-cert');
+  const html = document.documentElement;
+  const theme = html.dataset.theme;
+  html.dataset.theme = 'light';
+  const done = () => { root.remove(); document.body.classList.remove('printing-cert'); if (theme) html.dataset.theme = theme; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
 /** The certificate itself, also used on the public verification page. Printed alone with "Download PDF". */
 export function CertificateCard({ c, sample }: { c: { name: string; course: string; date: string; number: string }; sample?: boolean }) {
   const { t, pick } = useI18n();
@@ -60,7 +79,7 @@ export default function Certificate() {
         <div>
           {mine ? <>
             <CertificateCard c={{ name: mine.name, course: mine.course, date: mine.date, number: mine.id }} />
-            <Button className="no-print mt-4" onClick={() => window.print()}><Download size={16} /> {t('certDownload')}</Button>
+            <Button className="no-print mt-4" onClick={printCertificate}><Download size={16} /> {t('certDownload')}</Button>
             <p className="no-print mt-2 text-xs text-muted">{pick({ en: 'In the print window, choose “Save as PDF”.', fr: 'Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».' })}</p>
           </> : <>
             <CertificateCard c={{ name: userName, course: 'cdo-5day', date: '—', number: 'CDO-0000-XXXX-XXXX' }} sample />

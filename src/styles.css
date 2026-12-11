@@ -107,12 +107,15 @@ pre, code, kbd, .font-mono { font-variant-ligatures: none; font-feature-settings
 
 /* Printing ("Save as PDF"): the certificate alone on a landscape page; exam reports on A4 portrait, one per participant. */
 .exam-report { font-family: 'Georgia', 'Times New Roman', serif; }
+#cert-print-root { display: none; }
 @media print {
+  #cert-print-root { display: block; }
   @page { size: A4 portrait; margin: 14mm 14mm 16mm; }
   @page cert { size: A4 landscape; margin: 12mm; }
-  body:has(.print-cert) * { visibility: hidden; }
-  .print-cert, .print-cert * { visibility: visible; }
-  .print-cert { page: cert; position: absolute; left: 0; top: 0; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* "Download PDF" copies the certificate into #cert-print-root and prints only that, on one A4 landscape page. */
+  body.printing-cert > *:not(#cert-print-root) { display: none !important; }
+  #cert-print-root { page: cert; }
+  #cert-print-root .print-cert { break-inside: avoid; min-height: 180mm; display: flex; flex-direction: column; justify-content: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .exam-report { break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .exam-report:last-child { break-after: auto; }
   .exam-report tr, .break-inside-avoid { break-inside: avoid; }
