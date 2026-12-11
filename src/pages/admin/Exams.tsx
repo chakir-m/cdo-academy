@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, CheckCircle2, ClipboardCheck, FileText, Lock, RotateCcw, Settings2, Unlock } from 'lucide-react';
+import { Award, CheckCircle2, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
@@ -121,6 +121,7 @@ function ExamPanel({ examId, bank, d }: { examId: ExamId; bank: ReturnType<typeo
           <Button disabled={!unreleased.length} onClick={() => void run({ en: 'Results released', fr: 'Résultats publiés' }, () => releaseResults(examId, unreleased.map((r) => r.id), true).then(() => unreleased.length))}>{pick({ en: 'Release results', fr: 'Publier les résultats' })} ({unreleased.length})</Button>
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!bank.length || !retakeTodo.length} onClick={() => void run({ en: 'Retake papers prepared', fr: 'Copies de rattrapage préparées' }, () => prepareRetakePapers(bank, retakeTodo, d.course, st))}>{pick({ en: 'Prepare retake papers', fr: 'Préparer les copies de rattrapage' })} ({retakeTodo.length})</Button>}
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!failed.length} onClick={retakeFailed}><RotateCcw size={15} /> {pick({ en: 'New attempt for those who failed', fr: 'Nouvelle tentative pour les non-admis' })} ({failed.length})</Button>}
+          <Link to={`/paper/${examId}`} data-paper-link className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised"><Printer size={15} /> {pick({ en: 'Paper exam (PDF)', fr: 'Examen sur papier (PDF)' })}</Link>
           <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
         </div>

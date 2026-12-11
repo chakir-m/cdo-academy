@@ -8,6 +8,7 @@ import { AdminLog } from './pages/admin/Attempts';
 import { AdminAttendance, AttendanceSheet } from './pages/admin/Attendance';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ExamReportPage } from './pages/admin/ExamReport';
+import { PaperExamPage } from './pages/admin/PaperExam';
 import { DEMO, useSession } from './lib/session';
 import { AccountGate } from './pages/Account';
 import { AdminRegistrations } from './pages/admin/Registrations';
@@ -31,7 +32,7 @@ function Gate() {
   if (DEMO ? !role : block) return DEMO ? <Login /> : block;
   if (!role) return <Login />;
   // Exam reports print on their own page, without the menu.
-  if (role === 'professor' && /^\/(report|sheet|record)(\/|$)/.test(loc.pathname)) return <Routes><Route path="/record/:uid?" element={<ParticipantRecordPage />} /><Route path="/report/:examId/:uid?" element={<ExamReportPage />} /><Route path="/sheet/:date/:slot" element={<AttendanceSheet />} /></Routes>;
+  if (role === 'professor' && /^\/(report|sheet|record|paper)(\/|$)/.test(loc.pathname)) return <Routes><Route path="/record/:uid?" element={<ParticipantRecordPage />} /><Route path="/report/:examId/:uid?" element={<ExamReportPage />} /><Route path="/paper/:examId" element={<PaperExamPage />} /><Route path="/sheet/:date/:slot" element={<AttendanceSheet />} /></Routes>;
   return (
     <Layout>
       <Routes>

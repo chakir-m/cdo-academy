@@ -121,4 +121,5 @@ pre, code, kbd, .font-mono { font-variant-ligatures: none; font-feature-settings
   .exam-report tr, .break-inside-avoid { break-inside: avoid; }
   .exam-report thead { display: table-header-group; }
   .no-print { display: none !important; }
+  [data-paper-mode='papers'] .key-sheet, [data-paper-mode='keys'] .paper-sheet { display: none !important; }
 }
