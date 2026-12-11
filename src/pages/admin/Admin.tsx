@@ -675,7 +675,7 @@ export function AdminSettings() {
       <div className="grid max-w-read grid-cols-[minmax(0,1fr)] gap-4">
         <ImportCard />
         <MenusCard />
-        <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO Academy</p></Card>
+        <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsLanguages')}</div><p className="mt-1 text-sm text-muted">{t('langList')}</p></Card>
         <Card className="p-5"><div className="font-semibold">{pick({ en: 'Sharing documents with participants', fr: 'Partage des documents avec les participants' })}</div>

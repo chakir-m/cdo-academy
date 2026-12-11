@@ -22,13 +22,13 @@ const when = (d) => d.get('createdAt')?.toDate().toISOString().replace('T', ' ')
 const link = 'https://chakir-m.github.io/cdo-academy/#/admin/registrations';
 const rows = fresh.map((d) => `<tr><td>${esc(d.get('name'))}</td><td>${esc(d.get('organisation'))}</td><td>${esc(d.get('email'))}</td><td>${when(d)}</td></tr>`).join('');
 const n = fresh.length;
-const html = `<p>${n} new registration${n > 1 ? 's are' : ' is'} waiting for your approval on CDO Academy.</p>
+const html = `<p>${n} new registration${n > 1 ? 's are' : ' is'} waiting for your approval on CDO.</p>
 <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse"><tr><th>Name</th><th>Organisation</th><th>Email</th><th>Registered</th></tr>${rows}</table>
 <p><a href="${link}">Open Registrations to approve or reject</a></p>
 <p style="color:#777">Until you approve them, these accounts cannot use the platform.</p>`;
 
 const mail = nodemailer.createTransport({ service: 'gmail', auth: { user: to, pass } });
-await mail.sendMail({ from: `CDO Academy <${to}>`, to, subject: `CDO Academy: ${n} new registration${n > 1 ? 's' : ''} to approve`, html });
+await mail.sendMail({ from: `CDO <${to}>`, to, subject: `CDO: ${n} new registration${n > 1 ? 's' : ''} to approve`, html });
 
 const batch = db.batch();
 fresh.forEach((d) => batch.update(d.ref, { notified: true }));

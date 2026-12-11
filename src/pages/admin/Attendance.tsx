@@ -128,7 +128,7 @@ export function AttendanceSheet() {
       </div>
       <article className="exam-report mx-auto max-w-[210mm] bg-white px-[16mm] py-[14mm] text-[10.5pt] text-stone-900 shadow-lg print:max-w-none print:p-0 print:shadow-none">
         <header className="flex items-start justify-between gap-6 border-b-2 border-stone-900 pb-3">
-          <div><div className="text-[9pt] font-semibold uppercase tracking-[0.18em] text-stone-600">UM6P · CDO Academy</div><div className="mt-1 text-[13pt] font-semibold">{cohort}</div></div>
+          <div><div className="text-[9pt] font-semibold uppercase tracking-[0.18em] text-stone-600">UM6P · CDO</div><div className="mt-1 text-[13pt] font-semibold">{cohort}</div></div>
           <div className="text-right text-[9pt] text-stone-600"><div>Trainer</div><div className="text-[10pt] text-stone-900">Chakir El Mostapha</div></div>
         </header>
         <h1 className="mt-5 text-center text-[16pt] font-semibold tracking-wide">ATTENDANCE SHEET</h1>

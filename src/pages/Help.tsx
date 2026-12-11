@@ -34,7 +34,7 @@ export function HelpPage() {
     <>
       <PageHeader title={pick({ en: 'Help', fr: 'Aide' })}>{prof
         ? pick({ en: 'The admin guide for you, and the user guide your participants see. Both are kept up to date with every change to the platform.', fr: 'Le guide d’administration pour vous, et le guide utilisateur que voient vos participants. Les deux sont mis à jour à chaque évolution de la plateforme.' })
-        : pick({ en: 'How to use CDO Academy: your account, activities, exams, results and certificate.', fr: 'Comment utiliser CDO Academy : votre compte, les activités, les examens, les résultats et le certificat.' })}</PageHeader>
+        : pick({ en: 'How to use CDO: your account, activities, exams, results and certificate.', fr: 'Comment utiliser CDO : votre compte, les activités, les examens, les résultats et le certificat.' })}</PageHeader>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         {prof && <div role="tablist" className="flex rounded-lg border border-line p-0.5 text-sm">
           {(['admin', 'user'] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold', tab === k ? 'bg-brand text-white' : 'text-muted hover:text-ink')}>
@@ -50,7 +50,7 @@ export function HelpPage() {
             <ul className="space-y-0.5 text-sm">{shown.map((s: GuideSection) => <li key={s.id}><button onClick={() => document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="w-full rounded-md px-2 py-1.5 text-left text-muted hover:bg-raised hover:text-ink">{pick(s.title)}</button></li>)}</ul></Card>
         </nav>
         <div className="min-w-0">
-          <div className="hidden print:block"><h1 className="text-2xl font-semibold">CDO Academy · {tab === 'admin' && prof ? pick({ en: 'Admin guide', fr: 'Guide d’administration' }) : pick({ en: 'User guide', fr: 'Guide utilisateur' })}</h1></div>
+          <div className="hidden print:block"><h1 className="text-2xl font-semibold">CDO · {tab === 'admin' && prof ? pick({ en: 'Admin guide', fr: 'Guide d’administration' }) : pick({ en: 'User guide', fr: 'Guide utilisateur' })}</h1></div>
           {shown.length === 0 ? <Card className="max-w-read p-8 text-center text-muted">{pick({ en: 'Nothing found. Try another word.', fr: 'Aucun résultat. Essayez un autre mot.' })}</Card>
             : <div className="-mt-10">{shown.map((s) => <ContentRenderer key={s.id} blocks={s.blocks} />)}</div>}
           <p className="mt-10 border-t border-line pt-3 text-xs text-muted">{pick({ en: `Last updated ${date}.`, fr: `Dernière mise à jour le ${date}.` })}</p>

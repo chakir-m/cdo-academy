@@ -24,7 +24,7 @@ export const RATINGS: { id: string; q: L }[] = [
   { id: 'trainer', q: { en: 'The trainer explained clearly and answered questions well.', fr: 'Le formateur expliquait clairement et répondait bien aux questions.' } },
   { id: 'pace', q: { en: 'The pace and the time per topic were right.', fr: 'Le rythme et le temps par thème étaient adaptés.' } },
   { id: 'organisation', q: { en: 'The organisation (rooms, schedule, logistics) was good.', fr: 'L’organisation (salles, horaires, logistique) était bonne.' } },
-  { id: 'platform', q: { en: 'The CDO Academy platform was easy to use.', fr: 'La plateforme CDO Academy était facile à utiliser.' } },
+  { id: 'platform', q: { en: 'The CDO platform was easy to use.', fr: 'La plateforme CDO était facile à utiliser.' } },
 ];
 export const TEXTS: { id: string; q: L }[] = [
   { id: 'best', q: { en: 'What was the most useful part for you?', fr: 'Quelle partie vous a été la plus utile ?' } },

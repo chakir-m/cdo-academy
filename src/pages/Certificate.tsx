@@ -93,7 +93,7 @@ export function VerifyPage() {
   return (
     <div className="min-h-screen bg-bg px-4 py-10 text-ink">
       <div className="mx-auto max-w-3xl">
-        <Link to="/" className="no-print text-sm text-muted hover:text-accent">← CDO Academy</Link>
+        <Link to="/" className="no-print text-sm text-muted hover:text-accent">← CDO</Link>
         <h1 className="no-print mt-3 text-2xl font-semibold">{t('certVerify')}</h1>
         <form onSubmit={(e) => { e.preventDefault(); if (num.trim()) nav(`/verify/${num.trim().toUpperCase()}`); }} className="no-print mt-4 flex max-w-md gap-2">
           <input value={num} onChange={(e) => setNum(e.target.value)} placeholder="CDO-2026-XXXX-XXXX" aria-label={t('certNumber')} className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm" />

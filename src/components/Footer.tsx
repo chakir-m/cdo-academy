@@ -13,7 +13,7 @@ export function CreatorFooter({ className }: { className?: string }) {
   const { pick } = useI18n();
   const loc = useLocation();
   const p = phone();
-  const subject = encodeURIComponent(`CDO Academy: ${pick({ en: 'problem on page', fr: 'problème sur la page' })} ${loc.pathname}`);
+  const subject = encodeURIComponent(`CDO: ${pick({ en: 'problem on page', fr: 'problème sur la page' })} ${loc.pathname}`);
   const link = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-raised hover:text-ink';
   return (
     <footer className={cx('border-t border-line pt-4 text-xs text-muted', className)}>

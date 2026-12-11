@@ -1,6 +1,6 @@
 // Interface strings. English is the default; French is the second language.
 export const en = {
-  appName: 'CDO Academy',
+  appName: 'CDO',
   demoBanner: 'Demo mode: sample data, no real accounts. Nothing you enter is saved on a server.',
   previewBanner: 'Accounts, activities, grades, corrections, exams and certificates are live.',
   // navigation
@@ -44,7 +44,7 @@ export const en = {
   themeDark: 'Dark mode',
   language: 'Language',
   // login
-  loginTitle: 'Sign in to CDO Academy',
+  loginTitle: 'Sign in to CDO',
   loginSubtitle: 'Cyber Defense Operations: courses, labs, exercises and exams in one place.',
   email: 'Email',
   password: 'Password',
@@ -315,7 +315,7 @@ export const fr: Partial<Dict> = {
   themeLight: 'Mode clair',
   themeDark: 'Mode sombre',
   language: 'Langue',
-  loginTitle: 'Connexion à CDO Academy',
+  loginTitle: 'Connexion à CDO',
   loginSubtitle: 'Cyber Defense Operations : cours, labs, exercices et examens au même endroit.',
   email: 'E-mail',
   password: 'Mot de passe',
