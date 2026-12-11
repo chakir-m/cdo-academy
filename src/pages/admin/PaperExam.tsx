@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Printer, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { courseById, modules } from '../../data/courses';
-import { drawPaper, minutesOf, passMarkOf, perPartOf, poolPerPart, useBank, type BankQ, type ExamId, type PaperQ } from '../../lib/exam';
+import { drawPaper, minutesOf, perPartOf, poolPerPart, useBank, type BankQ, type ExamId, type PaperQ } from '../../lib/exam';
 import { useExamData } from './Exams';
 import { useCohortName } from './Admin';
 
@@ -42,7 +42,6 @@ export function PaperExamPage() {
   const [mode, setMode] = useState<'papers' | 'keys'>('papers');
   const byId = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
   const total = examId === 'diagnostic' ? 10 : per.reduce((a, b) => a + b, 0);
-  const pass = passMarkOf(c, st);
 
   const generate = () => {
     const vs = Array.from({ length: nVar }, (_, i) => {
@@ -94,7 +93,7 @@ export function PaperExamPage() {
         </div>
       </div>
 
-      {variants.map((v) => <PaperSheet key={`p${v.code}`} v={v} examId={examId} course={c} cohort={cohort} minutes={mins} pass={pass} date={today} />)}
+      {variants.map((v) => <PaperSheet key={`p${v.code}`} v={v} examId={examId} course={c} cohort={cohort} minutes={mins} date={today} />)}
       {variants.map((v) => <KeySheet key={`k${v.code}`} v={v} examId={examId} course={c} cohort={cohort} date={today} />)}
     </div>
   );
@@ -111,7 +110,7 @@ function Head({ examId, course, cohort, code, right }: { examId: ExamId; course:
   );
 }
 
-function PaperSheet({ v, examId, course, cohort, minutes, pass, date }: { v: Variant; examId: ExamId; course: string; cohort: string; minutes: number; pass: number; date: string }) {
+function PaperSheet({ v, examId, course, cohort, minutes, date }: { v: Variant; examId: ExamId; course: string; cohort: string; minutes: number; date: string }) {
   const n = v.questions.length;
   return (
     <article className="exam-report paper-sheet mx-auto mb-8 max-w-[210mm] bg-white px-[16mm] py-[14mm] text-[10.5pt] leading-snug shadow-lg print:mb-0 print:max-w-none print:p-0 print:shadow-none" data-variant={v.code}>
@@ -120,7 +119,7 @@ function PaperSheet({ v, examId, course, cohort, minutes, pass, date }: { v: Var
         {['Full name', 'Organisation', 'Date', 'Signature'].map((k) => <div key={k} className="flex items-end gap-2"><span className="w-24 shrink-0 text-stone-700">{k}</span><span className="h-6 flex-1 border-b border-stone-500" /></div>)}
       </section>
       <div className="mt-4 rounded border border-stone-400 bg-stone-50 p-3 text-[9.5pt]">
-        <b>Instructions.</b> One correct answer per question. Write your answer (A, B, C or D) in the answer grid at the end; only the grid is marked. No documents, phones or computers. {examId === 'final' ? <>Score = correct answers / {n} × 20, no negative marking. Pass mark {pass}/20.</> : <>This diagnostic is not graded: it shows your starting level.</>} Date of the paper: {date}.
+        <b>Instructions.</b> One correct answer per question. Write your answer (A, B, C or D) in the answer grid at the end; only the grid is marked. {examId === 'diagnostic' && <>This diagnostic is not graded: it shows your starting level. </>}Date of the paper: {date}.
       </div>
       <ol className="mt-4 space-y-3">{v.questions.map((q, i) => (
         <li key={q.id} className="break-inside-avoid">
