@@ -10,14 +10,13 @@ import { p61Content } from './content/p61';
 import { p62Content } from './content/p62';
 import { p63Content } from './content/p63';
 import { p71Content } from './content/p71';
-import { p72Content } from './content/p72';
 import { p73Content } from './content/p73';
 import { p74Content } from './content/p74';
 import { p75Content } from './content/p75';
 
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
-// All 15 activities of the CDO package (2_Labs_Exercises_Workshops).
+// All 14 activities of the CDO package (2_Labs_Exercises_Workshops). P7-2 (alert reference) was merged into P7-1 as its annex on 2026-12-11.
 export const activities: Activity[] = [
   {
     id: 'P1-1', moduleId: 'P1', kind: 'lab', mode: 'guided-lab',
@@ -98,15 +97,9 @@ export const activities: Activity[] = [
   {
     id: 'P7-1', moduleId: 'P7', kind: 'workshop', mode: 'interactive',
     title: { en: 'SOC playbook workshop: student workbook' },
-    summary: { en: 'Write three incident response playbooks (phishing, ransomware, lateral movement by pass-the-hash) with the 7-section MITRE ATT&CK template.', fr: 'Rédigez trois playbooks de réponse aux incidents (phishing, rançongiciel, mouvement latéral par pass-the-hash) avec le modèle MITRE ATT&CK en 7 sections.' },
-    time: { en: '1–2 hours' }, level: { en: 'Intermediate (Tier 1 / Tier 2)' }, tools: ['MITRE ATT&CK', 'SIEM', 'EDR'], files: [], hasKey: true,
+    summary: { en: 'Write three incident response playbooks (phishing, ransomware, lateral movement by pass-the-hash) with the 7-section MITRE ATT&CK template. The sample SIEM and EDR alerts are in the annex at the end.', fr: 'Rédigez trois playbooks de réponse aux incidents (phishing, rançongiciel, mouvement latéral par pass-the-hash) avec le modèle MITRE ATT&CK en 7 sections. Les exemples d’alertes SIEM et EDR sont en annexe, à la fin.' },
+    time: { en: '1–2 hours' }, level: { en: 'Intermediate (Tier 1 / Tier 2)' }, tools: ['MITRE ATT&CK', 'SIEM', 'EDR', 'Sysmon'], files: [], hasKey: true,
     content: p71Content,
-  },
-  {
-    id: 'P7-2', moduleId: 'P7', kind: 'reference', mode: 'reading',
-    title: { en: 'SOC workshop: alert reference' },
-    summary: { en: 'The sample alerts and reference values used during the playbook workshop.' },
-    time: { en: 'Reference' }, tools: ['SIEM', 'EDR', 'Sysmon'], files: [], hasKey: false, content: p72Content,
   },
   {
     id: 'P7-3', moduleId: 'P7', kind: 'lab', mode: 'guided-lab',

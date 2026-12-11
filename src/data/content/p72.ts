@@ -1,6 +1,6 @@
 import type { Block, L10n } from '../types';
 
-// Online version of P7-2-SOC_Workshop_Alert_Reference_20261125.01. Alert fields kept verbatim.
+// Annex of P7-1 (was P7-2-SOC_Workshop_Alert_Reference_20261125.01, merged 2026-12-11). Alert fields kept verbatim.
 const b = (en: string, fr: string): L10n => ({ en, fr });
 
 type Alert = { n: number; heading: L10n; tag: string; at: string; title: string; fields: [string, string][]; note: L10n };
@@ -16,8 +16,8 @@ const alert = (a: Alert): Block[] => [
 const header = (id: string, mitre: string, sev: L10n, tactic: L10n): Block => ({ type: 'table', head: [b('Playbook', 'Playbook'), b('MITRE ATT&CK', 'MITRE ATT&CK'), b('Severity', 'Gravité'), b('Tactic', 'Tactique')], rows: [[id, mitre, sev, tactic]] });
 
 export const p72Content: Block[] = [
-  { type: 'h2', id: 'overview', text: b('Sample SIEM and EDR alert reference', 'Référentiel d’alertes SIEM et EDR') },
-  { type: 'p', text: b('3 playbooks | 9 alert examples | MITRE ATT&CK framework v20. Use these alerts with P7-1 · SOC playbook workshop.', '3 playbooks | 9 exemples d’alertes | référentiel MITRE ATT&CK v20. Utilisez ces alertes avec P7-1 · Atelier playbooks SOC.') },
+  { type: 'h2', id: 'alerts', text: b('Annex · Sample SIEM and EDR alert reference', 'Annexe · Référentiel d’alertes SIEM et EDR') },
+  { type: 'p', text: b('3 playbooks | 9 alert examples | MITRE ATT&CK framework v20. Use these alerts with the three playbooks above.', '3 playbooks | 9 exemples d’alertes | référentiel MITRE ATT&CK v20. Utilisez ces alertes avec les trois playbooks ci-dessus.') },
   { type: 'table', head: [b('Playbook', 'Playbook'), b('Technique', 'Technique'), b('Topic', 'Sujet')], rows: [
     ['PB-01', 'T1566.001', b('Phishing', 'Phishing')],
     ['PB-02', 'T1486', b('Ransomware', 'Rançongiciel')],
@@ -31,7 +31,7 @@ export const p72Content: Block[] = [
   ] },
   { type: 'callout', tone: 'checkpoint', title: b('Workshop usage', 'Utilisation en atelier'), text: b('Each playbook section shows 3 real-style alerts in order: (1) the initial detection source, (2) a corroborating EDR or log alert, (3) the SIEM correlation that ties them together and escalates to P1. Use these alerts as the starting point to trigger the corresponding playbook and work through all 7 sections.', 'Chaque section de playbook présente 3 alertes réalistes dans l’ordre : (1) la source de détection initiale, (2) une alerte EDR ou de journal qui la confirme, (3) la corrélation SIEM qui les relie et escalade en P1. Partez de ces alertes pour déclencher le playbook correspondant et remplir les 7 sections.') },
 
-  { type: 'h2', id: 'pb-01', text: b('Playbook 01 · Spear phishing with malicious attachment', 'Playbook 01 · Spear phishing avec pièce jointe malveillante') },
+  { type: 'h2', id: 'alerts-01', text: b('Alerts · Playbook 01 · Spear phishing with malicious attachment', 'Alertes · Playbook 01 · Spear phishing avec pièce jointe malveillante') },
   header('PB-01', 'T1566.001', b('HIGH', 'ÉLEVÉE'), b('Initial Access', 'Accès initial')),
   ...alert({ n: 1, heading: b('Email gateway', 'Passerelle e-mail'), tag: 'EMAIL GW', at: '2025-03-14 08:47:22 UTC', title: 'ALERT: Macro-enabled attachment delivered to Finance user', fields: [
     ['rule_id', 'PHI-MAC-0042'], ['sender', 'ceo.office.notification@globaI-corp.com'], ['reply_to', 'attacker99@protonmail.com'], ['recipient', 'j.martin@acmecorp.com (Finance Dept)'], ['subject', '"Urgent: Q1 Wire Transfer Approval — Action Required"'], ['attachment', 'Q1_Wire_Approval_v3.xlsm [SHA256: a3f1c9...]'], ['macro_detected', 'TRUE'], ['sandbox_verdict', 'PENDING (queued)'], ['spf_dkim', 'FAIL / FAIL'], ['action_taken', 'DELIVERED (policy: warn-only)'],
@@ -43,7 +43,7 @@ export const p72Content: Block[] = [
     ['rule_id', 'CORR-PHISH-EXEC-001'], ['matched_events', 'PHI-MAC-0042 + LOLBIN-OFFICE-SPAWN-001'], ['time_delta', '227 seconds between email delivery and PowerShell exec'], ['risk_score', '97 / 100'], ['recommended_action', 'ISOLATE FIN-WRK-042 immediately'],
   ], note: b('The SIEM correlation fires 2 seconds after the EDR alert because it joins two separate events: email gateway delivery + EDR process exec. This is why correlation rules matter: neither alert alone would be P1.', 'La corrélation SIEM se déclenche 2 secondes après l’alerte EDR car elle relie deux événements distincts : la remise par la passerelle e-mail et l’exécution vue par l’EDR. C’est pourquoi les règles de corrélation comptent : aucune des deux alertes seule ne serait P1.') }),
 
-  { type: 'h2', id: 'pb-02', text: b('Playbook 02 · Ransomware deployment (encrypted file extension)', 'Playbook 02 · Déploiement d’un rançongiciel (extension de fichiers chiffrés)') },
+  { type: 'h2', id: 'alerts-02', text: b('Alerts · Playbook 02 · Ransomware deployment (encrypted file extension)', 'Alertes · Playbook 02 · Déploiement d’un rançongiciel (extension de fichiers chiffrés)') },
   header('PB-02', 'T1486', b('CRITICAL', 'CRITIQUE'), b('Impact', 'Impact')),
   ...alert({ n: 1, heading: b('SIEM file activity monitor', 'Surveillance des fichiers SIEM'), tag: 'SIEM FILE MON.', at: '2025-04-02 03:17:44 UTC', title: 'ALERT: Mass file rename anomaly on file server — CRITICAL volume', fields: [
     ['rule_id', 'RANSOM-FILEMON-001'], ['target_host', 'FS01.acmecorp.local (10.10.1.20)'], ['event_type', 'FILE_RENAME — new extension: .lckd'], ['rate', '3,847 renames/min (baseline: <5/min)'], ['process', 'svchost.exe (PID 9921 — NOT a known WinSvc)'], ['affected_dirs', '\\\\FS01\\Finance$, \\\\FS01\\HR$, \\\\FS01\\Projects$ ...'], ['ransom_note', 'RESTORE_YOUR_FILES.txt created in 847 directories'], ['av_detection', 'NO DETECTION (AV bypassed)'], ['risk_score', '100 / 100'],
@@ -55,7 +55,7 @@ export const p72Content: Block[] = [
     ['rule_id', 'SMB-LATERAL-SWEEP-002'], ['src_ip', '10.10.1.20 (FS01)'], ['dst_ips', '10.10.5.0/24 — 47 hosts contacted, port 445'], ['connections', '312 in 90 seconds'], ['bytes_transferred', 'outbound: 48 MB (dropper being pushed)'], ['successful_auths', '14 hosts authenticated (admin shares accessible)'], ['recommended_action', 'SEGMENT NETWORK — block TCP/445 between VLANs NOW'],
   ], note: b('This alert fires 90 seconds after encryption begins: by now 14 workstations are already infected. The correct containment is to block TCP/445 at the switch/firewall between VLANs, not just isolate FS01.', 'Cette alerte arrive 90 secondes après le début du chiffrement : 14 postes sont déjà infectés. Le bon confinement est de bloquer TCP/445 entre les VLAN au niveau du commutateur ou du pare-feu, et pas seulement d’isoler FS01.') }),
 
-  { type: 'h2', id: 'pb-03', text: b('Playbook 03 · Lateral movement via pass-the-hash (PtH)', 'Playbook 03 · Mouvement latéral par pass-the-hash (PtH)') },
+  { type: 'h2', id: 'alerts-03', text: b('Alerts · Playbook 03 · Lateral movement via pass-the-hash (PtH)', 'Alertes · Playbook 03 · Mouvement latéral par pass-the-hash (PtH)') },
   header('PB-03', 'T1550.002', b('HIGH', 'ÉLEVÉE'), b('Lateral Movement', 'Mouvement latéral')),
   ...alert({ n: 1, heading: b('LSASS memory access (credential theft)', 'Accès à la mémoire de LSASS (vol d’identifiants)'), tag: 'EDR / SYSMON EVT 10', at: '2025-05-08 14:32:07 UTC', title: 'ALERT: Suspicious process accessed LSASS memory (credential dumping)', fields: [
     ['rule_id', 'CRED-LSASS-DUMP-001'], ['host', 'WORKSTATION-07 (10.10.5.112)'], ['user', 'ACME\\t.nguyen (IT Helpdesk)'], ['target_process', 'lsass.exe (PID 748)'], ['source_process', 'C:\\Users\\t.nguyen\\AppData\\Temp\\svchost32.exe'], ['access_rights', '0x1010 (PROCESS_VM_READ + PROCESS_QUERY_INFO)'], ['process_hash', 'SHA256: 4d8e2f... — Mimikatz variant (VT: 54/72)'], ['signed', 'NO'], ['parent_process', 'cmd.exe spawned from mshta.exe (LOLBin chain)'],

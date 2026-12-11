@@ -4,7 +4,7 @@ import type { Block, L10n } from './types';
 // Keep these guides up to date: every change to the platform updates the matching section here,
 // and the "Last updated" date below.
 
-export const GUIDE_UPDATED = '2026-12-10';
+export const GUIDE_UPDATED = '2026-12-11';
 
 const b = (en: string, fr: string): L10n => ({ en, fr });
 const h2 = (id: string, en: string, fr: string): Block => ({ type: 'h2', id, text: b(en, fr) });
@@ -68,7 +68,7 @@ export const userGuide: GuideSection[] = [
     ul(
       ['Files: use links (for example a shared Google Drive link) and small screenshots. Large uploads are not supported.', 'Fichiers : utilisez des liens (par exemple un lien Google Drive partagé) et de petites captures. Les gros fichiers ne sont pas acceptés.'],
       ['Extra attempts: if the professor allows it, **Start attempt 2** appears after you submit. Your earlier attempt is kept.', 'Tentatives supplémentaires : si le professeur l’autorise, **Commencer la tentative 2** apparaît après le rendu. La tentative précédente est conservée.'],
-      ['Some activities link to another one (for example P7-1 uses the alerts of P7-2). Links open the right section.', 'Certaines activités renvoient à une autre (par exemple P7-1 utilise les alertes de P7-2). Les liens ouvrent la bonne section.'],
+      ['Some activities link to another section or activity (for example the P7-1 playbooks link to the alerts in its annex). Links open the right section.', 'Certaines activités renvoient à une autre section ou activité (par exemple les playbooks de P7-1 renvoient aux alertes de son annexe). Les liens ouvrent la bonne section.'],
     ),
   ] },
   { id: 'u-results', title: b('Grades and corrections', 'Notes et corrections'), blocks: [

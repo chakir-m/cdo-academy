@@ -182,7 +182,6 @@ export const frContent: Record<string, string> = {
   'In teams, write the phishing, ransomware and credential-theft playbooks, then work through the four real threat scenarios.': 'En équipe, rédigez les playbooks phishing, ransomware et vol d’identifiants, puis traitez les quatre scénarios de menaces réels.',
   '1–2 hours': '1–2 heures',
   'Intermediate (Tier 1 / Tier 2)': 'Intermédiaire (N1 / N2)',
-  'SOC workshop: alert reference': 'Atelier SOC : référentiel des alertes',
   'The sample alerts and reference values used during the playbook workshop.': 'Les alertes d’exemple et les valeurs de référence utilisées pendant l’atelier playbooks.',
   'Reference': 'Référence',
   'LAB3: build a Mini SOC': 'LAB3 : construire un Mini SOC',

@@ -1,4 +1,5 @@
 import type { Block, L10n, Question } from '../types';
+import { p72Content } from './p72';
 
 // Online version of P7-1-SOC_Workshop_Student_Workbook_20261125.01 (3 playbooks, same 7-section template).
 const b = (en: string, fr: string): L10n => ({ en, fr });
@@ -9,15 +10,15 @@ const consider = (items: L10n[]): Block => ({ type: 'list', items });
 
 type PB = { n: string; id: string; mitre: string; tactic: L10n; sev: L10n; title: L10n; scenario: L10n; triage: L10n[] };
 
-// The alert examples for each playbook, in P7-2 · SOC workshop: alert reference (same playbook numbers).
+// The alert examples for each playbook, in the annex at the end of this workbook (was P7-2, merged 2026-12-11).
 const ALERTS: Record<string, [string, string][]> = {
   '01': [['Email gateway', 'Passerelle e-mail'], ['EDR process tree', 'Arbre des processus EDR'], ['SIEM correlation rule', 'Règle de corrélation SIEM']],
   '02': [['SIEM file activity monitor', 'Surveillance des fichiers SIEM'], ['Shadow copy deletion (pre-encryption stage)', 'Suppression des clichés instantanés (avant chiffrement)'], ['Lateral spread via SMB', 'Propagation latérale via SMB']],
   '03': [['LSASS memory access (credential theft)', 'Accès à la mémoire de LSASS (vol d’identifiants)'], ['Anomalous Type 3 logons (PtH in action)', 'Connexions de type 3 anormales (PtH en action)'], ['SIEM correlation (dump + lateral = PtH campaign)', 'Corrélation SIEM (vol + latéral = campagne PtH)']],
 };
 const ref = (n: string): Block => ({ type: 'callout', tone: 'checkpoint', title: b('Alerts to use for this playbook', 'Alertes à utiliser pour ce playbook'), text: {
-  en: `Work from the 3 alerts of Playbook ${n} in [P7-2 · SOC workshop: alert reference](/course/cdo-5day/activity/P7-2?s=pb-${n}): ${ALERTS[n].map(([en], i) => `Alert ${i + 1} · ${en}`).join('; ')}. Quote their fields (host, user, rule, time) in your trigger, triage and investigation answers.`,
-  fr: `Appuyez-vous sur les 3 alertes du Playbook ${n} dans [P7-2 · Atelier SOC : référentiel des alertes](/course/cdo-5day/activity/P7-2?s=pb-${n}) : ${ALERTS[n].map(([, fr], i) => `Alerte ${i + 1} · ${fr}`).join(' ; ')}. Citez leurs champs (hôte, utilisateur, règle, heure) dans vos réponses de déclencheur, de tri et d’investigation.`,
+  en: `Work from the 3 alerts of Playbook ${n} in the [Annex · alert reference](/course/cdo-5day/activity/P7-1?s=alerts-${n}) at the end of this page: ${ALERTS[n].map(([en], i) => `Alert ${i + 1} · ${en}`).join('; ')}. Quote their fields (host, user, rule, time) in your trigger, triage and investigation answers.`,
+  fr: `Appuyez-vous sur les 3 alertes du Playbook ${n} dans l’[Annexe · référentiel des alertes](/course/cdo-5day/activity/P7-1?s=alerts-${n}) en fin de page : ${ALERTS[n].map(([, fr], i) => `Alerte ${i + 1} · ${fr}`).join(' ; ')}. Citez leurs champs (hôte, utilisateur, règle, heure) dans vos réponses de déclencheur, de tri et d’investigation.`,
 } });
 
 const playbook = (p: PB): Block[] => {
@@ -93,7 +94,7 @@ export const p71Content: Block[] = [
     ['6', b('Recovery', 'Rétablissement'), b('Restore normal operations safely: validation, monitoring, communication.', 'Rétablir le fonctionnement normal en sécurité : validation, surveillance, communication.')],
     ['7', b('Post-incident', 'Après l’incident'), b('Lessons learned, detection tuning, playbook updates, stakeholder reporting.', 'Enseignements, ajustement des détections, mise à jour des playbooks, reporting aux parties prenantes.')],
   ] },
-  { type: 'callout', tone: 'tip', title: b('Before you begin', 'Avant de commencer'), text: b('Read each playbook scenario carefully before filling in the sections. Use the MITRE ATT&CK Navigator (https://attack.mitre.org/) to validate technique IDs. Log queries can be written for any SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Focus on practical, actionable steps, not theory: write as if the alert is firing RIGHT NOW. You have access to the alert reference logs (SIEM, EDR, firewall, AD/LDAP, email gateway) in [P7-2 · SOC workshop: alert reference](/course/cdo-5day/activity/P7-2): keep it open next to this workshop. Each playbook below tells you which of its alerts to use.', 'Lisez attentivement chaque scénario avant de remplir les sections. Utilisez le MITRE ATT&CK Navigator (https://attack.mitre.org/) pour valider les identifiants de techniques. Les requêtes peuvent être écrites pour n’importe quel SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Restez concret et opérationnel, pas théorique : écrivez comme si l’alerte se déclenchait MAINTENANT. Vous disposez des journaux de référence (SIEM, EDR, pare-feu, AD/LDAP, passerelle e-mail) dans [P7-2 · Atelier SOC : référentiel des alertes](/course/cdo-5day/activity/P7-2) : gardez-le ouvert à côté de cet atelier. Chaque playbook ci-dessous indique lesquelles de ses alertes utiliser.') },
+  { type: 'callout', tone: 'tip', title: b('Before you begin', 'Avant de commencer'), text: b('Read each playbook scenario carefully before filling in the sections. Use the MITRE ATT&CK Navigator (https://attack.mitre.org/) to validate technique IDs. Log queries can be written for any SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Focus on practical, actionable steps, not theory: write as if the alert is firing RIGHT NOW. You have access to the alert reference logs (SIEM, EDR, firewall, AD/LDAP, email gateway) in the [Annex · alert reference](/course/cdo-5day/activity/P7-1?s=alerts) at the end of this page: open it in a second tab if you want it next to the playbooks. Each playbook below tells you which of its alerts to use.', 'Lisez attentivement chaque scénario avant de remplir les sections. Utilisez le MITRE ATT&CK Navigator (https://attack.mitre.org/) pour valider les identifiants de techniques. Les requêtes peuvent être écrites pour n’importe quel SIEM (Wazuh, Splunk, Microsoft Sentinel, Elastic, QRadar). Restez concret et opérationnel, pas théorique : écrivez comme si l’alerte se déclenchait MAINTENANT. Vous disposez des journaux de référence (SIEM, EDR, pare-feu, AD/LDAP, passerelle e-mail) dans l’[Annexe · référentiel des alertes](/course/cdo-5day/activity/P7-1?s=alerts) en fin de page : ouvrez-la dans un second onglet si vous voulez l’avoir à côté des playbooks. Chaque playbook ci-dessous indique lesquelles de ses alertes utiliser.') },
 
   { type: 'h2', id: 'reference', text: b('Quick reference · MITRE ATT&CK and key Windows event IDs', 'Référence rapide · MITRE ATT&CK et principaux Event ID Windows') },
   { type: 'h3', text: b('MITRE ATT&CK techniques referenced in this workshop', 'Techniques MITRE ATT&CK utilisées dans l’atelier') },
@@ -152,4 +153,5 @@ export const p71Content: Block[] = [
       b('What is the lateral movement timeline? Which systems were accessed?', 'Quelle est la chronologie du mouvement latéral ? Quels systèmes ont été atteints ?'),
       b('What was the attacker’s objective? Data theft, persistence, or ransomware staging?', 'Quel était l’objectif de l’attaquant ? Vol de données, persistance ou préparation d’un rançongiciel ?'),
     ] }),
+  ...p72Content,
 ];

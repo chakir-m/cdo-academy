@@ -50,7 +50,7 @@ export const courses: Course[] = [
       { day: { en: 'Tuesday', fr: 'Mardi' }, title: { en: 'IoT/OT security and defensible network architecture' }, moduleIds: ['P3', 'P4'], activityIds: ['P3-1', 'P4-1', 'P4-2'] },
       { day: { en: 'Wednesday', fr: 'Mercredi' }, title: { en: 'Zero Trust architecture and IAM, then build the Mini SOC' }, moduleIds: ['P5', 'P7'], activityIds: ['P5-1', 'P5-2', 'P7-3', 'P7-4'] },
       { day: { en: 'Thursday', fr: 'Jeudi' }, title: { en: 'Blue Team mission and SOC operations' }, moduleIds: ['P6'], activityIds: ['P6-1', 'P6-2', 'P6-3'] },
-      { day: { en: 'Friday (final QCM)', fr: 'Vendredi (QCM final)' }, title: { en: 'Playbooks, Mini SOC capstone and final QCM' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-2', 'P7-5'] },
+      { day: { en: 'Friday (final QCM)', fr: 'Vendredi (QCM final)' }, title: { en: 'Playbooks, Mini SOC capstone and final QCM' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-5'] },
     ],
     exam: { questions: 40, minutes: 60, passMark: 10 },
   },
@@ -70,7 +70,7 @@ export const courses: Course[] = [
     schedule: [
       { day: { en: 'Day 1', fr: 'Jour 1' }, title: { en: 'Foundations, AI threats, network architecture and Zero Trust part 1' }, moduleIds: ['P1', 'P2', 'P4', 'P5'], activityIds: ['P1-1', 'P4-1', 'P4-2'] },
       { day: { en: 'Day 2', fr: 'Jour 2' }, title: { en: 'Zero Trust part 2, OT risk, Blue Team mission and SOC operations' }, moduleIds: ['P5', 'P3', 'P6'], activityIds: ['P5-2', 'P6-2'] },
-      { day: { en: 'Day 3', fr: 'Jour 3' }, title: { en: 'SOC tools, playbooks and building a Mini SOC' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-2', 'P7-3'] },
+      { day: { en: 'Day 3', fr: 'Jour 3' }, title: { en: 'SOC tools, playbooks and building a Mini SOC' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-3'] },
     ],
     exam: { questions: 20, minutes: 30, passMark: 10 },
   },
@@ -174,7 +174,7 @@ export const modules: Module[] = [
       { en: 'Build a Mini SOC with Wazuh, DFIR-IRIS, Suricata, MISP, Shuffle and OpenCTI, then attack it with Kali.' },
     ],
     topics: [{ en: 'Playbook workshop' }, { en: 'Phishing, ransomware, pass-the-hash, insider' }, { en: 'Next-generation SOC' }, { en: 'Mini SOC capstone (LAB3)' }],
-    activityIds: ['P7-1', 'P7-2', 'P7-3', 'P7-4', 'P7-5'],
+    activityIds: ['P7-1', 'P7-3', 'P7-4', 'P7-5'],
     content: p7Content,
   },
 ];
