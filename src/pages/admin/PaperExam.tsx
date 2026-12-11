@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Printer, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { courseById, modules } from '../../data/courses';
-import { drawPaper, minutesOf, perPartOf, poolPerPart, useBank, type BankQ, type ExamId, type PaperQ } from '../../lib/exam';
+import { drawPaper, minutesOf, perPartOf, poolPerPart, spread, useBank, type BankQ, type ExamId, type PaperQ } from '../../lib/exam';
 import { useExamData } from './Exams';
 import { useCohortName } from './Admin';
 
@@ -14,18 +14,6 @@ import { useCohortName } from './Admin';
 const L = 'ABCD';
 const LETTERS = 'ABCDEFGH';
 
-/** Shares n questions across the Parts in proportion to the blueprint (largest remainder), never more than a Part's pool. */
-export function spread(n: number, base: number[], pools: number[]) {
-  const max = pools.reduce((a, b) => a + b, 0);
-  const want = Math.max(0, Math.min(max, Math.round(n)));
-  const sum = base.reduce((a, b) => a + b, 0) || 1;
-  const raw = base.map((b) => (b / sum) * want);
-  const out = raw.map((x, i) => Math.min(pools[i] ?? 0, Math.floor(x)));
-  let left = want - out.reduce((a, b) => a + b, 0);
-  const order = raw.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
-  while (left > 0) { let moved = false; for (const i of [...order, ...order.map((_, k) => k)]) { if (left > 0 && out[i] < (pools[i] ?? 0)) { out[i]++; left--; moved = true; } } if (!moved) break; }
-  return out;
-}
 interface Variant { code: string; questions: PaperQ[]; key: string[] }
 
 const correctLetter = (q: PaperQ, bank: Map<string, BankQ>) => {

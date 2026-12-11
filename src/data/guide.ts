@@ -216,7 +216,7 @@ export const adminGuide: GuideSection[] = [
   { id: 'a-exams', title: b('Exams', 'Examens'), blocks: [
     h2('a-exams', 'Exams', 'Examens'),
     h3('Settings', 'Paramètres'),
-    p('[Exams](/admin/exams) → **Settings** on each exam: questions per Part, duration, pass mark, attempts allowed, shuffled question order and answer order, opening date, closing date (no new starts after it) and results date.', '[Examens](/admin/exams) → **Paramètres** de chaque examen : questions par Partie, durée, seuil, tentatives autorisées, mélange des questions et des réponses, date d’ouverture, date de fermeture (plus de nouveaux départs ensuite) et date des résultats.'),
+    p('[Exams](/admin/exams) → **Settings** on each exam: number of questions (type 40, 30 or another number: shared out across the Parts, then adjust each Part if you want), questions per Part, duration, pass mark, attempts allowed, shuffled question order and answer order, opening date, closing date (no new starts after it) and results date.', '[Examens](/admin/exams) → **Paramètres** de chaque examen : nombre de questions (tapez 40, 30 ou un autre nombre : réparties entre les Parties, puis ajustez chaque Partie si vous voulez), questions par Partie, durée, seuil, tentatives autorisées, mélange des questions et des réponses, date d’ouverture, date de fermeture (plus de nouveaux départs ensuite) et date des résultats.'),
     h3('Running an exam', 'Faire passer un examen'),
     ol(
       ['Load the import file once (Settings). Then **Prepare papers**: one random paper per approved participant.', 'Chargez une fois le fichier d’import (Paramètres). Puis **Préparer les copies** : une copie aléatoire par participant validé.'],

@@ -63,6 +63,20 @@ export const isRunning = (c: ExamState | undefined, now = Date.now()) => !!c?.op
 /** Questions available per Part for a final paper (the diagnostic questions are never drawn). */
 export const poolPerPart = (bank: BankQ[], course: string) => [1, 2, 3, 4, 5, 6, 7].map((p) => bank.filter((q) => q.part === p && !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true)).length);
 
+
+/** Shares n questions across the Parts in proportion to the blueprint (largest remainder), never more than a Part's pool. */
+export function spread(n: number, base: number[], pools: number[]) {
+  const max = pools.reduce((a, b) => a + b, 0);
+  const want = Math.max(0, Math.min(max, Math.round(n)));
+  const sum = base.reduce((a, b) => a + b, 0) || 1;
+  const raw = base.map((b) => (b / sum) * want);
+  const out = raw.map((x, i) => Math.min(pools[i] ?? 0, Math.floor(x)));
+  let left = want - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
+  while (left > 0) { let moved = false; for (const i of [...order, ...order.map((_, k) => k)]) { if (left > 0 && out[i] < (pools[i] ?? 0)) { out[i]++; left--; moved = true; } } if (!moved) break; }
+  return out;
+}
+
 function useLive<T>(make: () => ReturnType<typeof query> | null, deps: unknown[]): T[] {
   const [v, setV] = useState<T[]>([]);
   useEffect(() => {

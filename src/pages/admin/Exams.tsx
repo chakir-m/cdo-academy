@@ -9,7 +9,7 @@ import { DONE } from '../../lib/progress';
 import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
-  EXAMS, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
+  EXAMS, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
   useBank, useMine, useOne, type Attempt, type BankQ, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
@@ -195,6 +195,9 @@ function ExamSettingsForm({ examId, st, course, bank, onSaved }: { examId: ExamI
   return (
     <div className="space-y-4 border-b border-line bg-raised/30 p-4">
       {final && <div>
+        <label className="mb-3 flex flex-wrap items-center gap-2 text-sm font-medium">{pick({ en: 'Number of questions', fr: 'Nombre de questions' })}
+          <input aria-label="total questions" type="number" min={1} value={total} onChange={(e) => setPer(spread(Number(e.target.value) || 0, perPartOf(course), pool.map((n) => n || 99)).map(String))} className="w-20 rounded-lg border border-line bg-bg px-2 py-1.5 text-sm" />
+          <span className="text-xs font-normal text-muted">{pick({ en: 'for example 40 or 30: shared out across the Parts in the usual proportions; adjust each Part below if you want', fr: 'par exemple 40 ou 30 : réparties entre les Parties dans les proportions habituelles ; ajustez chaque Partie ci-dessous si vous voulez' })}</span></label>
         <div className="mb-1 text-sm font-medium">{pick({ en: 'Questions per Part', fr: 'Questions par Partie' })} <span className="font-normal text-muted">· {pick({ en: 'total', fr: 'total' })} {total}</span></div>
         <div className="flex flex-wrap gap-2">{per.map((v, i) => (
           <label key={i} className="flex flex-col text-xs text-muted">P{i + 1}<input aria-label={`P${i + 1}`} type="number" min={0} max={pool[i] || undefined} value={v} onChange={(e) => setPer((p) => p.map((x, j) => (j === i ? e.target.value : x)))} className={cx(field, 'w-16 text-ink')} />{bank.length > 0 && <span>/ {pool[i]}</span>}</label>))}</div>
