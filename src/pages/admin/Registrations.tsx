@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, type Timestamp } from 'firebase/firestore';
-import { Check, KeyRound, Loader2, Pencil, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Archive, Check, KeyRound, Loader2, Pencil, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { courses, COURSE_SHORT } from '../../data/courses';
 import { deleteForever, updateMember, useDeletions } from '../../lib/data';
@@ -103,6 +103,7 @@ export function AdminRegistrations() {
             {busy === r.id ? <Loader2 size={18} className="animate-spin text-muted" /> : <div className="flex flex-wrap gap-2">
               {r.status !== 'approved' && <Button className="py-1.5" disabled={chosen(r).length === 0} onClick={() => decide(r.id, 'approved', chosen(r))}><Check size={16} /> {pick({ en: 'Approve', fr: 'Valider' })}</Button>}
               {r.status === 'approved' && <Button variant="secondary" className="py-1.5" onClick={() => setEditing(editing === r.id ? '' : r.id)} aria-expanded={editing === r.id}><Pencil size={15} /> {pick({ en: 'Edit', fr: 'Modifier' })}</Button>}
+              {r.status === 'approved' && <Button variant="secondary" className="py-1.5" data-to-past={r.id} onClick={() => { if (window.confirm(pick({ en: `Move ${r.name} to Past cohorts? They can no longer open the course, and keep their certificate and records. Approve them again to bring them back.`, fr: `Déplacer ${r.name} vers les anciens groupes ? Cette personne ne pourra plus ouvrir le cours et garde son certificat et ses données. Validez-la à nouveau pour la faire revenir.` }))) void decide(r.id, 'archived'); }}><Archive size={15} /> {pick({ en: 'Move to past cohorts', fr: 'Déplacer vers les anciens groupes' })}</Button>}
               {r.status !== 'rejected' && <Button variant="secondary" className="py-1.5" onClick={() => decide(r.id, 'rejected')}><X size={16} /> {r.status === 'approved' ? pick({ en: 'Remove access', fr: 'Retirer l’accès' }) : pick({ en: 'Reject', fr: 'Refuser' })}</Button>}
               {r.status !== 'pending' && <Button variant="ghost" className="py-1.5" onClick={() => decide(r.id, 'pending')}><RotateCcw size={15} /> {pick({ en: 'Back to waiting', fr: 'Remettre en attente' })}</Button>}
               <Button variant="ghost" className="py-1.5 text-red-600" onClick={() => void remove(r)} data-delete-forever><Trash2 size={15} /> {pick({ en: 'Delete permanently', fr: 'Supprimer définitivement' })}</Button>
