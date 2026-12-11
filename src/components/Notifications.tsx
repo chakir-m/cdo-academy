@@ -14,6 +14,9 @@ import { useAnswers } from '../pages/Survey';
 import { cx } from './ui';
 import { invitesOf, useMyChats, useDirectory, useReads, unreadOf, CLASS_ID } from '../lib/chat';
 
+// Only in-app paths may become links (notices can be written by participants): no //host, no backslash, no spaces.
+const SAFE_TO = /^\/(?![/\\])[\w\-/?=&.#%]*$/;
+
 /** Unread chats, as notices (both roles). */
 function useChatNotices(enabled: boolean): Notice[] {
   const { uid } = useSession();
@@ -246,7 +249,7 @@ export function NotificationBell() {
                   {n.body && <span className="mt-0.5 block truncate text-xs text-muted">{text(n.body)}</span>}
                   <span className="mt-0.5 block text-[11px] text-muted">{when(n.ms)}</span></span>
                 {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" aria-label={pick({ en: 'new', fr: 'nouveau' })} />}</>;
-              return <li key={n.id}>{n.to ? <Link to={n.to} onClick={() => { markRead(); setOpen(false); }} className="flex gap-3 px-4 py-3 hover:bg-raised">{inner}</Link> : <div className="flex gap-3 px-4 py-3">{inner}</div>}</li>;
+              return <li key={n.id}>{n.to && SAFE_TO.test(n.to) ? <Link to={n.to} onClick={() => { markRead(); setOpen(false); }} className="flex gap-3 px-4 py-3 hover:bg-raised">{inner}</Link> : <div className="flex gap-3 px-4 py-3">{inner}</div>}</li>;
             })}</ul>}
         </div>
       )}
