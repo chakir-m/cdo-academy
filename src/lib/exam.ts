@@ -44,7 +44,8 @@ export const exKey = (xid: string, i: number) => `${xid}_${i}`;
 /** order: when answer options are shuffled, order[k] is the bank index of the option shown at position k (it tells nothing about the correct one). */
 export interface PaperQ { id: string; part: number; stem: string; options: string[]; fr?: { stem: string; options: string[] }; order?: number[] }
 /** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
-export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[] }
+/** extra: minutes the professor added (or removed, if negative) after the start; already included in minutes. */
+export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number }
 /** n: attempt number (missing = 1). */
 export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number | string>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
 /** ex: the exercise id, for exercise items (id = exKey(ex, i)). */
@@ -273,58 +274,80 @@ export async function resetAttempt(id: string, by: string, attempt?: Attempt, re
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */
-export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now(), exs: ExBank[] = [], existing: Result[] = []) {
+/** One finished attempt marked against the private key, without saving anything (used to save a result and to show a proposed mark).
+ *  existing: results already saved, so that a written mark the professor confirmed is kept. */
+export function computeResult(bank: BankQ[], exs: ExBank[], p: Paper, a: Attempt, pass: number, existing: Result[] = []) {
   const key = new Map(bank.map((q) => [q.id, q]));
   const xkey = new Map(exs.map((x) => [x.id, x]));
+  // Answers are kept in paper order: with shuffled options, the correct position is where the bank's correct option was placed.
+  const num = (k: string) => { const v = a.answers?.[k]; return typeof v === 'number' ? v : -1; };
+  const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: num(q.id), correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
+  const ok = (ds: ResultDetail[]) => ds.filter((d) => d.mine === d.correct).length;
+  let score = Math.round((ok(details) / Math.max(1, details.length)) * 200) / 10;
+  let parts: ResultPart[] | null = null;
+  const old = existing.find((r) => r.id === a.id && (r.n ?? 1) === (a.n ?? 1));
+  if (p.exercises?.length) {
+    // QCM + exercises: each section is worth its own points (paper.points = [QCM, A, B]); one item = points / items.
+    const pts = p.points?.length === 3 ? p.points : DEFAULT_POINTS;
+    const xs = p.exercises.map((x) => { const k = xkey.get(x.id); return x.items.map((_, i): ResultDetail => {
+      const c = k ? (x.order ? x.order.indexOf(k.items[i].correct) : k.items[i].correct) : -1;
+      return { id: exKey(x.id, i), ex: x.id, mine: num(exKey(x.id, i)), correct: c, why: k?.items[i].why ?? '', ...(k?.fr ? { whyFr: k.fr.items[i]?.why } : {}), source: k ? `P${k.part}` : '' }; }); });
+    const sec = (id: string, ds: ResultDetail[], points: number): ResultPart => ({ id, correct: ok(ds), total: ds.length, points, score: Math.round((ok(ds) / Math.max(1, ds.length)) * points * 100) / 100 });
+    parts = [sec('qcm', details, pts[0]), ...p.exercises.map((x, k): ResultPart => {
+      if (x.pool !== 'W') return sec(x.id, xs[k], pts[k + 1] ?? 0);
+      // Written answer: a proposed mark from the grid, final once the professor reviews it.
+      const kx = xkey.get(x.id);
+      const crit = kx?.criteria ?? [];
+      const text = String(a.answers?.[writtenKey(x.id)] ?? '');
+      const prop = proposeCriteria(text, crit);
+      // Marking again keeps a written mark the professor already confirmed (same attempt).
+      const was = old?.parts?.find((y) => y.id === x.id && y.written && !y.pending);
+      const marks = was?.marks ?? prop;
+      return { ...writtenScore(marks, crit.length, pts[k + 1] ?? 0), id: x.id, written: true, text, marks, proposed: prop, pending: !was,
+        crit: crit.map((c, i) => ({ label: c.label, ideas: c.ideas, ...(kx?.fr?.criteria?.[i] ? { fr: kx.fr.criteria[i] } : {}) })) };
+    })];
+    details.push(...xs.flat());
+    score = Math.round(parts.reduce((t, x) => t + x.score, 0) * 100) / 100;
+  }
+  const pending = !!parts?.some((x) => x.pending);
+  return { uid: a.uid, examId: a.examId, score, correct: ok(details), total: details.length, details, parts, pending, passed: !pending && score >= pass, passMark: pass, n: a.n ?? 1, old };
+}
+
+/** Deadline of an attempt in ms (paper minutes, including any extra time the professor gave). */
+export const deadlineOf = (a?: Attempt | null, p?: Paper | null) => (a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0);
+
+export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now(), exs: ExBank[] = [], existing: Result[] = []) {
   const pass = passMarkOf(course, s);
   let n = 0;
   const batch = writeBatch(db);
   for (const a of attempts.filter((x) => x.examId === examId)) {
     const p = paperOf(papers, a.id, a.n ?? 1);
     if (!p) continue;
-    const ended = a.status === 'submitted' || (a.startedAt && now > a.startedAt.toMillis() + p.minutes * 60000);
+    const ended = a.status === 'submitted' || (a.startedAt && now > deadlineOf(a, p));
     if (!ended) continue;
-    // Answers are kept in paper order: with shuffled options, the correct position is where the bank's correct option was placed.
-    const num = (k: string) => { const v = a.answers?.[k]; return typeof v === 'number' ? v : -1; };
-    const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: num(q.id), correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
-    const ok = (ds: ResultDetail[]) => ds.filter((d) => d.mine === d.correct).length;
-    let score = Math.round((ok(details) / Math.max(1, details.length)) * 200) / 10;
-    let parts: ResultPart[] | null = null;
-    if (p.exercises?.length) {
-      // QCM + exercises: each section is worth its own points (paper.points = [QCM, A, B]); one item = points / items.
-      const pts = p.points?.length === 3 ? p.points : DEFAULT_POINTS;
-      const xs = p.exercises.map((x) => { const k = xkey.get(x.id); return x.items.map((_, i): ResultDetail => {
-        const c = k ? (x.order ? x.order.indexOf(k.items[i].correct) : k.items[i].correct) : -1;
-        return { id: exKey(x.id, i), ex: x.id, mine: num(exKey(x.id, i)), correct: c, why: k?.items[i].why ?? '', ...(k?.fr ? { whyFr: k.fr.items[i]?.why } : {}), source: k ? `P${k.part}` : '' }; }); });
-      const sec = (id: string, ds: ResultDetail[], points: number): ResultPart => ({ id, correct: ok(ds), total: ds.length, points, score: Math.round((ok(ds) / Math.max(1, ds.length)) * points * 100) / 100 });
-      parts = [sec('qcm', details, pts[0]), ...p.exercises.map((x, k): ResultPart => {
-        if (x.pool !== 'W') return sec(x.id, xs[k], pts[k + 1] ?? 0);
-        // Written answer: a proposed mark from the grid, final once the professor reviews it.
-        const kx = xkey.get(x.id);
-        const crit = kx?.criteria ?? [];
-        const text = String(a.answers?.[writtenKey(x.id)] ?? '');
-        const prop = proposeCriteria(text, crit);
-        // Marking again keeps a written mark the professor already confirmed (same attempt).
-        const was = existing.find((r) => r.id === a.id && (r.n ?? 1) === (a.n ?? 1))?.parts?.find((y) => y.id === x.id && y.written && !y.pending);
-        const marks = was?.marks ?? prop;
-        return { ...writtenScore(marks, crit.length, pts[k + 1] ?? 0), id: x.id, written: true, text, marks, proposed: prop, pending: !was,
-          crit: crit.map((c, i) => ({ label: c.label, ideas: c.ideas, ...(kx?.fr?.criteria?.[i] ? { fr: kx.fr.criteria[i] } : {}) })) };
-      })];
-      details.push(...xs.flat());
-      score = Math.round(parts.reduce((t, x) => t + x.score, 0) * 100) / 100;
-    }
-    const correct = ok(details);
-    const pending = !!parts?.some((x) => x.pending);
-    const old = existing.find((r) => r.id === a.id && (r.n ?? 1) === (a.n ?? 1));
+    const { old, parts, ...r } = computeResult(bank, exs, p, a, pass, existing);
     // A result already released stays released when it is marked again; the participant sees the new mark.
-    if (old?.released && old.score !== score) void notify(a.uid, 'grade', { en: `Your ${examId === 'final' ? 'final exam' : 'diagnostic'} mark was updated: ${score}/20`, fr: `Votre note ${examId === 'final' ? 'de l’examen final' : 'du diagnostic'} a été mise à jour : ${score}/20` }, { to: '/results' });
-    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, ...(parts ? { parts } : { parts: deleteField() }), pending, passed: !pending && score >= pass, passMark: pass, n: a.n ?? 1, released: (!!old?.released || release) && !pending, markedAt: serverTimestamp() }, { merge: true });
+    if (old?.released && old.score !== r.score) void notify(a.uid, 'grade', { en: `Your ${examId === 'final' ? 'final exam' : 'diagnostic'} mark was updated: ${r.score}/20`, fr: `Votre note ${examId === 'final' ? 'de l’examen final' : 'du diagnostic'} a été mise à jour : ${r.score}/20` }, { to: '/results' });
+    batch.set(doc(db, 'results', a.id), { ...r, examId, ...(parts ? { parts } : { parts: deleteField() }), released: (!!old?.released || release) && !r.pending, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
   // A result with a written part waiting for review is never released automatically.
   if (release && n) batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
   if (n) await batch.commit();
   return n;
+}
+
+/** Professor: more (or less) time for one running attempt. Changes the minutes of that participant's paper only;
+ *  the rules and the participant's timer read the deadline from it. Never ends the exam before now + 1 minute. */
+export async function addTime(a: Attempt, p: Paper, delta: number, now = Date.now()) {
+  if (!a.startedAt || !delta) return p.minutes;
+  const used = Math.ceil((now - a.startedAt.toMillis()) / 60000);
+  const minutes = Math.min(600, Math.max(p.minutes + delta, used + 1));
+  const extra = (p.extra ?? 0) + (minutes - p.minutes);
+  await logged(updateDoc(doc(db, 'papers', p.id), { minutes, extra }), 'exam extra time', { uid: a.uid, details: `${a.examId} · ${delta > 0 ? '+' : ''}${minutes - p.minutes} min · now ${minutes} min` });
+  const d = minutes - p.minutes;
+  if (d) void notify(a.uid, 'exam-reset', d > 0 ? { en: `The professor gave you ${d} more minutes for the exam`, fr: `Le professeur vous a donné ${d} minutes de plus pour l’examen` } : { en: `Your exam time was reduced by ${-d} minutes`, fr: `Le temps de votre examen a été réduit de ${-d} minutes` }, { to: '/exam' });
+  return minutes;
 }
 
 /** Score of a written part from its criterion marks (each criterion = points / number of criteria). */

@@ -20,6 +20,7 @@ import ActivitiesPage from './pages/Activities';
 import { Exam, Results } from './pages/Exam';
 import Certificate, { VerifyPage } from './pages/Certificate';
 import { AdminCertificates, AdminExams } from './pages/admin/Exams';
+import { AdminExamGrading } from './pages/admin/ExamGrading';
 import { AdminAnalytics, ParticipantRecordPage } from './pages/admin/Analytics';
 import { AdminActivities, AdminLive, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
 
@@ -65,6 +66,7 @@ function Gate() {
           <Route path="/admin/log" element={<AdminLog />} />
           <Route path="/admin/grading" element={<AdminGrading />} />
           <Route path="/admin/exams" element={<AdminExams />} />
+          <Route path="/admin/exam-grading" element={<AdminExamGrading />} />
           <Route path="/admin/certificates" element={<AdminCertificates />} />
           <Route path="/admin/registrations" element={<AdminRegistrations />} />
           <Route path="/admin/participants" element={<AdminParticipants />} />

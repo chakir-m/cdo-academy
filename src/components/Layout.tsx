@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { FileCheck2, MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { modules } from '../data/courses';
@@ -73,6 +73,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/survey', key: 'navAdminSurvey', Icon: MessageSquareHeart },
   { to: '/admin/grading', key: 'navAdminGrading', Icon: GraduationCap },
   { to: '/admin/exams', key: 'navAdminExams', Icon: Timer },
+  { to: '/admin/exam-grading', key: 'navAdminExamGrading', Icon: FileCheck2 },
   { to: '/admin/certificates', key: 'navAdminCertificates', Icon: Award },
   { to: '/admin/registrations', key: 'navAdminRegistrations', Icon: UserCheck },
   { to: '/admin/participants', key: 'navAdminParticipants', Icon: Users },

@@ -15,6 +15,8 @@ import { cx } from './ui';
 import { invitesOf, useMyChats, useDirectory, useReads, unreadOf, CLASS_ID } from '../lib/chat';
 
 // Only in-app paths may become links (notices can be written by participants): no //host, no backslash, no spaces.
+/** Where an older professor notice with no link leads. */
+const PROF_TO: Partial<Record<string, string>> = { retake: '/admin/exam-grading', attempt: '/admin/grading', request: '/admin/grading', profile: '/admin/participants', report: '/messages' };
 const SAFE_TO = /^\/(?![/\\])[\w\-/?=&.#%]*$/;
 
 /** Unread chats, as notices (both roles). */
@@ -164,7 +166,7 @@ function useProfessorNotices(live: boolean): Notice[] {
     for (const n of stored) {
       if (!n.from || !members.some((m) => m.id === n.from)) continue;
       const who = name(n.from);
-      out.push({ id: `n-${n.id}`, ms: ms(n.at), kind: KIND_OF[n.kind] ?? 'request', title: { en: `${who} ${n.text.en}`, fr: `${who} ${n.text.fr}` }, body: n.aid ? actTitle(n.aid) : undefined, to: n.to });
+      out.push({ id: `n-${n.id}`, ms: ms(n.at), kind: KIND_OF[n.kind] ?? 'request', title: { en: `${who} ${n.text.en}`, fr: `${who} ${n.text.fr}` }, body: n.aid ? actTitle(n.aid) : undefined, to: n.to ?? PROF_TO[n.kind] });
     }
     for (const p of pending) out.push({ id: `reg-${p.id}`, ms: ms(p.createdAt), kind: 'registration', title: { en: `New registration: ${p.name}`, fr: `Nouvelle inscription : ${p.name}` }, body: { en: `${p.organisation ? `${p.organisation} · ` : ''}waiting for your approval`, fr: `${p.organisation ? `${p.organisation} · ` : ''}en attente de votre validation` }, to: '/admin/registrations' });
     // Submitted work with no grade yet for that attempt.
@@ -176,7 +178,11 @@ function useProfessorNotices(live: boolean): Notice[] {
     }
     for (const a of attempts.filter((x) => x.status === 'submitted' && !results.some((r) => r.id === x.id))) {
       if (!members.some((m) => m.id === a.uid)) continue;
-      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${a.examId === 'final' ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${a.examId === 'final' ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: '/admin/exams' });
+      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${a.examId === 'final' ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${a.examId === 'final' ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: `/admin/exam-grading?a=${encodeURIComponent(a.id)}` });
+    }
+    for (const r of results.filter((x) => x.pending && members.some((m) => m.id === x.uid))) {
+      const at = attempts.find((x) => x.id === r.id);
+      out.push({ id: `rev-${r.id}-${r.n ?? 1}`, ms: ms(at?.submittedAt) || ms((r as { markedAt?: Timestamp }).markedAt), kind: 'exam', title: { en: `${name(r.uid)}: written answer to review`, fr: `${name(r.uid)} : réponse rédigée à relire` }, body: { en: 'Final exam', fr: 'Examen final' }, to: `/admin/exam-grading?a=${encodeURIComponent(r.id)}` });
     }
     for (const s of answers.filter((x) => members.some((m) => m.id === x.id))) out.push({ id: `srv-${s.id}`, ms: ms(s.submittedAt), kind: 'survey', title: { en: 'New course feedback answer', fr: 'Nouvelle réponse à l’évaluation' }, body: { en: 'Anonymous', fr: 'Anonyme' }, to: '/admin/survey' });
     out.push(...soon);

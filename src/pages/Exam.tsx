@@ -197,6 +197,7 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
           <span>{q ? t('examQuestion', { n: i + 1, total: qs.length }) : pick({ en: `Exercise ${xNo(x!)} of ${xs.length}`, fr: `Exercice ${xNo(x!)} sur ${xs.length}` })} · <span className="font-mono">P{(q ?? x!).part}</span></span>
           <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1 font-mono font-semibold tabular-nums', (left ?? 999) < 120 ? 'bg-bad-soft text-bad' : 'bg-raised text-ink')} aria-live="polite"><Clock size={14} /> {mm}:{ss}</span>
         </div>
+        {!!s.paper?.extra && <p className="-mt-2 mb-3 text-right text-xs font-semibold text-accent" data-extra-time>{s.paper.extra > 0 ? pick({ en: `+${s.paper.extra} min added by the professor`, fr: `+${s.paper.extra} min ajoutées par le professeur` }) : pick({ en: `${-s.paper.extra} min removed by the professor`, fr: `${-s.paper.extra} min retirées par le professeur` })}</p>}
         {x && x.pool === 'W' && <Card className="p-5 sm:p-6" data-exercise={x.id} data-written>
           <h1 className="text-lg font-semibold leading-snug">{fr && x.fr ? x.fr.title : x.title}</h1>
           <p className="mt-2 text-sm">{fr && x.fr ? x.fr.scenario : x.scenario}</p>

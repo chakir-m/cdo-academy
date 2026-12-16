@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Ban, CheckCircle2, Power, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
+import { Award, Ban, CheckCircle2, Clock3, Power, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
@@ -10,7 +10,7 @@ import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
   EXAMS, diagEnabled, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
-  useBank, useExercises, useExamAccess, blockExam, blockMany, allowExam, pointsOf, poolsOf, reviewWritten, DEFAULT_POINTS, type ExMode, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
+  addTime, useBank, useExercises, useExamAccess, blockExam, blockMany, allowExam, pointsOf, poolsOf, reviewWritten, DEFAULT_POINTS, type ExMode, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
 import { useCohort } from './Admin';
@@ -75,6 +75,7 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
     return a.status === 'submitted' || (a.startedAt && p && now > a.startedAt.toMillis() + p.minutes * 60000);
   });
   const toMark = finished.filter((a) => !resultsHere.some((r) => r.id === a.id));
+  const inProgress = d.attempts.filter((a) => a.examId === examId && a.status === 'started' && d.members.some((m) => m.id === a.uid) && !finished.includes(a));
   const run = async (label: L10n, p: () => Promise<unknown>) => { setMsg('…'); try { const n = await p(); setMsg(`${pick(label)}${typeof n === 'number' ? ` (${n})` : ''}`); } catch (e) { setMsg(errText(e)); } };
   const avg = resultsHere.length ? Math.round((resultsHere.reduce((s, r) => s + r.score, 0) / resultsHere.length) * 10) / 10 : null;
   const passRate = resultsHere.length ? Math.round((resultsHere.filter((r) => r.passed).length / resultsHere.length) * 100) : null;
@@ -149,10 +150,12 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
           <Button disabled={!unreleased.length} onClick={() => void run({ en: 'Results released', fr: 'Résultats publiés' }, () => releaseResults(examId, unreleased.map((r) => r.id), true).then(() => unreleased.length))}>{pick({ en: 'Release results', fr: 'Publier les résultats' })} ({unreleased.length})</Button>
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!bank.length || !retakeTodo.length} onClick={() => void run({ en: 'Retake papers prepared', fr: 'Copies de rattrapage préparées' }, () => prepareRetakePapers(bank, retakeTodo, d.course, st, exs))}>{pick({ en: 'Prepare retake papers', fr: 'Préparer les copies de rattrapage' })} ({retakeTodo.length})</Button>}
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!failed.length} onClick={retakeFailed}><RotateCcw size={15} /> {pick({ en: 'New attempt for those who failed', fr: 'Nouvelle tentative pour les non-admis' })} ({failed.length})</Button>}
+          <Link to="/admin/exam-grading" className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised"><ClipboardCheck size={15} /> {pick({ en: 'Exam grading', fr: 'Correction des examens' })}</Link>
           <Link to={`/paper/${examId}`} data-paper-link className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised"><Printer size={15} /> {pick({ en: 'Paper exam (PDF)', fr: 'Examen sur papier (PDF)' })}</Link>
           <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
         </div>
+        {inProgress.length > 0 && <TimeAll running={inProgress} d={d} onDone={setMsg} />}
         {toReview.length > 0 && <WrittenReview results={toReview} d={d} exs={exs} onDone={(m) => setMsg(m)} />}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label={pick({ en: 'Papers ready', fr: 'Copies prêtes' })} value={`${d.members.length - missing.length - nBlocked} / ${d.members.length - nBlocked}`} />
@@ -176,7 +179,7 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
                       <Button variant="ghost" className="py-0.5 text-xs" disabled={!bank.length} onClick={() => void run({ en: `${m.name}: allowed, paper prepared`, fr: `${m.name} : autorisé, copie préparée` }, async () => { await allowExam(m.id, examId, blocked); await preparePapers(bank, [m.id], paperIds, examId, d.course, d.cfg?.[examId], exs); })}>{pick({ en: 'Allow', fr: 'Autoriser' })}</Button></>
                     : <>{p ? <CheckCircle2 size={16} className="text-ok" /> : <span className="text-muted">—</span>}
                       {!a && <Button variant="ghost" className="py-0.5 text-xs" onClick={() => { if (window.confirm(pick({ en: `Block ${m.name} from this exam? Their paper is removed and they cannot start until you allow them again.`, fr: `Bloquer ${m.name} pour cet examen ? Sa copie est supprimée et il ne peut pas commencer tant que vous ne l’autorisez pas à nouveau.` }))) void run({ en: `${m.name}: blocked`, fr: `${m.name} : bloqué` }, () => blockExam(m.id, examId, blocked)); }}>{pick({ en: 'Block', fr: 'Bloquer' })}</Button>}</>}</span></td>
-                  <td className="px-3 py-2 text-muted">{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p ? p.questions.length + (p.exercises ?? []).reduce((t, x) => t + (x.pool === 'W' ? 1 : x.items.length), 0) : '?'}` : ''}</td>
+                  <td className="px-3 py-2 text-muted">{a && a.status !== 'submitted' && p && <TimeAdjust a={a} p={p} name={m.name} onDone={setMsg} />}{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p ? p.questions.length + (p.exercises ?? []).reduce((t, x) => t + (x.pool === 'W' ? 1 : x.items.length), 0) : '?'}` : ''}</td>
                   <td className="px-3 py-2 tabular-nums">{r ? <><b>{r.score}/20</b> <span className="text-xs text-muted">{r.released ? pick({ en: 'released', fr: 'publié' }) : r.pending ? pick({ en: 'written part to review', fr: 'partie rédigée à relire' }) : pick({ en: 'not released', fr: 'non publié' })}</span></> : '—'}</td>
                   <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{ended && <Button variant="ghost" className="py-1 text-xs" data-review-row={m.id} aria-expanded={isOpen} disabled={!bank.length} onClick={() => { if (!r) void run({ en: `${m.name}: marked`, fr: `${m.name} : corrigé` }, () => markAll(bank, [a!], d.papers, examId, d.course, d.cfg?.[examId], false, Date.now(), exs, d.results)); setOpen1(isOpen ? '' : id); }}><ClipboardCheck size={14} /> {r ? pick({ en: 'Review', fr: 'Revoir' }) : pick({ en: 'Mark', fr: 'Corriger' })}</Button>}
                     {(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => newAttempt(m, id)}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
@@ -300,7 +303,7 @@ function WrittenReview({ results, d, exs, onDone }: { results: Result[]; d: Retu
   );
 }
 
-function ReviewCard({ r, part, name, title, onDone }: { r: Result; part: NonNullable<Result['parts']>[number]; name: string; title: string; onDone: (m: string) => void }) {
+export function ReviewCard({ r, part, name, title, onDone }: { r: Result; part: NonNullable<Result['parts']>[number]; name: string; title: string; onDone: (m: string) => void }) {
   const { pick } = useI18n();
   const [marks, setMarks] = useState<number[]>(part.marks ?? part.proposed ?? []);
   const [busy, setBusy] = useState(false);
@@ -407,5 +410,52 @@ function CertSettings() {
         {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
       </div>
     </Card>
+  );
+}
+
+/** Extra time for one participant: + or − the minutes typed (default 10). The participant's timer follows at once. */
+function TimeAdjust({ a, p, name, onDone }: { a: Attempt; p: Paper; name: string; onDone: (m: string) => void }) {
+  const { pick } = useI18n();
+  const [n, setN] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const go = async (sign: 1 | -1) => {
+    const v = Math.round(Math.abs(n)) * sign;
+    if (!v) return;
+    setBusy(true);
+    try { const m = await addTime(a, p, v); onDone(pick({ en: `${name}: time is now ${m} min`, fr: `${name} : durée maintenant ${m} min` })); } catch (e) { onDone(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <span className="mb-1 flex flex-wrap items-center gap-1" data-time-adjust={a.uid}>
+      <Button variant="ghost" className="px-2 py-0.5 text-xs" disabled={busy} aria-label={pick({ en: 'Remove minutes', fr: 'Retirer des minutes' })} onClick={() => void go(-1)}>−</Button>
+      <input type="number" min={1} max={120} value={n} onChange={(e) => setN(Number(e.target.value))} aria-label={pick({ en: 'minutes', fr: 'minutes' })} className="w-14 rounded border border-line bg-surface px-1 py-0.5 text-xs" />
+      <Button variant="ghost" className="px-2 py-0.5 text-xs" disabled={busy} data-time-add onClick={() => void go(1)}>+ {pick({ en: 'min', fr: 'min' })}</Button>
+      {!!p.extra && <span className="text-xs text-accent">({p.extra > 0 ? '+' : ''}{p.extra})</span>}
+    </span>
+  );
+}
+
+/** Extra time for everyone whose exam is still running (not submitted). */
+function TimeAll({ running, d, onDone }: { running: Attempt[]; d: ReturnType<typeof useExamData>; onDone: (m: string) => void }) {
+  const { pick } = useI18n();
+  const [n, setN] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    const v = Math.round(n);
+    if (!v || !window.confirm(pick({ en: `Give ${v > 0 ? '+' : ''}${v} min to the ${running.length} participant(s) still taking this exam?`, fr: `Donner ${v > 0 ? '+' : ''}${v} min aux ${running.length} participant(s) qui passent encore cet examen ?` }))) return;
+    setBusy(true);
+    try {
+      for (const a of running) { const p = paperOf(d.papers, a.id, a.n ?? 1); if (p) await addTime(a, p, v); }
+      onDone(pick({ en: `Time changed for ${running.length} participant(s)`, fr: `Durée modifiée pour ${running.length} participant(s)` }));
+    } catch (e) { onDone(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-sm" data-time-all>
+      <Clock3 size={15} className="text-accent" />
+      <span>{pick({ en: `${running.length} participant(s) still taking it. Extra time for all:`, fr: `${running.length} participant(s) le passent encore. Temps supplémentaire pour tous :` })}</span>
+      <input type="number" min={-60} max={120} value={n} onChange={(e) => setN(Number(e.target.value))} aria-label={pick({ en: 'minutes for all', fr: 'minutes pour tous' })} className="w-16 rounded border border-line bg-surface px-2 py-1 text-sm" />
+      <span>min</span>
+      <Button variant="secondary" className="py-1 text-xs" disabled={busy || !n} onClick={() => void go()}>{pick({ en: 'Apply', fr: 'Appliquer' })}</Button>
+      <span className="text-xs text-muted">{pick({ en: 'Use a negative number to remove time. Each participant’s timer changes at once.', fr: 'Un nombre négatif retire du temps. Le chronomètre de chaque participant change aussitôt.' })}</span>
+    </div>
   );
 }
