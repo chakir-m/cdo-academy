@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ExamMarking } from './ExamGrading';
 import { Award, Ban, CheckCircle2, Clock3, Power, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import { useI18n } from '../../lib/i18n';
@@ -9,8 +10,8 @@ import { DONE } from '../../lib/progress';
 import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
-  EXAMS, diagEnabled, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
-  addTime, useBank, useExercises, useExamAccess, blockExam, blockMany, allowExam, pointsOf, poolsOf, reviewWritten, DEFAULT_POINTS, type ExMode, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
+  EXAMS, diagEnabled, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, resetAttempt, revokeCertificate, setExamCfg,
+  addTime, deadlineOf, useBank, useExercises, useExamAccess, blockExam, blockMany, allowExam, pointsOf, poolsOf, reviewWritten, DEFAULT_POINTS, type ExMode, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
 import { useCohort } from './Admin';
@@ -38,11 +39,22 @@ export function AdminExams() {
   const exs = useExercises(true);
   const access = useExamAccess();
   const d = useExamData();
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get('tab') === 'mark' ? 'mark' : 'run';
+  // Papers waiting for the professor: finished and not marked, or a written part to review.
+  const toDo = d.attempts.filter((a) => d.members.some((m) => m.id === a.uid)).filter((a) => {
+    const p = paperOf(d.papers, a.id, a.n ?? 1); const r = d.results.find((x) => x.id === a.id);
+    return (a.status === 'submitted' || (!!p && !!a.startedAt && Date.now() > deadlineOf(a, p))) && (!r || r.pending);
+  }).length;
   return (
     <>
       <PageHeader title={pick({ en: 'Exams', fr: 'Examens' })}>{pick({ en: 'Open an exam, prepare one paper per participant, then mark and release. Correct answers never reach participants before you release their result.', fr: 'Ouvrez un examen, préparez une copie par participant, puis corrigez et publiez. Les bonnes réponses n’arrivent jamais chez les participants avant la publication de leur résultat.' })}</PageHeader>
       {bank.length === 0 && <Card className="mb-4 max-w-read border-warn/40 p-5 text-sm"><b>{pick({ en: 'The question bank is not imported yet.', fr: 'La banque de questions n’est pas encore importée.' })}</b> {pick({ en: 'Load the private import file in', fr: 'Chargez le fichier d’import privé dans' })} <Link to="/admin/settings" className="font-semibold text-accent underline">{pick({ en: 'Settings', fr: 'Paramètres' })}</Link>.</Card>}
-      <div className="space-y-6">{EXAMS.map((e) => <ExamPanel key={e} examId={e} bank={bank} exs={exs} blocked={access?.[e] ?? []} d={d} />)}</div>
+      <div className="mb-5 flex gap-1.5 text-sm" role="tablist" data-exams-tabs>
+        {(['run', 'mark'] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} data-exams-tab={k} onClick={() => setSp(k === 'run' ? {} : { tab: 'mark' })} className={cx('rounded-full border px-4 py-1.5 font-semibold', tab === k ? 'border-accent bg-accent text-white' : 'border-line hover:bg-raised')}>
+          {k === 'run' ? pick({ en: 'Run', fr: 'Organiser' }) : pick({ en: 'Mark', fr: 'Corriger' })}{k === 'mark' && toDo > 0 && <span className={cx('ml-2 rounded-full px-1.5 text-xs tabular-nums', tab === k ? 'bg-white/25' : 'bg-red-600 text-white')}>{toDo}</span>}</button>)}
+      </div>
+      {tab === 'mark' ? <ExamMarking /> : <div className="space-y-6">{EXAMS.map((e) => <ExamPanel key={e} examId={e} bank={bank} exs={exs} blocked={access?.[e] ?? []} d={d} />)}</div>}
     </>
   );
 }
@@ -57,7 +69,6 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
   const open = canStart(st, now);
   const running = isRunning(st, now);
   const [showSettings, setShowSettings] = useState(false);
-  const [open1, setOpen1] = useState('');
   const resultsDue = !!st?.resultsAt && now >= st.resultsAt.toMillis();
   const maxA = maxAttemptsOf(st);
   const attemptNo = (id: string) => d.history.filter((h) => h.id.startsWith(`${id}__`)).length + 1;
@@ -68,7 +79,6 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
   const blockable = d.members.filter((m) => !blocked.includes(m.id) && !d.attempts.some((a) => a.id === idOf(m)));
   const setExamCfgAccess = () => allowExam('', examId, []);
   const resultsHere = d.results.filter((r) => r.examId === examId && d.members.some((m) => m.id === r.uid));
-  const unreleased = resultsHere.filter((r) => !r.released && !r.pending);
   const toReview = resultsHere.filter((r) => r.pending);
   const finished = d.attempts.filter((a) => a.examId === examId && d.members.some((m) => m.id === a.uid)).filter((a) => {
     const p = paperOf(d.papers, a.id, a.n ?? 1);
@@ -146,17 +156,14 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
           {nBlocked > 0 && <span className="text-xs text-bad">{pick({ en: `${nBlocked} blocked`, fr: `${nBlocked} bloqué(s)` })}</span>}
           <Button variant="ghost" className="text-xs" data-block-all disabled={!blockable.length} onClick={() => { if (window.confirm(pick({ en: `Block all ${blockable.length} participant(s) who have not started this exam? Their papers are removed until you allow them again.`, fr: `Bloquer les ${blockable.length} participant(s) qui n’ont pas commencé cet examen ? Leurs copies sont supprimées jusqu’à ce que vous les autorisiez à nouveau.` }))) void run({ en: 'Blocked', fr: 'Bloqués' }, () => blockMany(blockable.map((m) => m.id), examId, blocked)); }}><Ban size={14} /> {pick({ en: 'Block all', fr: 'Tout bloquer' })} ({blockable.length})</Button>
           <Button variant="ghost" className="text-xs" data-allow-all disabled={!nBlocked || !bank.length} onClick={() => void run({ en: 'Allowed, papers prepared', fr: 'Autorisés, copies préparées' }, async () => { const ids = d.members.filter((m) => blocked.includes(m.id)).map((m) => m.id); await setExamCfgAccess(); await preparePapers(bank, ids, paperIds, examId, d.course, st, exs); return ids.length; })}><CheckCircle2 size={14} /> {pick({ en: 'Allow all', fr: 'Tout autoriser' })} ({nBlocked})</Button>
-          <Button variant="secondary" disabled={!bank.length || !toMark.length} onClick={() => void run({ en: 'Marked', fr: 'Corrigés' }, () => markAll(bank, toMark, d.papers, examId, d.course, st, resultsDue, Date.now(), exs, d.results))}>{pick({ en: 'Mark finished attempts', fr: 'Corriger les copies terminées' })} ({toMark.length})</Button>
-          <Button disabled={!unreleased.length} onClick={() => void run({ en: 'Results released', fr: 'Résultats publiés' }, () => releaseResults(examId, unreleased.map((r) => r.id), true).then(() => unreleased.length))}>{pick({ en: 'Release results', fr: 'Publier les résultats' })} ({unreleased.length})</Button>
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!bank.length || !retakeTodo.length} onClick={() => void run({ en: 'Retake papers prepared', fr: 'Copies de rattrapage préparées' }, () => prepareRetakePapers(bank, retakeTodo, d.course, st, exs))}>{pick({ en: 'Prepare retake papers', fr: 'Préparer les copies de rattrapage' })} ({retakeTodo.length})</Button>}
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!failed.length} onClick={retakeFailed}><RotateCcw size={15} /> {pick({ en: 'New attempt for those who failed', fr: 'Nouvelle tentative pour les non-admis' })} ({failed.length})</Button>}
-          <Link to="/admin/exam-grading" className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised"><ClipboardCheck size={15} /> {pick({ en: 'Exam grading', fr: 'Correction des examens' })}</Link>
           <Link to={`/paper/${examId}`} data-paper-link className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised"><Printer size={15} /> {pick({ en: 'Paper exam (PDF)', fr: 'Examen sur papier (PDF)' })}</Link>
           <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
         </div>
         {inProgress.length > 0 && <TimeAll running={inProgress} d={d} onDone={setMsg} />}
-        {toReview.length > 0 && <WrittenReview results={toReview} d={d} exs={exs} onDone={(m) => setMsg(m)} />}
+        {(toMark.length > 0 || toReview.length > 0) && <Link to="/admin/exams?tab=mark" data-to-mark className="block rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-sm font-semibold text-accent">{pick({ en: `${toMark.length + toReview.length} paper(s) to mark or review → Mark tab`, fr: `${toMark.length + toReview.length} copie(s) à corriger ou relire → onglet Corriger` })}</Link>}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label={pick({ en: 'Papers ready', fr: 'Copies prêtes' })} value={`${d.members.length - missing.length - nBlocked} / ${d.members.length - nBlocked}`} />
           <Stat label={pick({ en: 'Finished', fr: 'Terminées' })} value={finished.length} />
@@ -171,7 +178,6 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
               const end = a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0;
               const st = !a ? pick({ en: 'not started', fr: 'non commencé' }) : a.status === 'submitted' ? pick({ en: 'submitted', fr: 'soumis' }) : now > end ? pick({ en: 'time up', fr: 'temps écoulé' }) : pick({ en: `in progress · ${Math.max(0, Math.ceil((end - now) / 60000))} min left`, fr: `en cours · ${Math.max(0, Math.ceil((end - now) / 60000))} min restantes` });
               const ended = !!a && (a.status === 'submitted' || (!!end && now > end));
-              const isOpen = open1 === id;
               return (<Fragment key={m.id}>
                 <tr className="border-t border-line">
                   <td className="px-3 py-2 font-medium">{m.name}{attemptNo(id) > 1 && <span className="ml-2 rounded-full bg-raised px-2 text-xs font-normal text-muted">{pick({ en: `attempt ${attemptNo(id)}`, fr: `tentative ${attemptNo(id)}` })}</span>}</td>
@@ -181,16 +187,9 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
                       {!a && <Button variant="ghost" className="py-0.5 text-xs" onClick={() => { if (window.confirm(pick({ en: `Block ${m.name} from this exam? Their paper is removed and they cannot start until you allow them again.`, fr: `Bloquer ${m.name} pour cet examen ? Sa copie est supprimée et il ne peut pas commencer tant que vous ne l’autorisez pas à nouveau.` }))) void run({ en: `${m.name}: blocked`, fr: `${m.name} : bloqué` }, () => blockExam(m.id, examId, blocked)); }}>{pick({ en: 'Block', fr: 'Bloquer' })}</Button>}</>}</span></td>
                   <td className="px-3 py-2 text-muted">{a && a.status !== 'submitted' && p && <TimeAdjust a={a} p={p} name={m.name} onDone={setMsg} />}{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p ? p.questions.length + (p.exercises ?? []).reduce((t, x) => t + (x.pool === 'W' ? 1 : x.items.length), 0) : '?'}` : ''}</td>
                   <td className="px-3 py-2 tabular-nums">{r ? <><b>{r.score}/20</b> <span className="text-xs text-muted">{r.released ? pick({ en: 'released', fr: 'publié' }) : r.pending ? pick({ en: 'written part to review', fr: 'partie rédigée à relire' }) : pick({ en: 'not released', fr: 'non publié' })}</span></> : '—'}</td>
-                  <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{ended && <Button variant="ghost" className="py-1 text-xs" data-review-row={m.id} aria-expanded={isOpen} disabled={!bank.length} onClick={() => { if (!r) void run({ en: `${m.name}: marked`, fr: `${m.name} : corrigé` }, () => markAll(bank, [a!], d.papers, examId, d.course, d.cfg?.[examId], false, Date.now(), exs, d.results)); setOpen1(isOpen ? '' : id); }}><ClipboardCheck size={14} /> {r ? pick({ en: 'Review', fr: 'Revoir' }) : pick({ en: 'Mark', fr: 'Corriger' })}</Button>}
+                  <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{ended && <Link to={`/admin/exams?tab=mark&a=${encodeURIComponent(id)}`} data-mark-link={m.id} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><ClipboardCheck size={14} /> {r ? pick({ en: 'Review', fr: 'Revoir' }) : pick({ en: 'Mark', fr: 'Corriger' })}</Link>}
                     {(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => newAttempt(m, id)}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
                 </tr>
-                {isOpen && r && <tr className="bg-raised/30"><td colSpan={5} className="px-3 py-3" data-review-panel={m.id}>
-                  <div className="flex flex-wrap items-center gap-3 text-sm">
-                    <span>{pick({ en: 'Score', fr: 'Note' })}: <b>{r.score}/20</b>{r.parts && <span className="text-muted"> · {r.parts.map((x) => `${x.id === 'qcm' ? 'QCM' : x.id} ${x.score}/${x.points}`).join(' · ')}</span>} · {r.released ? pick({ en: 'released (changes are shown to the participant at once)', fr: 'publié (les changements sont visibles aussitôt par le participant)' }) : pick({ en: 'not released', fr: 'non publié' })}</span>
-                    <Button variant="secondary" className="py-1 text-xs" data-remark onClick={() => void run({ en: `${m.name}: marked again`, fr: `${m.name} : corrigé à nouveau` }, () => markAll(bank, [a!], d.papers, examId, d.course, d.cfg?.[examId], false, Date.now(), exs, d.results))}><RotateCcw size={14} /> {pick({ en: 'Mark again with the current key', fr: 'Corriger à nouveau avec le corrigé actuel' })}</Button>
-                  </div>
-                  <div className="mt-3 space-y-3">{(r.parts ?? []).filter((x) => x.written).map((x) => <ReviewCard key={`${r.id}-${x.id}-${(x.marks ?? []).join('')}`} r={r} part={x} name={m.name} title={exs.find((e) => e.id === x.id)?.title ?? x.id} onDone={(t) => setMsg(t)} />)}</div>
-                </td></tr>}
               </Fragment>);
             })}</tbody>
           </table></div>)}
@@ -291,18 +290,6 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
 }
 
 /** Written answers waiting for the professor: the platform's proposed marks per criterion, kept or changed, then confirmed. */
-function WrittenReview({ results, d, exs, onDone }: { results: Result[]; d: ReturnType<typeof useExamData>; exs: ExBank[]; onDone: (m: string) => void }) {
-  const { pick } = useI18n();
-  return (
-    <div className="rounded-lg border border-warn/50 bg-warn/5 p-3" data-written-review>
-      <div className="font-semibold">{pick({ en: `Written answers to review (${results.length})`, fr: `Réponses rédigées à relire (${results.length})` })}</div>
-      <p className="mt-0.5 text-xs text-muted">{pick({ en: 'The platform proposes a point for each criterion it finds. Read the answer, choose 1, ½ or 0 for each criterion, then confirm. These results can be released once confirmed.', fr: 'La plateforme propose un point pour chaque critère trouvé. Lisez la réponse, choisissez 1, ½ ou 0 pour chaque critère, puis confirmez. Ces résultats pourront être publiés une fois confirmés.' })}</p>
-      <div className="mt-3 space-y-3">{results.map((r) => r.parts?.filter((x) => x.written && x.pending).map((x) => (
-        <ReviewCard key={`${r.id}-${x.id}`} r={r} part={x} name={d.members.find((m) => m.id === r.uid)?.name ?? r.uid} title={exs.find((e) => e.id === x.id)?.title ?? x.id} onDone={onDone} />)))}</div>
-    </div>
-  );
-}
-
 export function ReviewCard({ r, part, name, title, onDone }: { r: Result; part: NonNullable<Result['parts']>[number]; name: string; title: string; onDone: (m: string) => void }) {
   const { pick } = useI18n();
   const [marks, setMarks] = useState<number[]>(part.marks ?? part.proposed ?? []);

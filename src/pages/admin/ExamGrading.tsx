@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Eye, EyeOff, FileText, RotateCcw, XCircle } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
-import { Button, Card, PageHeader, cx } from '../../components/ui';
+import { Button, Card, cx } from '../../components/ui';
 import { computeResult, deadlineOf, markAll, paperOf, passMarkOf, releaseResults, useBank, useExercises, writtenKey, type Attempt, type ExamId } from '../../lib/exam';
 import type { L10n } from '../../data/types';
 import { ReviewCard, useExamData } from './Exams';
@@ -12,7 +12,7 @@ const L = (k: number) => (k >= 0 ? String.fromCharCode(65 + k) : '—');
 
 /** Exam grading: every finished exam paper, like Grading for activities. The platform proposes a mark from the private key;
  *  the professor saves it, reviews the written answer, and releases it to that participant when they want (optional). */
-export function AdminExamGrading() {
+export function ExamMarking() {
   const { pick, lang } = useI18n();
   const fr = lang === 'fr';
   const bank = useBank(true);
@@ -33,6 +33,10 @@ export function AdminExamGrading() {
   const todo = finished.filter((a) => { const r = resOf(a); return !r || r.pending; });
   const done = finished.filter((a) => { const r = resOf(a); return r && !r.pending; });
   const list = tab === 'todo' ? todo : done;
+  const bulk = (['final', 'diagnostic'] as ExamId[]).map((e) => ({ e,
+    toMark: finished.filter((x) => x.examId === e && !resOf(x)),
+    toRelease: d.results.filter((y) => y.examId === e && !y.released && !y.pending && d.members.some((m) => m.id === y.uid)).map((y) => y.id) }))
+    .filter((x) => finished.some((y) => y.examId === x.e));
   // ?a=attemptId (from a notification): open that paper, in whichever tab it is.
   const [sp] = useSearchParams();
   const wanted = sp.get('a') ?? '';
@@ -56,7 +60,15 @@ export function AdminExamGrading() {
   const status = (x: Attempt) => { const y = resOf(x); return !y ? pick({ en: 'To mark', fr: 'À corriger' }) : y.pending ? pick({ en: 'Written part to review', fr: 'Partie rédigée à relire' }) : y.released ? pick({ en: `${y.score}/20 · released`, fr: `${y.score}/20 · publiée` }) : pick({ en: `${y.score}/20 · not released`, fr: `${y.score}/20 · non publiée` }); };
   return (
     <>
-      <PageHeader title={pick({ en: 'Exam grading', fr: 'Correction des examens' })}>{pick({ en: 'Each finished exam paper, with a mark proposed from the private key. Save the mark, review the written answer, then release it to the participant if you want. Participants see nothing until you release.', fr: 'Chaque copie d’examen terminée, avec une note proposée à partir du corrigé privé. Enregistrez la note, relisez la réponse rédigée, puis publiez-la au participant si vous le souhaitez. Les participants ne voient rien avant la publication.' })}</PageHeader>
+      <p className="mb-4 max-w-read text-sm text-muted">{pick({ en: 'Each finished paper, with a mark proposed from the private key. Save the mark, review the written answer, then release it to the participant if you want. Participants see nothing until you release.', fr: 'Chaque copie terminée, avec une note proposée à partir du corrigé privé. Enregistrez la note, relisez la réponse rédigée, puis publiez-la au participant si vous le souhaitez. Les participants ne voient rien avant la publication.' })}</p>
+      {bulk.length > 0 && <div className="mb-4 flex flex-wrap items-center gap-2" data-exam-bulk>
+        {bulk.map(({ e, toMark, toRelease }) => <Fragment key={e}>
+          <span className="text-sm font-semibold">{pick(NAMES[e])}:</span>
+          <Button variant="secondary" className="py-1.5 text-xs" disabled={!bank.length || !toMark.length} data-mark-all={e} onClick={() => void run(() => markAll(bank, toMark, d.papers, e, d.course, d.cfg?.[e], false, Date.now(), exs, d.results), pick({ en: `${toMark.length} paper(s) marked (not released)`, fr: `${toMark.length} copie(s) corrigée(s) (non publiées)` }))}>{pick({ en: 'Save all proposed marks', fr: 'Enregistrer toutes les notes proposées' })} ({toMark.length})</Button>
+          <Button className="py-1.5 text-xs" disabled={!toRelease.length} data-release-all={e} onClick={() => { if (window.confirm(pick({ en: `Release the mark and correction to ${toRelease.length} participant(s)?`, fr: `Publier la note et la correction à ${toRelease.length} participant(s) ?` }))) void run(() => releaseResults(e, toRelease, true), pick({ en: `${toRelease.length} released`, fr: `${toRelease.length} publiée(s)` })); }}>{pick({ en: 'Release all marked', fr: 'Publier toutes les notes' })} ({toRelease.length})</Button>
+        </Fragment>)}
+        {msg && !a && <span className="text-sm text-muted" role="status">{msg}</span>}
+      </div>}
       {bank.length === 0 && <Card className="mb-4 max-w-read border-warn/40 p-5 text-sm">{pick({ en: 'The question bank is not imported yet (Settings).', fr: 'La banque de questions n’est pas encore importée (Paramètres).' })}</Card>}
       <div className="mb-4 flex gap-1.5 text-sm" role="tablist">
         {(['todo', 'done'] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} data-exam-tab={k} onClick={() => setTab(k)} className={cx('rounded-full border px-3 py-1', tab === k ? 'border-accent bg-accent text-white' : 'border-line hover:bg-raised')}>
