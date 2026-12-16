@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ExamMarking } from './ExamGrading';
-import { QuestionPicker } from './QuestionPicker';
+import { QuestionPicker, type QStats } from './QuestionPicker';
 import { Award, Ban, CheckCircle2, Clock3, ListChecks, Power, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import { useI18n } from '../../lib/i18n';
@@ -72,6 +72,9 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
   const running = isRunning(st, now);
   const [showSettings, setShowSettings] = useState(false);
   const [own, setOwn] = useState('');
+  // For suggested papers: questions per Part, and how well each question was answered in marked exams.
+  const counts = examId === 'final' ? perPartOf(d.course, d.cfg?.[examId]) : [2, 1, 1, 2, 1, 2, 1];
+  const qStats = useMemo(() => { const out: QStats = {}; for (const r of d.results) for (const x of r.details ?? []) { if (x.ex || x.correct < 0) continue; const o = (out[x.id] ??= { ok: 0, n: 0 }); o.n++; if (x.mine === x.correct) o.ok++; } return out; }, [d.results]);
   const [choosing, setChoosing] = useState(false);
   const resultsDue = !!st?.resultsAt && now >= st.resultsAt.toMillis();
   const maxA = maxAttemptsOf(st);
@@ -172,7 +175,7 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
               <span>{gp?.q.length ? pick({ en: `Questions chosen by you for everyone: ${gp.q.length}${gp.x.length ? ` + exercise(s) ${gp.x.join(', ')}` : ''}`, fr: `Questions choisies par vous pour tous : ${gp.q.length}${gp.x.length ? ` + exercice(s) ${gp.x.join(', ')}` : ''}` }) : pick({ en: 'No questions chosen yet: papers are still drawn at random until you choose.', fr: 'Aucune question choisie : les copies restent tirées au hasard tant que vous ne choisissez pas.' })}</span>
               <Button variant="secondary" className="py-1 text-xs" data-choose-all onClick={() => setChoosing(!choosing)}>{pick({ en: 'Choose the questions', fr: 'Choisir les questions' })}</Button>
             </div>
-            {choosing && <QuestionPicker bank={bank} exs={exs} st={st} withEx={examId === 'final' && !!st?.exercises} initial={gp} title={pick({ en: 'Questions for everyone', fr: 'Questions pour tous' })} onCancel={() => setChoosing(false)}
+            {choosing && <QuestionPicker counts={counts} stats={qStats} bank={bank} exs={exs} st={st} withEx={examId === 'final' && !!st?.exercises} initial={gp} title={pick({ en: 'Questions for everyone', fr: 'Questions pour tous' })} onCancel={() => setChoosing(false)}
               onSave={async (pk: ExamPick) => {
                 await saveExamPick(examId, pk); setChoosing(false);
                 const redo = notStarted.length > 0 && window.confirm(pick({ en: `Make the papers again with these questions for the ${notStarted.length} participant(s) who have not started? (Participants with their own questions keep them.)`, fr: `Refaire les copies avec ces questions pour les ${notStarted.length} participant(s) qui n’ont pas commencé ? (Ceux qui ont leurs propres questions les gardent.)` }));
@@ -209,7 +212,7 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
                     {(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => newAttempt(m, id)}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
                 </tr>
                 {own === m.id && !a && <tr><td colSpan={5} className="px-3 py-3">
-                  <QuestionPicker bank={bank} exs={exs} st={d.cfg?.[examId]} withEx={examId === 'final' && !!d.cfg?.[examId]?.exercises} title={pick({ en: `Questions for ${m.name} only`, fr: `Questions pour ${m.name} seulement` })}
+                  <QuestionPicker counts={counts} stats={qStats} bank={bank} exs={exs} st={d.cfg?.[examId]} withEx={examId === 'final' && !!d.cfg?.[examId]?.exercises} title={pick({ en: `Questions for ${m.name} only`, fr: `Questions pour ${m.name} seulement` })}
                     initial={p ? { q: p.questions.map((x) => x.id), x: (p.exercises ?? []).map((x) => x.id) } : undefined}
                     onSave={async (pk) => { await rewritePapers(bank, [m.id], examId, d.course, d.cfg?.[examId], exs, pk, true); setOwn(''); setMsg(pick({ en: `${m.name}: paper made with ${pk.q.length} chosen question(s)`, fr: `${m.name} : copie faite avec ${pk.q.length} question(s) choisie(s)` })); }}
                     onCancel={() => setOwn('')}
