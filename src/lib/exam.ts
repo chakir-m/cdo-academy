@@ -46,7 +46,7 @@ export interface PaperQ { id: string; part: number; stem: string; options: strin
 /** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
 /** extra: minutes the professor added (or removed, if negative) after the start; already included in minutes. */
 /** chosen: the professor picked the questions of this paper (not a random draw); own: picked for this participant only. */
-export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number; chosen?: boolean; own?: boolean; pausedMin?: number }
+export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number; chosen?: boolean; own?: boolean; pausedMin?: number; pausedAt?: Timestamp }
 /** n: attempt number (missing = 1). */
 export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number | string>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
 /** ex: the exercise id, for exercise items (id = exKey(ex, i)). */
@@ -356,7 +356,7 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     const p = paperOf(papers, a.id, a.n ?? 1);
     if (!p) continue;
     // While the exam is paused, time-up does not count: those participants get their time back on resume.
-    const ended = a.status === 'submitted' || (!(s as ExamState | undefined)?.paused && a.startedAt && now > deadlineOf(a, p));
+    const ended = a.status === 'submitted' || (!(s as ExamState | undefined)?.paused && !p.pausedAt && a.startedAt && now > deadlineOf(a, p));
     if (!ended) continue;
     const { old, parts, ...r } = computeResult(bank, exs, p, a, pass, existing);
     // A result already released stays released when it is marked again; the participant sees the new mark.
@@ -394,7 +394,7 @@ export async function resumeExam(examId: ExamId, st: ExamState | undefined, atte
   let n = 0;
   for (const a of attempts.filter((x) => x.examId === examId && x.status === 'started' && x.startedAt && x.startedAt.toMillis() < at)) {
     const p = paperOf(papers, a.id, a.n ?? 1);
-    if (!p || deadlineOf(a, p) <= at) continue;
+    if (!p || p.pausedAt || deadlineOf(a, p) <= at) continue;
     batch.update(doc(db, 'papers', p.id), { minutes: Math.min(600, p.minutes + add), pausedMin: (p.pausedMin ?? 0) + add });
     n++;
   }
@@ -402,13 +402,21 @@ export async function resumeExam(examId: ExamId, st: ExamState | undefined, atte
   await logged(batch.commit(), 'exam resumed', { details: `${examId} · ${add} min given back to ${n}` });
   return n;
 }
+/** Pause one participant: their screen shows the pause and the time stops (given back on resume). */
+export const pauseOne = (a: Attempt, p: Paper) =>
+  logged(updateDoc(doc(db, 'papers', p.id), { pausedAt: serverTimestamp() }), 'exam paused for one participant', { uid: a.uid, details: a.examId });
+export async function resumeOne(a: Attempt, p: Paper, now = Date.now()) {
+  const add = Math.max(1, Math.ceil((now - (p.pausedAt?.toMillis() ?? now)) / 60000));
+  await logged(updateDoc(doc(db, 'papers', p.id), { minutes: Math.min(600, p.minutes + add), pausedMin: (p.pausedMin ?? 0) + add, pausedAt: deleteField() }), 'exam resumed for one participant', { uid: a.uid, details: `${a.examId} · ${add} min given back` });
+  return add;
+}
 /** Start again. same: the participant keeps the questions of the paper they had (same order); otherwise the paper is removed
  *  and a new one is prepared (random, or the professor's choice). The old attempt and result are kept in examHistory. */
 export async function restartAttempt(id: string, by: string, attempt: Attempt | undefined, result: Result | undefined, papers: Paper[], same: boolean) {
   const keep = same ? paperOf(papers, id, attempt?.n ?? 1) : undefined;
   await resetAttempt(id, by, attempt, result);
   if (keep) {
-    const { id: _id, extra, pausedMin, ...rest } = keep; void _id;
+    const { id: _id, extra, pausedMin, pausedAt: _pa, ...rest } = keep; void _pa; void _id;
     await setDoc(doc(db, 'papers', id), { ...rest, attempt: 1, minutes: Math.max(5, keep.minutes - (extra ?? 0) - (pausedMin ?? 0)), createdAt: serverTimestamp() });
   }
 }

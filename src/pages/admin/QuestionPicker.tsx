@@ -37,7 +37,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
   const [err, setErr] = useState('');
   const [level, setLevel] = useState<Level>('standard');
   const [kept, setKept] = useState<string[]>([]);
-  const [showBank, setShowBank] = useState(!initial?.q.length);
+  const [showBank, setShowBank] = useState(false);
   const byId = useMemo(() => new Map(bank.map((b) => [b.id, b])), [bank]);
   // Suggest a whole paper: kept questions stay, the rest is drawn again per Part.
   const suggest = () => {
@@ -86,7 +86,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
       <div className="flex flex-wrap items-baseline gap-2"><b>{title}</b>
         <span className="text-muted" data-picked-count>{pick({ en: `${q.length} question(s) chosen`, fr: `${q.length} question(s) choisie(s)` })}{q.length ? ` · ${perPart.map((n, i) => (n ? `P${i + 1}: ${n}` : '')).filter(Boolean).join(' · ')}` : ''} · {pick({ en: `max ${MAX_PICK}`, fr: `max ${MAX_PICK}` })}</span></div>
       {counts.some((n) => n > 0) && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-accent/5 p-2" data-suggest-bar>
-        <Button variant="secondary" className="py-1 text-xs" data-suggest onClick={suggest}><Sparkles size={14} /> {q.length ? pick({ en: 'Suggest again (keeps what you locked)', fr: 'Proposer à nouveau (garde ce que vous avez verrouillé)' }) : pick({ en: 'Suggest a paper', fr: 'Proposer une copie' })}</Button>
+        <Button variant="secondary" className="py-1 text-xs" data-suggest onClick={suggest}><Sparkles size={14} /> {pick({ en: 'Suggest a paper', fr: 'Proposer une copie' })}</Button>
         <label className="flex items-center gap-1 text-xs">{pick({ en: 'Level', fr: 'Niveau' })}
           <select aria-label="level" value={level} onChange={(e) => setLevel(e.target.value as Level)} className="rounded border border-line bg-bg px-1.5 py-0.5 text-xs" data-level>
             <option value="standard">{pick({ en: 'Standard (all questions)', fr: 'Standard (toutes les questions)' })}</option>

@@ -150,7 +150,7 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
   if (s.paper === undefined || s.attempt === undefined) return <Card className="max-w-read p-6 text-muted">…</Card>;
   if (!s.paper || !s.attempt) return <Card className="max-w-read p-6"><p className="text-muted">{pick({ en: 'This exam is not available.', fr: 'Cet examen n’est pas disponible.' })}</p><Button className="mt-4" onClick={onExit}>{t('cancel')}</Button></Card>;
   // Paused by the professor: nothing can be saved; the time is given back when the exam resumes.
-  if (s.cfg?.[examId]?.paused && s.attempt.status === 'started') return (
+  if ((s.cfg?.[examId]?.paused || s.paper.pausedAt) && s.attempt.status === 'started') return (
     <Card className="max-w-read p-6" data-exam-paused>
       <Pause className="text-accent" size={32} />
       <h1 className="mt-3 text-2xl font-semibold">{pick({ en: 'The exam is paused', fr: 'L’examen est en pause' })}</h1>
