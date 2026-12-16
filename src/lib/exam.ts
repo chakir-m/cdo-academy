@@ -151,6 +151,16 @@ export async function blockExam(uid: string, examId: ExamId, blocked: string[]) 
   batch.set(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: [...new Set([...blocked, uid])] }, { merge: true });
   await logged(batch.commit(), 'exam block participant', { uid, details: examId });
 }
+/** Block many at once (participants who have not started): their papers are removed and they are listed as blocked. */
+export async function blockMany(uids: string[], examId: ExamId, blocked: string[]) {
+  for (let i = 0; i < uids.length; i += 80) {
+    const batch = writeBatch(db);
+    for (const uid of uids.slice(i, i + 80)) for (let n = 1; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(`${uid}__${examId}`, n)));
+    await batch.commit();
+  }
+  await logged(setDoc(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: [...new Set([...blocked, ...uids])] }, { merge: true }), 'exam block all', { details: `${examId} · ${uids.length}` });
+  return uids.length;
+}
 /** Allow again: removed from the blocked list (the caller prepares their paper). */
 export const allowExam = (uid: string, examId: ExamId, blocked: string[]) =>
   logged(setDoc(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: blocked.filter((u) => u !== uid) }, { merge: true }), 'exam allow participant', { uid, details: examId });
