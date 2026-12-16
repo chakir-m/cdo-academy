@@ -49,7 +49,7 @@ export function Exam() {
   if (run) return <ExamRun examId={run} onExit={() => setRun(null)} />;
   return (
     <>
-      <PageHeader title={t('examTitle')}>{t('examIntro')}</PageHeader>
+      <PageHeader title={t('examTitle')}>{diagEnabled(cfg) ? `${t('examIntroDiag')} ` : ''}{t('examIntro')}</PageHeader>
       <div className="grid max-w-4xl gap-4 md:grid-cols-2">{shown.map((e) => <ExamCard key={e} examId={e} onRun={() => setRun(e)} />)}</div>
       <p className="mt-6 max-w-read text-sm text-muted">{pick({ en: 'Once you start, the timer keeps running even if you close the page. When time is up, the answers you saved are the ones marked.', fr: 'Une fois commencé, le chronomètre continue même si vous fermez la page. À la fin du temps, ce sont les réponses enregistrées qui sont corrigées.' })}</p>
     </>
