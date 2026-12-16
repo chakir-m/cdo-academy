@@ -137,8 +137,23 @@ const isEx = (x: { kind?: string }) => x.kind === 'exercise';
 /** bank/ holds the QCM questions and the exercises (kind 'exercise'); both are professor only. */
 function useBankAll(enabled: boolean) {
   const all = useLive<BankQ & ExBank>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
-  return useMemo(() => ({ qcm: all.filter((x) => !isEx(x)) as BankQ[], ex: all.filter(isEx) as ExBank[] }), [all]);
+  return useMemo(() => ({ qcm: all.filter((x) => !(x as { kind?: string }).kind) as BankQ[], ex: all.filter(isEx) as ExBank[] }), [all]);
 }
+/** Participants the professor blocked from an exam, kept in bank/zz-access (professor only, like the bank: participants cannot read
+ *  who is blocked). A blocked participant has no paper, so the rules stop them from starting. */
+export const ACCESS_DOC = 'zz-access';
+export interface ExamAccess { final?: string[]; diagnostic?: string[] }
+export const useExamAccess = (enabled = true) => useOne<ExamAccess & { id: string }>(enabled ? `bank/${ACCESS_DOC}` : null);
+/** Block: the participant's papers (attempt 1 and retakes) are removed and they are listed as blocked. Only before they start. */
+export async function blockExam(uid: string, examId: ExamId, blocked: string[]) {
+  const batch = writeBatch(db);
+  for (let n = 1; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(`${uid}__${examId}`, n)));
+  batch.set(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: [...new Set([...blocked, uid])] }, { merge: true });
+  await logged(batch.commit(), 'exam block participant', { uid, details: examId });
+}
+/** Allow again: removed from the blocked list (the caller prepares their paper). */
+export const allowExam = (uid: string, examId: ExamId, blocked: string[]) =>
+  logged(setDoc(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: blocked.filter((u) => u !== uid) }, { merge: true }), 'exam allow participant', { uid, details: examId });
 export const useBank = (enabled: boolean) => useBankAll(enabled).qcm;
 export const useExercises = (enabled: boolean) => useBankAll(enabled).ex;
 
@@ -352,7 +367,7 @@ export async function runImport(f: ImportFile) {
   await batch.commit();
   return { questions: f.bank.length, exercises: f.exercises?.length ?? 0, activities: Object.keys(f.activityKeys).length };
 }
-export const bankCount = async () => (await getDocs(collection(db, 'bank'))).docs.filter((d) => d.data().kind !== 'exercise').length;
+export const bankCount = async () => (await getDocs(collection(db, 'bank'))).docs.filter((d) => !d.data().kind).length;
 
 /** Results date (professor console): once it has passed, marks every finished attempt of current participants and
  *  releases all their results, once per date. Runs when a professor page is open at or after that time. */
@@ -360,7 +375,7 @@ export async function autoRelease(examId: ExamId, st: ExamState, memberIds: stri
   const course = st.course ?? 'cdo-5day';
   const get = async <T,>(c: string, byExam = true) => (await getDocs(byExam ? query(collection(db, c), where('examId', '==', examId)) : collection(db, c))).docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
   const [all, papers, attempts, results] = await Promise.all([get<BankQ & ExBank>('bank', false), get<Paper>('papers'), get<Attempt>('attempts'), get<Result>('results')]);
-  const bank = all.filter((x) => !isEx(x)) as BankQ[], exs = all.filter(isEx) as ExBank[];
+  const bank = all.filter((x) => !(x as { kind?: string }).kind) as BankQ[], exs = all.filter(isEx) as ExBank[];
   const mine = (x: { uid: string }) => memberIds.includes(x.uid);
   const toMark = attempts.filter(mine).filter((a) => !results.some((r) => r.id === a.id));
   const marked = await markAll(bank, toMark, papers, examId, course, st, true, Date.now(), exs);
