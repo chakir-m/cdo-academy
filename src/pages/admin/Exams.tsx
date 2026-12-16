@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Ban, CheckCircle2, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
+import { Award, Ban, CheckCircle2, Power, ClipboardCheck, FileText, Lock, Printer, RotateCcw, Settings2, Unlock } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
@@ -9,7 +9,7 @@ import { DONE } from '../../lib/progress';
 import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
-  EXAMS, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
+  EXAMS, diagEnabled, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
   useBank, useExercises, useExamAccess, blockExam, blockMany, allowExam, pointsOf, poolsOf, reviewWritten, DEFAULT_POINTS, type ExMode, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
@@ -57,6 +57,7 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
   const open = canStart(st, now);
   const running = isRunning(st, now);
   const [showSettings, setShowSettings] = useState(false);
+  const [open1, setOpen1] = useState('');
   const resultsDue = !!st?.resultsAt && now >= st.resultsAt.toMillis();
   const maxA = maxAttemptsOf(st);
   const attemptNo = (id: string) => d.history.filter((h) => h.id.startsWith(`${id}__`)).length + 1;
@@ -100,6 +101,21 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
   const total = perPartOf(d.course, st).reduce((a, b) => a + b, 0);
   const withEx = examId === 'final' && !!st?.exercises;
   const pts = pointsOf(st);
+  const enabled = examId === 'final' || diagEnabled(d.cfg);
+  const setEnabled = (on: boolean) => {
+    if (!on && !window.confirm(pick({ en: 'Switch the Monday diagnostic off? It closes and participants no longer see it. Results already released stay visible.', fr: 'Désactiver le diagnostic du lundi ? Il est fermé et les participants ne le voient plus. Les résultats déjà publiés restent visibles.' }))) return;
+    void run(on ? { en: 'Diagnostic switched on', fr: 'Diagnostic activé' } : { en: 'Diagnostic switched off', fr: 'Diagnostic désactivé' }, () => setExamCfg({ diagnostic: on ? { enabled: true } : { enabled: false, open: false, opensAt: orDelete(null) } }));
+  };
+  if (!enabled) return (
+    <Card className="overflow-hidden" data-diag-off>
+      <div className="flex flex-wrap items-center gap-3 bg-raised/60 px-4 py-3">
+        <ClipboardCheck size={18} className="text-muted" />
+        <span className="flex-1 font-semibold text-muted">{pick(NAMES[examId])} <span className="font-normal">· {pick({ en: 'optional, switched off: participants do not see it', fr: 'facultatif, désactivé : les participants ne le voient pas' })}</span></span>
+        <Button variant="secondary" className="py-1.5" data-diag-toggle onClick={() => setEnabled(true)}><Power size={15} /> {pick({ en: 'Switch on', fr: 'Activer' })}</Button>
+      </div>
+      {msg && <p className="px-4 py-2 text-sm text-muted" role="status">{msg}</p>}
+    </Card>
+  );
   const retakeTodo = examId === 'final' && maxA > 1 ? missingRetakePapers(d.members.filter((m) => !blocked.includes(m.id)).map((m) => m.id), new Set(d.papers.map((p) => p.id)), st) : [];
   return (
     <Card className="overflow-hidden">
@@ -107,6 +123,7 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
         <ClipboardCheck size={18} className="text-accent" />
         <span className="flex-1 font-semibold">{pick(NAMES[examId])} <span className="font-normal text-muted">· {examId === 'diagnostic' ? `10 questions · ${minutesOf('diagnostic', d.course, st)} min · ${pick({ en: 'not graded', fr: 'non noté' })}` : `${total} questions${withEx ? pick(poolsOf(st).includes('W') ? { en: ` (${pts[0]} pts) + 1 exercise (${pts[1]} pts) + 1 written exercise (${pts[2]} pts)`, fr: ` (${pts[0]} pts) + 1 exercice (${pts[1]} pts) + 1 exercice rédigé (${pts[2]} pts)` } : { en: ` (${pts[0]} pts) + 2 exercises (${pts[1]} + ${pts[2]} pts)`, fr: ` (${pts[0]} pts) + 2 exercices (${pts[1]} + ${pts[2]} pts)` }) : ''} · ${minutesOf('final', d.course, st)} min · ${pick({ en: 'pass mark', fr: 'seuil' })} ${passMarkOf(d.course, st)}/20 · ${pick({ en: `${maxA} attempt(s)`, fr: `${maxA} tentative(s)` })}`}</span></span>
         <span className={cx('rounded-full px-2 py-0.5 text-xs font-semibold', open ? 'bg-ok/15 text-ok' : running ? 'bg-warn/15 text-warn' : 'bg-raised text-muted')}>{open ? pick({ en: 'open', fr: 'ouvert' }) : running ? pick({ en: 'closed to new starts', fr: 'fermé aux nouveaux départs' }) : pick({ en: 'closed', fr: 'fermé' })}</span>
+        {examId === 'diagnostic' && <Button variant="ghost" className="py-1.5" data-diag-toggle onClick={() => setEnabled(false)}><Power size={15} /> {pick({ en: 'Switch off', fr: 'Désactiver' })}</Button>}
         <Button variant="ghost" className="py-1.5" aria-expanded={showSettings} onClick={() => setShowSettings((x) => !x)}><Settings2 size={15} /> {pick({ en: 'Settings', fr: 'Paramètres' })}</Button>
         <Button variant={open ? 'secondary' : 'primary'} className="py-1.5" onClick={toggle}>{open ? <><Lock size={15} /> {pick({ en: 'Close', fr: 'Fermer' })}</> : <><Unlock size={15} /> {pick({ en: 'Open', fr: 'Ouvrir' })}</>}</Button>
       </div>
@@ -117,18 +134,18 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
       <div className="space-y-4 p-4">
         {examId === 'final' && (
           <label className="flex flex-wrap items-center gap-2 text-sm"><span className="font-medium">{pick({ en: 'Paper format', fr: 'Format de la copie' })}</span>
-            <select value={d.course} onChange={(e) => void run({ en: 'Saved', fr: 'Enregistré' }, () => setExamCfg({ final: { course: e.target.value, perPart: orDelete(null), minutes: orDelete(null) } }))} className="rounded-lg border border-line bg-bg px-2 py-1.5">
-              <option value="cdo-5day">{pick({ en: '5-day program: 40 questions, Core and Deep-dive, 60 min', fr: 'Programme 5 jours : 40 questions, Core et Deep-dive, 60 min' })}</option>
-              <option value="cdo-exec">{pick({ en: 'Executive certificate: 20 Core questions, 30 min', fr: 'Certificat exécutif : 20 questions Core, 30 min' })}</option>
+            <select value={d.course} onChange={(e) => void run({ en: 'Saved', fr: 'Enregistré' }, () => setExamCfg({ final: { course: e.target.value } }))} className="rounded-lg border border-line bg-bg px-2 py-1.5">
+              <option value="cdo-5day">{pick({ en: '5-day program: Core and Deep-dive questions', fr: 'Programme 5 jours : questions Core et Deep-dive' })}</option>
+              <option value="cdo-exec">{pick({ en: 'Executive certificate: Core questions only', fr: 'Certificat exécutif : questions Core seulement' })}</option>
             </select>
-            <span className="text-xs text-muted">{pick({ en: 'Applies to papers prepared from now on.', fr: 'S’applique aux copies préparées à partir de maintenant.' })} {course ? pick(course.title) : ''}</span>
+            <span className="text-xs text-muted">{pick({ en: 'Which questions can be drawn. The number of questions, exercises and time come from Settings. Applies to papers prepared from now on.', fr: 'Les questions qui peuvent être tirées. Le nombre de questions, les exercices et la durée viennent des Paramètres. S’applique aux copies préparées à partir de maintenant.' })} {course ? pick(course.title) : ''}</span>
           </label>)}
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" disabled={!bank.length || !missing.length} onClick={() => void run({ en: 'Papers prepared', fr: 'Copies préparées' }, () => preparePapers(bank, missing.map((m) => m.id), paperIds, examId, d.course, st, exs))}>{pick({ en: 'Prepare papers', fr: 'Préparer les copies' })} ({missing.length})</Button>
           {nBlocked > 0 && <span className="text-xs text-bad">{pick({ en: `${nBlocked} blocked`, fr: `${nBlocked} bloqué(s)` })}</span>}
           <Button variant="ghost" className="text-xs" data-block-all disabled={!blockable.length} onClick={() => { if (window.confirm(pick({ en: `Block all ${blockable.length} participant(s) who have not started this exam? Their papers are removed until you allow them again.`, fr: `Bloquer les ${blockable.length} participant(s) qui n’ont pas commencé cet examen ? Leurs copies sont supprimées jusqu’à ce que vous les autorisiez à nouveau.` }))) void run({ en: 'Blocked', fr: 'Bloqués' }, () => blockMany(blockable.map((m) => m.id), examId, blocked)); }}><Ban size={14} /> {pick({ en: 'Block all', fr: 'Tout bloquer' })} ({blockable.length})</Button>
           <Button variant="ghost" className="text-xs" data-allow-all disabled={!nBlocked || !bank.length} onClick={() => void run({ en: 'Allowed, papers prepared', fr: 'Autorisés, copies préparées' }, async () => { const ids = d.members.filter((m) => blocked.includes(m.id)).map((m) => m.id); await setExamCfgAccess(); await preparePapers(bank, ids, paperIds, examId, d.course, st, exs); return ids.length; })}><CheckCircle2 size={14} /> {pick({ en: 'Allow all', fr: 'Tout autoriser' })} ({nBlocked})</Button>
-          <Button variant="secondary" disabled={!bank.length || !toMark.length} onClick={() => void run({ en: 'Marked', fr: 'Corrigés' }, () => markAll(bank, toMark, d.papers, examId, d.course, st, resultsDue, Date.now(), exs))}>{pick({ en: 'Mark finished attempts', fr: 'Corriger les copies terminées' })} ({toMark.length})</Button>
+          <Button variant="secondary" disabled={!bank.length || !toMark.length} onClick={() => void run({ en: 'Marked', fr: 'Corrigés' }, () => markAll(bank, toMark, d.papers, examId, d.course, st, resultsDue, Date.now(), exs, d.results))}>{pick({ en: 'Mark finished attempts', fr: 'Corriger les copies terminées' })} ({toMark.length})</Button>
           <Button disabled={!unreleased.length} onClick={() => void run({ en: 'Results released', fr: 'Résultats publiés' }, () => releaseResults(examId, unreleased.map((r) => r.id), true).then(() => unreleased.length))}>{pick({ en: 'Release results', fr: 'Publier les résultats' })} ({unreleased.length})</Button>
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!bank.length || !retakeTodo.length} onClick={() => void run({ en: 'Retake papers prepared', fr: 'Copies de rattrapage préparées' }, () => prepareRetakePapers(bank, retakeTodo, d.course, st, exs))}>{pick({ en: 'Prepare retake papers', fr: 'Préparer les copies de rattrapage' })} ({retakeTodo.length})</Button>}
           {examId === 'final' && maxA > 1 && <Button variant="secondary" disabled={!failed.length} onClick={retakeFailed}><RotateCcw size={15} /> {pick({ en: 'New attempt for those who failed', fr: 'Nouvelle tentative pour les non-admis' })} ({failed.length})</Button>}
@@ -150,8 +167,10 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
               const id = idOf(m); const a = d.attempts.find((x) => x.id === id); const p = paperOf(d.papers, id, a?.n ?? 1); const r = d.results.find((x) => x.id === id);
               const end = a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0;
               const st = !a ? pick({ en: 'not started', fr: 'non commencé' }) : a.status === 'submitted' ? pick({ en: 'submitted', fr: 'soumis' }) : now > end ? pick({ en: 'time up', fr: 'temps écoulé' }) : pick({ en: `in progress · ${Math.max(0, Math.ceil((end - now) / 60000))} min left`, fr: `en cours · ${Math.max(0, Math.ceil((end - now) / 60000))} min restantes` });
-              return (
-                <tr key={m.id} className="border-t border-line">
+              const ended = !!a && (a.status === 'submitted' || (!!end && now > end));
+              const isOpen = open1 === id;
+              return (<Fragment key={m.id}>
+                <tr className="border-t border-line">
                   <td className="px-3 py-2 font-medium">{m.name}{attemptNo(id) > 1 && <span className="ml-2 rounded-full bg-raised px-2 text-xs font-normal text-muted">{pick({ en: `attempt ${attemptNo(id)}`, fr: `tentative ${attemptNo(id)}` })}</span>}</td>
                   <td className="px-3 py-2"><span className="inline-flex items-center gap-2" data-access={m.id}>{blocked.includes(m.id) ? <><span className="inline-flex items-center gap-1 text-xs font-semibold text-bad"><Ban size={14} /> {pick({ en: 'blocked', fr: 'bloqué' })}</span>
                       <Button variant="ghost" className="py-0.5 text-xs" disabled={!bank.length} onClick={() => void run({ en: `${m.name}: allowed, paper prepared`, fr: `${m.name} : autorisé, copie préparée` }, async () => { await allowExam(m.id, examId, blocked); await preparePapers(bank, [m.id], paperIds, examId, d.course, d.cfg?.[examId], exs); })}>{pick({ en: 'Allow', fr: 'Autoriser' })}</Button></>
@@ -159,8 +178,17 @@ function ExamPanel({ examId, bank, exs, blocked, d }: { examId: ExamId; bank: Re
                       {!a && <Button variant="ghost" className="py-0.5 text-xs" onClick={() => { if (window.confirm(pick({ en: `Block ${m.name} from this exam? Their paper is removed and they cannot start until you allow them again.`, fr: `Bloquer ${m.name} pour cet examen ? Sa copie est supprimée et il ne peut pas commencer tant que vous ne l’autorisez pas à nouveau.` }))) void run({ en: `${m.name}: blocked`, fr: `${m.name} : bloqué` }, () => blockExam(m.id, examId, blocked)); }}>{pick({ en: 'Block', fr: 'Bloquer' })}</Button>}</>}</span></td>
                   <td className="px-3 py-2 text-muted">{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p ? p.questions.length + (p.exercises ?? []).reduce((t, x) => t + (x.pool === 'W' ? 1 : x.items.length), 0) : '?'}` : ''}</td>
                   <td className="px-3 py-2 tabular-nums">{r ? <><b>{r.score}/20</b> <span className="text-xs text-muted">{r.released ? pick({ en: 'released', fr: 'publié' }) : r.pending ? pick({ en: 'written part to review', fr: 'partie rédigée à relire' }) : pick({ en: 'not released', fr: 'non publié' })}</span></> : '—'}</td>
-                  <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => newAttempt(m, id)}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
-                </tr>);
+                  <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{ended && <Button variant="ghost" className="py-1 text-xs" data-review-row={m.id} aria-expanded={isOpen} disabled={!bank.length} onClick={() => { if (!r) void run({ en: `${m.name}: marked`, fr: `${m.name} : corrigé` }, () => markAll(bank, [a!], d.papers, examId, d.course, d.cfg?.[examId], false, Date.now(), exs, d.results)); setOpen1(isOpen ? '' : id); }}><ClipboardCheck size={14} /> {r ? pick({ en: 'Review', fr: 'Revoir' }) : pick({ en: 'Mark', fr: 'Corriger' })}</Button>}
+                    {(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => newAttempt(m, id)}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
+                </tr>
+                {isOpen && r && <tr className="bg-raised/30"><td colSpan={5} className="px-3 py-3" data-review-panel={m.id}>
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <span>{pick({ en: 'Score', fr: 'Note' })}: <b>{r.score}/20</b>{r.parts && <span className="text-muted"> · {r.parts.map((x) => `${x.id === 'qcm' ? 'QCM' : x.id} ${x.score}/${x.points}`).join(' · ')}</span>} · {r.released ? pick({ en: 'released (changes are shown to the participant at once)', fr: 'publié (les changements sont visibles aussitôt par le participant)' }) : pick({ en: 'not released', fr: 'non publié' })}</span>
+                    <Button variant="secondary" className="py-1 text-xs" data-remark onClick={() => void run({ en: `${m.name}: marked again`, fr: `${m.name} : corrigé à nouveau` }, () => markAll(bank, [a!], d.papers, examId, d.course, d.cfg?.[examId], false, Date.now(), exs, d.results))}><RotateCcw size={14} /> {pick({ en: 'Mark again with the current key', fr: 'Corriger à nouveau avec le corrigé actuel' })}</Button>
+                  </div>
+                  <div className="mt-3 space-y-3">{(r.parts ?? []).filter((x) => x.written).map((x) => <ReviewCard key={`${r.id}-${x.id}-${(x.marks ?? []).join('')}`} r={r} part={x} name={m.name} title={exs.find((e) => e.id === x.id)?.title ?? x.id} onDone={(t) => setMsg(t)} />)}</div>
+                </td></tr>}
+              </Fragment>);
             })}</tbody>
           </table></div>)}
       </div>

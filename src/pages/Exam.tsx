@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { EXAMS, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
+import { EXAMS, diagEnabled, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -44,11 +44,13 @@ const deadlineOf = (a?: Attempt | null, p?: Paper | null) => a?.startedAt && p ?
 export function Exam() {
   const { t, pick } = useI18n();
   const [run, setRun] = useState<ExamId | null>(null);
+  const cfg = useOne<ExamCfg & { id: string }>('config/exam');
+  const shown = EXAMS.filter((e) => e === 'final' || diagEnabled(cfg));
   if (run) return <ExamRun examId={run} onExit={() => setRun(null)} />;
   return (
     <>
       <PageHeader title={t('examTitle')}>{t('examIntro')}</PageHeader>
-      <div className="grid max-w-4xl gap-4 md:grid-cols-2">{EXAMS.map((e) => <ExamCard key={e} examId={e} onRun={() => setRun(e)} />)}</div>
+      <div className="grid max-w-4xl gap-4 md:grid-cols-2">{shown.map((e) => <ExamCard key={e} examId={e} onRun={() => setRun(e)} />)}</div>
       <p className="mt-6 max-w-read text-sm text-muted">{pick({ en: 'Once you start, the timer keeps running even if you close the page. When time is up, the answers you saved are the ones marked.', fr: 'Une fois commencé, le chronomètre continue même si vous fermez la page. À la fin du temps, ce sont les réponses enregistrées qui sont corrigées.' })}</p>
     </>
   );

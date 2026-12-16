@@ -309,7 +309,12 @@ export function AdminGrading() {
   // A grade belongs to one attempt: a new attempt goes back to “To grade”.
   const gradeOf = (id: string) => grades.find((g) => g.id === id && gradeIsCurrent(g, subOf(id)));
   const graded = c.submissions.filter((x) => gradeOf(x.id) && c.members.some((m) => m.id === x.uid));
-  const list = tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded;
+  const [partF, setPartF] = useState('');
+  // Grouped by Part, then activity, then participant name.
+  const list = (tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded)
+    .filter((x) => !partF || x.activityId.startsWith(partF + '-'))
+    .sort((x, y) => x.activityId.localeCompare(y.activityId, undefined, { numeric: true }) || c.nameOf(x.uid).localeCompare(c.nameOf(y.uid)));
+  const parts = [...new Set((tab === 'todo' ? c.queue.filter((x) => !gradeOf(x.id)) : graded).map((x) => x.activityId.split('-')[0]))].sort();
   // ?s=submissionId (from a notification): open that participant's submission, in whichever tab it is.
   const [sp] = useSearchParams();
   const wanted = sp.get('s') ?? '';
@@ -334,11 +339,16 @@ export function AdminGrading() {
         {([['todo', { en: 'To grade', fr: 'À noter' }, c.queue.filter((x) => !gradeOf(x.id)).length], ['done', { en: 'Graded', fr: 'Notés' }, graded.length]] as const).map(([id, l, n]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === id ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick(l)} <span className={cx('rounded-full px-1.5 text-xs tabular-nums', tab === id ? 'bg-white/25' : 'bg-raised')}>{n}</span></button>))}
       </div>
+      {parts.length > 1 && <div className="mb-4 flex flex-wrap gap-1.5 text-sm" data-grade-parts>
+        {['', ...parts].map((pp) => <button key={pp || 'all'} onClick={() => setPartF(pp)} aria-pressed={partF === pp} className={cx('rounded-full border px-3 py-1', partF === pp ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-raised')}>{pp || pick({ en: 'All Parts', fr: 'Toutes les Parties' })}</button>)}</div>}
       {msg && <div className="mb-4 rounded-lg bg-ok-soft px-4 py-2 text-sm text-ok" role="status">{msg}</div>}
       {!item || !a ? <Card className="p-8 text-center text-muted">{tab === 'todo' ? pick({ en: 'No submission waiting. Submitted work appears here as soon as a participant clicks Submit.', fr: 'Aucun rendu en attente. Les travaux rendus apparaissent ici dès qu’un participant clique sur Soumettre.' }) : pick({ en: 'Nothing graded yet.', fr: 'Rien de noté pour le moment.' })}</Card> : (
       <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line">{list.map((q) => { const g = gradeOf(q.id); return (
-          <li key={q.id}><button onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
+        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line" data-grade-list>{list.map((q, i) => { const g = gradeOf(q.id); const prev = list[i - 1]; const pa = q.activityId.split('-')[0]; const act = activityById(q.activityId); const mod = modules.find((m) => m.id === pa); return (
+          <li key={q.id}>
+            {(!prev || prev.activityId.split('-')[0] !== pa) && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted" data-grade-part={pa}>{pa}{mod ? ` · ${pick(mod.title)}` : ''}</div>}
+            {(!prev || prev.activityId !== q.activityId) && <div className="border-b border-line bg-raised/40 px-4 py-1.5 text-xs font-semibold"><span className="font-mono">{q.activityId}</span>{act ? ` · ${pick(act.title)}` : ''} <span className="font-normal text-muted">({list.filter((y) => y.activityId === q.activityId).length})</span></div>}
+            <button onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
             <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'grade released', fr: 'note publiée' }) : pick({ en: 'grade not released', fr: 'note non publiée' })}{g.correction && pick({ en: ' · correction released', fr: ' · correction publiée' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">

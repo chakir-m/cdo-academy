@@ -6,7 +6,7 @@ const b = (en: string, fr: string): L10n => ({ en, fr });
 
 export const p42Content: Block[] = [
   { type: 'h2', id: 'overview', text: b('Lab overview', 'Présentation du lab') },
-  { type: 'p', text: b('You are the Security Operations Engineer deploying the first line of defense for a corporate network. You will design and enforce firewall segmentation between a DMZ (where attacker-controlled or external-facing systems live) and a protected LAN (where critical servers reside). You then validate your controls with a simulated port scan from the attacker machine, and prove that your logging captures every attempt.', 'Vous êtes l’ingénieur des opérations de sécurité qui déploie la première ligne de défense d’un réseau d’entreprise. Vous allez concevoir et appliquer une segmentation par pare-feu entre une DMZ (où se trouvent les systèmes exposés ou contrôlés par l’attaquant) et un LAN protégé (où se trouvent les serveurs critiques). Vous validez ensuite vos contrôles par un scan de ports simulé depuis la machine attaquante, et prouvez que votre journalisation capture chaque tentative.') },
+  { type: 'p', text: b('You are the Security Operations Engineer deploying the first line of defense for a corporate network. You will design and enforce firewall segmentation between a protected internal LAN (where users and their workstations live) and a DMZ (where the servers exposed to other networks live), with the Internet on a third interface. You then validate your controls with a simulated port scan from an attacker machine inside the LAN, and prove that your logging captures every attempt.', 'Vous êtes l’ingénieur des opérations de sécurité qui déploie la première ligne de défense d’un réseau d’entreprise. Vous allez concevoir et appliquer une segmentation par pare-feu entre un LAN interne protégé (où se trouvent les utilisateurs et leurs postes) et une DMZ (où se trouvent les serveurs exposés aux autres réseaux), avec Internet sur une troisième interface. Vous validez ensuite vos contrôles par un scan de ports simulé depuis une machine attaquante située dans le LAN, et prouvez que votre journalisation capture chaque tentative.') },
   { type: 'callout', tone: 'tip', title: b('Core security concept', 'Concept de sécurité central'), text: b('Network segmentation divides a network into isolated zones so that a compromise of one zone does not automatically grant access to another. Firewalls enforce this segmentation at the policy layer. Logging makes the invisible visible: without it, your controls are blind. This lab is your proof of concept for both.', 'La segmentation réseau découpe un réseau en zones isolées pour que la compromission d’une zone ne donne pas automatiquement accès à une autre. Les pare-feu appliquent cette segmentation au niveau des politiques. La journalisation rend visible l’invisible : sans elle, vos contrôles sont aveugles. Ce lab est votre preuve de concept pour les deux.') },
   { type: 'h3', text: b('Learning objectives', 'Objectifs pédagogiques') },
   { type: 'list', items: [
@@ -18,21 +18,27 @@ export const p42Content: Block[] = [
   ] },
 
   { type: 'h2', id: 'scenario', text: b('Scenario and architecture', 'Scénario et architecture') },
-  { type: 'p', text: b('Your organization has just spun up a new application server (Ubuntu) on the internal LAN. A penetration testing team (simulated by the Kali machine) sits in the DMZ, the segment reachable by semi-trusted external systems. Configure the FortiGate so that the pen-test team can only reach SSH (port 22) on the Ubuntu server, all other probes are silently dropped, and your SOC can see every blocked attempt in the firewall logs.', 'Votre organisation vient de mettre en service un nouveau serveur d’applications (Ubuntu) sur le LAN interne. Une équipe de tests d’intrusion (simulée par la machine Kali) se trouve dans la DMZ, le segment accessible aux systèmes externes semi-fiables. Configurez le FortiGate pour que l’équipe ne puisse atteindre que SSH (port 22) sur le serveur Ubuntu, que toutes les autres sondes soient rejetées en silence, et que votre SOC voie chaque tentative bloquée dans les journaux du pare-feu.') },
-  { type: 'p', text: b('The topology is a classic three-tier segmentation model: an untrusted DMZ, a stateful FortiGate enforcement point, and a protected LAN. There is no direct Layer-2 connectivity between zones: all traffic must cross the firewall.', 'La topologie suit un modèle classique de segmentation en trois niveaux : une DMZ non fiable, un FortiGate à états comme point d’application, et un LAN protégé. Il n’y a aucune connectivité directe de niveau 2 entre les zones : tout le trafic doit traverser le pare-feu.') },
-  { type: 'code', lang: 'text', title: 'PNETLab topology', copy: false, code: `┌──────────────┐           ┌────────────────────┐           ┌──────────────┐
-│  KALI LINUX  │           │     FORTIGATE      │           │    UBUNTU    │
-│  (Attacker)  │◄── DMZ ──►│     (Firewall)     │◄── LAN ──►│   (Target)   │
-│ 10.0.10.100  │ port1=DMZ │                    │ port2=LAN │ 10.0.20.100  │
-│  /24 subnet  │ 10.0.10.1 │                    │ 10.0.20.1 │  /24 subnet  │
-└──────────────┘           └────────────────────┘           └──────────────┘
-   ZONE: dmz_zone   VLAN: 10                        ZONE: lan_zone   VLAN: 20
-   POLICY: dmz_zone → lan_zone   ALLOW tcp/22 (SSH)   DENY all other` },
+  { type: 'p', text: b('Your organization has just put a new application server (Ubuntu) in the DMZ. A penetration tester (simulated by the Kali machine) works from the internal LAN, like a compromised employee workstation. The FortiGate also connects to the Internet on port1. Configure the FortiGate so that the LAN can only reach SSH (port 22) on the Ubuntu server, all other probes are silently dropped, and your SOC can see every blocked attempt in the firewall logs.', 'Votre organisation vient de mettre un nouveau serveur d’applications (Ubuntu) en DMZ. Un testeur d’intrusion (simulé par la machine Kali) travaille depuis le LAN interne, comme un poste d’employé compromis. Le FortiGate est aussi relié à Internet sur port1. Configurez le FortiGate pour que le LAN ne puisse atteindre que SSH (port 22) sur le serveur Ubuntu, que toutes les autres sondes soient rejetées en silence, et que votre SOC voie chaque tentative bloquée dans les journaux du pare-feu.') },
+  { type: 'p', text: b('The topology is a classic segmentation model: the Internet on port1, a DMZ for servers on port2 and a protected LAN for users on port3, with a stateful FortiGate enforcing every flow between them. There is no direct Layer-2 connectivity between zones: all traffic must cross the firewall.', 'La topologie suit un modèle classique de segmentation : Internet sur port1, une DMZ pour les serveurs sur port2 et un LAN protégé pour les utilisateurs sur port3, avec un FortiGate à états qui contrôle chaque flux entre eux. Il n’y a aucune connectivité directe de niveau 2 entre les zones : tout le trafic doit traverser le pare-feu.') },
+  { type: 'code', lang: 'text', title: 'PNETLab topology', copy: false, code: `                        ┌────────────────────┐
+                        │      INTERNET      │
+                        └─────────┬──────────┘
+                                  │ port1 = WAN (DHCP)
+┌─────────────┐         ┌─────────┴──────────┐         ┌─────────────┐
+│ KALI LINUX  │         │     FORTIGATE      │         │   UBUNTU    │
+│ (Attacker)  │◄─ LAN ─►│     (Firewall)     │◄─ DMZ ─►│  (Target)   │
+│ 10.0.20.100 │  port3  │                    │  port2  │ 10.0.10.100 │
+│ /24 subnet  │10.0.20.1│                    │10.0.10.1│ /24 subnet  │
+└─────────────┘         └────────────────────┘         └─────────────┘
+
+ ZONE: lan_zone  VLAN: 20                      ZONE: dmz_zone  VLAN: 10
+ POLICY: lan_zone → dmz_zone  ALLOW tcp/22 (SSH)  DENY all other` },
   { type: 'table', head: [b('Component', 'Composant'), b('Interface / zone', 'Interface / zone'), b('IP address', 'Adresse IP'), b('Role', 'Rôle')], rows: [
-    ['FortiGate', 'port1 (DMZ)', '10.0.10.1/24', b('Default gateway for the DMZ', 'Passerelle par défaut de la DMZ')],
-    ['FortiGate', 'port2 (LAN)', '10.0.20.1/24', b('Default gateway for the LAN', 'Passerelle par défaut du LAN')],
-    ['Kali Linux', 'eth0 · dmz_zone', '10.0.10.100/24', b('Attacker / pen-test machine', 'Machine attaquante / de test d’intrusion')],
-    ['Ubuntu Server', 'eth0 · lan_zone', '10.0.20.100/24', b('Target application server', 'Serveur d’applications cible')],
+    ['FortiGate', 'port1 (WAN)', 'DHCP', b('Internet access (licence, updates)', 'Accès Internet (licence, mises à jour)')],
+    ['FortiGate', 'port2 (DMZ)', '10.0.10.1/24', b('Default gateway for the DMZ', 'Passerelle par défaut de la DMZ')],
+    ['FortiGate', 'port3 (LAN)', '10.0.20.1/24', b('Default gateway for the LAN', 'Passerelle par défaut du LAN')],
+    ['Kali Linux', 'eth0 · lan_zone', '10.0.20.100/24', b('Attacker / pen-test machine inside the LAN', 'Machine attaquante / de test d’intrusion dans le LAN')],
+    ['Ubuntu Server', 'eth0 · dmz_zone', '10.0.10.100/24', b('Target application server in the DMZ', 'Serveur d’applications cible en DMZ')],
   ] },
 
   { type: 'h2', id: 'before', text: b('Before you begin · Build the lab environment', 'Avant de commencer · Construire l’environnement du lab') },
@@ -243,13 +249,13 @@ ishare2 fix permissions` },
       b('In PNETLab, create a folder and a new lab named “Lab 1 — Defending the Architecture”.', 'Dans PNETLab, créez un dossier et un nouveau lab nommé « Lab 1 — Defending the Architecture ».'),
       b('Add three nodes (right-click on the canvas → Node, or the + button): FortiGate-VM from the Fortinet FortiGate template (1 CPU, 2048 MB, 4 interfaces); Kali-Attacker from linux-kali-qemu (2 CPU, 2048 to 4096 MB, console VNC); Ubuntu-Target from linux-ubuntu-server-24.04 (1 CPU, 2048 MB).', 'Ajoutez trois nœuds (clic droit sur le canevas → Node, ou le bouton +) : FortiGate-VM depuis le modèle Fortinet FortiGate (1 CPU, 2048 Mo, 4 interfaces) ; Kali-Attacker depuis linux-kali-qemu (2 CPU, 2048 à 4096 Mo, console VNC) ; Ubuntu-Target depuis linux-ubuntu-server-24.04 (1 CPU, 2048 Mo).'),
       b('Add two internal networks (type bridge) named DMZ and LAN, and one Management(Cloud0) network named Internet.', 'Ajoutez deux réseaux internes (type bridge) nommés DMZ et LAN, et un réseau Management(Cloud0) nommé Internet.'),
-      b('Connect: FortiGate port1 → DMZ, FortiGate port2 → LAN, FortiGate port3 → Internet (for the licence), Kali eth0 → DMZ, Ubuntu eth0 → LAN.', 'Reliez : FortiGate port1 → DMZ, FortiGate port2 → LAN, FortiGate port3 → Internet (pour la licence), Kali eth0 → DMZ, Ubuntu eth0 → LAN.'),
-      b('Optional, with a switch image (step 0.8): add a switch node (for example vIOS-L2) and connect FortiGate port1 and Kali eth0 to it instead of the DMZ network. Its ports are in VLAN 1 by default, so traffic passes with no configuration. PNETLab’s bridge networks already act as simple switches.', 'Facultatif, avec une image de switch (étape 0.8) : ajoutez un nœud switch (par exemple vIOS-L2) et reliez-y FortiGate port1 et Kali eth0 au lieu du réseau DMZ. Ses ports sont dans le VLAN 1 par défaut, le trafic passe donc sans configuration. Les réseaux bridge de PNETLab se comportent déjà comme des switchs simples.'),
+      b('Connect: FortiGate port1 → Internet (licence and updates), FortiGate port2 → DMZ, FortiGate port3 → LAN, Ubuntu eth0 → DMZ, Kali eth0 → LAN.', 'Reliez : FortiGate port1 → Internet (licence et mises à jour), FortiGate port2 → DMZ, FortiGate port3 → LAN, Ubuntu eth0 → DMZ, Kali eth0 → LAN.'),
+      b('Optional, with a switch image (step 0.8): add a switch node (for example vIOS-L2) and connect FortiGate port3 and Kali eth0 to it instead of the LAN network. Its ports are in VLAN 1 by default, so traffic passes with no configuration. PNETLab’s bridge networks already act as simple switches.', 'Facultatif, avec une image de switch (étape 0.8) : ajoutez un nœud switch (par exemple vIOS-L2) et reliez-y FortiGate port3 et Kali eth0 au lieu du réseau LAN. Ses ports sont dans le VLAN 1 par défaut, le trafic passe donc sans configuration. Les réseaux bridge de PNETLab se comportent déjà comme des switchs simples.'),
       b('Start the nodes and wait for green status.', 'Démarrez les nœuds et attendez le statut vert.'),
     ] },
-    { type: 'p', text: b('FortiGate first login (console): user admin, empty password, then choose a new password. Give port3 an address by DHCP and activate the trial licence; the FortiGate reboots:', 'Première connexion au FortiGate (console) : utilisateur admin, mot de passe vide, puis choisissez un nouveau mot de passe. Donnez à port3 une adresse par DHCP et activez la licence d’essai ; le FortiGate redémarre :') },
-    { type: 'code', lang: 'text', title: 'FortiGate CLI · internet on port3 and trial licence', code: `config system interface
-    edit port3
+    { type: 'p', text: b('FortiGate first login (console): user admin, empty password, then choose a new password. Give port1 (Internet) an address by DHCP and activate the trial licence; the FortiGate reboots:', 'Première connexion au FortiGate (console) : utilisateur admin, mot de passe vide, puis choisissez un nouveau mot de passe. Donnez à port1 (Internet) une adresse par DHCP et activez la licence d’essai ; le FortiGate redémarre :') },
+    { type: 'code', lang: 'text', title: 'FortiGate CLI · internet on port1 and trial licence', code: `config system interface
+    edit port1
         set mode dhcp
         set allowaccess ping
     next
@@ -257,44 +263,44 @@ end
 execute vm-license-options account-id <your-forticloud-email>
 execute vm-license-options account-password <your-forticloud-password>
 execute vm-license` },
-    { type: 'p', text: b('After the reboot, give port1 and port2 their lab addresses and roles (Task A starts by checking them):', 'Après le redémarrage, donnez à port1 et port2 leurs adresses et rôles du lab (la tâche A commence par les vérifier) :') },
+    { type: 'p', text: b('After the reboot, give port2 (DMZ) and port3 (LAN) their lab addresses and roles (Task A starts by checking them):', 'Après le redémarrage, donnez à port2 (DMZ) et port3 (LAN) leurs adresses et rôles du lab (la tâche A commence par les vérifier) :') },
     { type: 'code', lang: 'text', title: 'FortiGate CLI · DMZ and LAN interfaces', code: `config system interface
-    edit port1
+    edit port2
         set mode static
         set ip 10.0.10.1 255.255.255.0
-        set allowaccess ping https ssh
+        set allowaccess ping
         set role dmz
         set alias DMZ
     next
-    edit port2
+    edit port3
         set mode static
         set ip 10.0.20.1 255.255.255.0
-        set allowaccess ping
+        set allowaccess ping https ssh
         set role lan
         set alias LAN
     next
 end` },
     { type: 'p', text: b('Kali (open its VNC console, log in kali / kali, open a terminal). Find the connection name with the first command, then set the address:', 'Kali (ouvrez sa console VNC, connectez-vous kali / kali, ouvrez un terminal). Trouvez le nom de la connexion avec la première commande, puis réglez l’adresse :') },
-    { type: 'code', lang: 'bash', title: 'Kali · static address in the DMZ', code: `$ nmcli connection show
-$ sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 10.0.10.100/24 ipv4.gateway 10.0.10.1
+    { type: 'code', lang: 'bash', title: 'Kali · static address in the LAN', code: `$ nmcli connection show
+$ sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 10.0.20.100/24 ipv4.gateway 10.0.20.1
 $ sudo nmcli connection up "Wired connection 1"
 $ ip -br addr` },
     { type: 'p', text: b('Ubuntu: find the interface name (often ens3), then replace the content of the netplan file and apply it:', 'Ubuntu : trouvez le nom de l’interface (souvent ens3), puis remplacez le contenu du fichier netplan et appliquez-le :') },
-    { type: 'code', lang: 'bash', title: 'Ubuntu · static address in the LAN', code: `$ ip -br link
+    { type: 'code', lang: 'bash', title: 'Ubuntu · static address in the DMZ', code: `$ ip -br link
 $ sudo nano /etc/netplan/50-cloud-init.yaml` },
     { type: 'code', lang: 'yaml', title: '/etc/netplan/50-cloud-init.yaml', code: `network:
   version: 2
   ethernets:
     ens3:
       dhcp4: false
-      addresses: [10.0.20.100/24]
+      addresses: [10.0.10.100/24]
       routes:
         - to: default
-          via: 10.0.20.1` },
+          via: 10.0.10.1` },
     { type: 'code', lang: 'bash', title: 'Ubuntu', code: `$ sudo netplan apply
 $ ip -br addr
 $ systemctl status ssh` },
-    { type: 'callout', tone: 'checkpoint', title: b('Environment ready', 'Environnement prêt'), text: b('FortiGate is licensed and answers on 10.0.10.1 and 10.0.20.1, Kali has 10.0.10.100, Ubuntu has 10.0.20.100 with SSH running. Continue with “Lab setup and prerequisites”. Tip: in PNETLab, keep the nodes’ disks (do not “wipe” them) so your work survives a restart.', 'Le FortiGate est licencié et répond sur 10.0.10.1 et 10.0.20.1, Kali a 10.0.10.100, Ubuntu a 10.0.20.100 avec SSH actif. Continuez avec « Mise en place et prérequis ». Astuce : dans PNETLab, gardez les disques des nœuds (ne les « wipe » pas) pour que votre travail survive à un redémarrage.') },
+    { type: 'callout', tone: 'checkpoint', title: b('Environment ready', 'Environnement prêt'), text: b('FortiGate is licensed (port1 has an Internet address) and answers on 10.0.10.1 and 10.0.20.1, Kali has 10.0.20.100, Ubuntu has 10.0.10.100 with SSH running. Continue with “Lab setup and prerequisites”. Tip: in PNETLab, keep the nodes’ disks (do not “wipe” them) so your work survives a restart.', 'Le FortiGate est licencié (port1 a une adresse Internet) et répond sur 10.0.10.1 et 10.0.20.1, Kali a 10.0.20.100, Ubuntu a 10.0.10.100 avec SSH actif. Continuez avec « Mise en place et prérequis ». Astuce : dans PNETLab, gardez les disques des nœuds (ne les « wipe » pas) pour que votre travail survive à un redémarrage.') },
   ] },
 
   { type: 'h2', id: 'setup', text: b('Lab setup and prerequisites', 'Mise en place et prérequis') },
@@ -307,45 +313,45 @@ $ systemctl status ssh` },
   ] },
   { type: 'callout', tone: 'warning', title: b('Final check', 'Vérification finale'), text: b('Complete every item below before Task A. A misconfigured baseline gives misleading results in Tasks B and C.', 'Vérifiez chaque point ci-dessous avant la tâche A. Une base mal configurée donne des résultats trompeurs aux tâches B et C.') },
   { type: 'list', items: [
-    b('FortiGate is booted and its GUI is reachable at https://10.0.10.1', 'Le FortiGate a démarré et son interface web répond sur https://10.0.10.1'),
-    b('Kali can ping the FortiGate DMZ interface', 'Kali peut pinger l’interface DMZ du FortiGate'),
+    b('FortiGate is booted and its GUI is reachable from Kali at https://10.0.20.1', 'Le FortiGate a démarré et son interface web répond depuis Kali sur https://10.0.20.1'),
+    b('Kali can ping the FortiGate LAN interface', 'Kali peut pinger l’interface LAN du FortiGate'),
     b('Ubuntu is running with OpenSSH installed and active', 'Ubuntu tourne avec OpenSSH installé et actif'),
-    b('No firewall policy exists yet between dmz_zone and lan_zone', 'Aucune politique n’existe encore entre dmz_zone et lan_zone'),
+    b('No firewall policy exists yet between lan_zone and dmz_zone', 'Aucune politique n’existe encore entre lan_zone et dmz_zone'),
     b('You have console or SSH access to all three nodes', 'Vous avez un accès console ou SSH aux trois nœuds'),
   ] },
-  { type: 'code', lang: 'bash', title: 'Kali · check the DMZ gateway', code: '$ ping -c 3 10.0.10.1' },
+  { type: 'code', lang: 'bash', title: 'Kali · check the LAN gateway', code: '$ ping -c 3 10.0.20.1' },
   { type: 'code', lang: 'bash', title: 'Ubuntu · install SSH if needed', code: '$ sudo apt update && sudo apt install -y openssh-server && sudo systemctl enable --now ssh' },
 
   { type: 'h2', id: 'task-a', text: b('Task A · Configure FortiGate firewall policies', 'Tâche A · Configurer les politiques du FortiGate') },
-  { type: 'p', text: b('Create two policies: one that explicitly allows only SSH (TCP/22) from the DMZ zone to the LAN zone, and an explicit deny that blocks everything else. This is the segmentation boundary you test in Task B.', 'Créez deux politiques : l’une autorise explicitement uniquement SSH (TCP/22) de la zone DMZ vers la zone LAN, l’autre refuse explicitement tout le reste. C’est la frontière de segmentation que vous testerez à la tâche B.') },
+  { type: 'p', text: b('Create two policies: one that explicitly allows only SSH (TCP/22) from the LAN zone to the DMZ zone, and an explicit deny that blocks everything else. This is the segmentation boundary you test in Task B.', 'Créez deux politiques : l’une autorise explicitement uniquement SSH (TCP/22) de la zone LAN vers la zone DMZ, l’autre refuse explicitement tout le reste. C’est la frontière de segmentation que vous testerez à la tâche B.') },
   { type: 'step', n: 'A1', title: b('Configure FortiGate network interfaces', 'Configurer les interfaces réseau du FortiGate'), blocks: [
     { type: 'code', lang: 'bash', title: 'FortiGate CLI', code: `# Connect to FortiGate CLI
-$ ssh admin@10.0.10.1
+$ ssh admin@10.0.20.1
 # Verify interfaces are UP
 get system interface` },
-    { type: 'p', text: b('In the GUI, go to Network → Interfaces and confirm: port1 has IP 10.0.10.1/24 with role DMZ, and port2 has IP 10.0.20.1/24 with role LAN.', 'Dans l’interface web, allez dans Network → Interfaces et vérifiez : port1 a l’IP 10.0.10.1/24 et le rôle DMZ, port2 a l’IP 10.0.20.1/24 et le rôle LAN.') },
+    { type: 'p', text: b('In the GUI, go to Network → Interfaces and confirm: port1 has an Internet address (DHCP) with role WAN, port2 has IP 10.0.10.1/24 with role DMZ, and port3 has IP 10.0.20.1/24 with role LAN.', 'Dans l’interface web, allez dans Network → Interfaces et vérifiez : port1 a une adresse Internet (DHCP) et le rôle WAN, port2 a l’IP 10.0.10.1/24 et le rôle DMZ, port3 a l’IP 10.0.20.1/24 et le rôle LAN.') },
   ] },
   { type: 'step', n: 'A2', title: b('Create security zones', 'Créer les zones de sécurité'), blocks: [
     { type: 'p', text: b('Go to Policy & Objects → Zones and create the two zones if they do not exist, or use the CLI:', 'Allez dans Policy & Objects → Zones et créez les deux zones si elles n’existent pas, ou utilisez la CLI :') },
     { type: 'code', lang: 'text', title: 'FortiGate CLI · create zones', code: `config system zone
     edit "dmz_zone"
         set intrazone allow
-        set interface "port1"
+        set interface "port2"
     next
     edit "lan_zone"
         set intrazone allow
-        set interface "port2"
+        set interface "port3"
     next
 end` },
   ] },
   { type: 'step', n: 'A3', title: b('Create the Allow-SSH firewall policy', 'Créer la politique Allow-SSH'), blocks: [
-    { type: 'p', text: b('This is the critical allow rule. Only TCP port 22 is permitted from DMZ to LAN; everything else falls to the deny.', 'C’est la règle d’autorisation critique. Seul le port TCP 22 est permis de la DMZ vers le LAN ; tout le reste tombe dans le refus.') },
-    { type: 'code', lang: 'text', title: 'FortiGate CLI · policy 1', code: `# Policy 1: Allow SSH from DMZ to LAN
+    { type: 'p', text: b('This is the critical allow rule. Only TCP port 22 is permitted from the LAN to the DMZ; everything else falls to the deny.', 'C’est la règle d’autorisation critique. Seul le port TCP 22 est permis du LAN vers la DMZ ; tout le reste tombe dans le refus.') },
+    { type: 'code', lang: 'text', title: 'FortiGate CLI · policy 1', code: `# Policy 1: Allow SSH from LAN to DMZ
 config firewall policy
     edit 1
-        set name "Allow-SSH-DMZ-to-LAN"
-        set srcintf "dmz_zone"
-        set dstintf "lan_zone"
+        set name "Allow-SSH-LAN-to-DMZ"
+        set srcintf "lan_zone"
+        set dstintf "dmz_zone"
         set srcaddr "all"
         set dstaddr "all"
         set action accept
@@ -360,12 +366,12 @@ end` },
   ] },
   { type: 'step', n: 'A4', title: b('Create an explicit deny policy with logging', 'Créer une politique de refus explicite avec journalisation'), blocks: [
     { type: 'p', text: b('FortiGate has an implicit deny, but an explicit deny policy lets you log denied traffic, which is essential for Task C.', 'Le FortiGate a un refus implicite, mais une politique de refus explicite permet de journaliser le trafic refusé, ce qui est indispensable à la tâche C.') },
-    { type: 'code', lang: 'text', title: 'FortiGate CLI · policy 2', code: `# Policy 2: Explicit DENY all other DMZ -> LAN traffic (with logging)
+    { type: 'code', lang: 'text', title: 'FortiGate CLI · policy 2', code: `# Policy 2: Explicit DENY all other LAN -> DMZ traffic (with logging)
 config firewall policy
     edit 2
-        set name "DENY-All-DMZ-to-LAN"
-        set srcintf "dmz_zone"
-        set dstintf "lan_zone"
+        set name "DENY-All-LAN-to-DMZ"
+        set srcintf "lan_zone"
+        set dstintf "dmz_zone"
         set srcaddr "all"
         set dstaddr "all"
         set action deny
@@ -382,9 +388,9 @@ end` },
   { type: 'step', n: 'A5', title: b('Verify policy order', 'Vérifier l’ordre des politiques'), blocks: [
     { type: 'p', text: b('On FortiGate the first matching rule wins. Policy 1 (Allow-SSH) must appear before policy 2 (DENY-All).', 'Sur FortiGate, la première règle qui correspond l’emporte. La politique 1 (Allow-SSH) doit apparaître avant la politique 2 (DENY-All).') },
     { type: 'code', lang: 'text', title: 'FortiGate CLI', code: 'show firewall policy' },
-    { type: 'output', code: `edit 1 → Allow-SSH-DMZ-to-LAN (action: accept)
-edit 2 → DENY-All-DMZ-to-LAN  (action: deny)` },
-    { type: 'callout', tone: 'checkpoint', title: b('Task A completion criteria', 'Critères de fin de la tâche A'), text: b('Policy & Objects → Firewall Policy shows Allow-SSH-DMZ-to-LAN (seq 1, accept) and DENY-All-DMZ-to-LAN (seq 2, deny). Take a screenshot of the policy list.', 'Policy & Objects → Firewall Policy affiche Allow-SSH-DMZ-to-LAN (séq. 1, accept) et DENY-All-DMZ-to-LAN (séq. 2, deny). Faites une capture de la liste des politiques.') },
+    { type: 'output', code: `edit 1 → Allow-SSH-LAN-to-DMZ (action: accept)
+edit 2 → DENY-All-LAN-to-DMZ  (action: deny)` },
+    { type: 'callout', tone: 'checkpoint', title: b('Task A completion criteria', 'Critères de fin de la tâche A'), text: b('Policy & Objects → Firewall Policy shows Allow-SSH-LAN-to-DMZ (seq 1, accept) and DENY-All-LAN-to-DMZ (seq 2, deny). Take a screenshot of the policy list.', 'Policy & Objects → Firewall Policy affiche Allow-SSH-LAN-to-DMZ (séq. 1, accept) et DENY-All-LAN-to-DMZ (séq. 2, deny). Faites une capture de la liste des politiques.') },
     { type: 'question', q: { id: 'p42-a-shot', kind: 'evidence', prompt: b('Screenshot of the firewall policy list', 'Capture de la liste des politiques du pare-feu') } },
   ] },
 
@@ -392,8 +398,8 @@ edit 2 → DENY-All-DMZ-to-LAN  (action: deny)` },
   { type: 'p', text: b('From Kali, run a stealth SYN scan across the first 1000 ports of the Ubuntu server, in two phases: a baseline, then after confirming SSH is running, to see port 22 open through the firewall.', 'Depuis Kali, lancez un scan SYN furtif sur les 1000 premiers ports du serveur Ubuntu, en deux temps : une référence, puis après avoir vérifié que SSH tourne, pour voir le port 22 ouvert à travers le pare-feu.') },
   { type: 'callout', tone: 'tip', title: b('What is a SYN scan?', 'Qu’est-ce qu’un scan SYN ?'), text: b('A SYN scan (-sS) sends a TCP SYN packet to each port. An open port answers SYN-ACK, a closed port answers RST, and a filtered port (dropped by the firewall) returns nothing. It is the most common reconnaissance technique: fast, stealthy and hard to tell from normal connection attempts.', 'Un scan SYN (-sS) envoie un paquet TCP SYN à chaque port. Un port ouvert répond SYN-ACK, un port fermé répond RST, et un port filtré (rejeté par le pare-feu) ne renvoie rien. C’est la technique de reconnaissance la plus courante : rapide, discrète et difficile à distinguer de connexions normales.') },
   { type: 'step', n: 'B1', title: b('Open a terminal on Kali Linux', 'Ouvrir un terminal sur Kali Linux'), blocks: [
-    { type: 'code', lang: 'bash', title: 'Kali', code: `# Verify Kali can reach the FortiGate DMZ interface
-$ ping -c 3 10.0.10.1
+    { type: 'code', lang: 'bash', title: 'Kali', code: `# Verify Kali can reach the FortiGate LAN interface
+$ ping -c 3 10.0.20.1
 # Verify Nmap is installed
 $ nmap --version` },
   ] },
@@ -401,8 +407,8 @@ $ nmap --version` },
     { type: 'p', text: b('Run the scan before confirming SSH is running. It shows the firewall’s deny behaviour: the ports appear filtered (no response).', 'Lancez le scan avant de vérifier que SSH tourne. Il montre le comportement de refus du pare-feu : les ports apparaissent filtrés (aucune réponse).') },
     { type: 'code', lang: 'bash', title: 'Kali', code: `# Stealth SYN scan, ports 1 to 1000 (needs sudo: raw sockets)
 # -sS TCP SYN scan · -p 1-1000 first 1000 ports · -v verbose
-$ sudo nmap -sS -p 1-1000 -v 10.0.20.100` },
-    { type: 'output', code: `Nmap scan report for 10.0.20.100
+$ sudo nmap -sS -p 1-1000 -v 10.0.10.100` },
+    { type: 'output', code: `Nmap scan report for 10.0.10.100
 Host is up (0.0015s latency).
 Not shown: 999 filtered tcp ports (no-response)
 PORT     STATE     SERVICE
@@ -414,8 +420,8 @@ Nmap done: 1 IP address (1 host up) scanned in 21.34 seconds` },
 # Confirm: active (running)
 $ sudo systemctl status ssh` },
     { type: 'code', lang: 'bash', title: 'Kali', code: `# -Pn skip host discovery · --reason show why each port state was assigned
-$ sudo nmap -sS -p 1-1000 -Pn -v --reason 10.0.20.100` },
-    { type: 'output', code: `Nmap scan report for 10.0.20.100
+$ sudo nmap -sS -p 1-1000 -Pn -v --reason 10.0.10.100` },
+    { type: 'output', code: `Nmap scan report for 10.0.10.100
 Host is up (0.0012s latency).
 Not shown: 999 filtered tcp ports (no-response)
 PORT     STATE  SERVICE  REASON
@@ -451,23 +457,23 @@ end` },
   ] },
   { type: 'step', n: 'C3', title: b('Re-run the Nmap scan from Kali', 'Relancer le scan Nmap depuis Kali'), blocks: [
     { type: 'code', lang: 'bash', title: 'Kali', code: `# Full scan: generates about 999 deny log entries (--open shows only open ports)
-$ sudo nmap -sS -p 1-1000 -Pn -v --open 10.0.20.100
+$ sudo nmap -sS -p 1-1000 -Pn -v --open 10.0.10.100
 # Optional faster scan (-T4 aggressive timing: faster, noisier)
-$ sudo nmap -sS -p 1-1000 -T4 -Pn 10.0.20.100` },
+$ sudo nmap -sS -p 1-1000 -T4 -Pn 10.0.10.100` },
   ] },
   { type: 'step', n: 'C4', title: b('Inspect the logs in FortiGate', 'Examiner les journaux dans le FortiGate'), blocks: [
-    { type: 'p', text: b('In the GUI, go to Log & Report → Traffic → Forward Traffic. Filter on source IP 10.0.10.100 (Kali), destination IP 10.0.20.100 (Ubuntu), action Deny and policy DENY-All-DMZ-to-LAN. You should see a flood of deny entries. Or query from the CLI:', 'Dans l’interface web, allez dans Log & Report → Traffic → Forward Traffic. Filtrez sur l’IP source 10.0.10.100 (Kali), l’IP destination 10.0.20.100 (Ubuntu), l’action Deny et la politique DENY-All-DMZ-to-LAN. Vous devez voir une avalanche d’entrées de refus. Ou interrogez depuis la CLI :') },
+    { type: 'p', text: b('In the GUI, go to Log & Report → Traffic → Forward Traffic. Filter on source IP 10.0.20.100 (Kali), destination IP 10.0.10.100 (Ubuntu), action Deny and policy DENY-All-LAN-to-DMZ. You should see a flood of deny entries. Or query from the CLI:', 'Dans l’interface web, allez dans Log & Report → Traffic → Forward Traffic. Filtrez sur l’IP source 10.0.20.100 (Kali), l’IP destination 10.0.10.100 (Ubuntu), l’action Deny et la politique DENY-All-LAN-to-DMZ. Vous devez voir une avalanche d’entrées de refus. Ou interrogez depuis la CLI :') },
     { type: 'code', lang: 'text', title: 'FortiGate CLI · denied traffic from Kali', code: `execute log filter reset
 execute log filter device 0
 execute log filter category traffic
-execute log filter field srcip 10.0.10.100
+execute log filter field srcip 10.0.20.100
 execute log filter field action deny
 execute log display` },
     { type: 'output', code: `date=2024-11-15 time=14:23:41 devname="FortiGate-VM"
 logid="0000000013" type=traffic subtype=forward level=warning
-action=deny policyid=2 policyname="DENY-All-DMZ-to-LAN"
-srcip=10.0.10.100 srcport=54312
-dstip=10.0.20.100 dstport=80 proto=6 (TCP)
+action=deny policyid=2 policyname="DENY-All-LAN-to-DMZ"
+srcip=10.0.20.100 srcport=54312
+dstip=10.0.10.100 dstport=80 proto=6 (TCP)
 service=HTTP sentbyte=0 rcvdbyte=0 duration=0
 msg="Policy dropped"` },
     { type: 'callout', tone: 'tip', title: b('What the logs tell you', 'Ce que disent les journaux'), text: b('Each entry shows the source (the attacker’s IP), the destination port probed, the time and the policy that blocked it. With 999 deny entries from one Nmap run, your SOC would recognise a reconnaissance scan at once, without seeing the attacker’s screen. That is the operational value of logging.', 'Chaque entrée montre la source (l’IP de l’attaquant), le port sondé, l’heure et la politique qui l’a bloqué. Avec 999 refus issus d’un seul scan Nmap, votre SOC reconnaîtrait tout de suite une reconnaissance, sans voir l’écran de l’attaquant. C’est la valeur opérationnelle de la journalisation.') },
@@ -540,13 +546,13 @@ reg import C:\\VBS-Backup\\<folder>\\Policy-DeviceGuard.reg` },
     [b('WSL2 or Docker stopped working', 'WSL2 ou Docker ne fonctionne plus'), b('Expected in Lab Mode (Virtual Machine Platform is off). Restore Secure Mode to use them.', 'Normal en mode Lab (la Plateforme de machine virtuelle est désactivée). Revenez au mode Sécurisé pour les utiliser.')],
     [b('The new image does not appear in the node list', 'La nouvelle image n’apparaît pas dans la liste des nœuds'), b('Check the folder name starts with fortinet- or linux-, the disk is named virtioa.qcow2, and run /opt/unetlab/wrappers/unl_wrapper -a fixpermissions (with ishare2: ishare2 fix permissions).', 'Vérifiez que le nom du dossier commence par fortinet- ou linux-, que le disque s’appelle virtioa.qcow2, et lancez /opt/unetlab/wrappers/unl_wrapper -a fixpermissions (avec ishare2 : ishare2 fix permissions).')],
     [b('ishare2: command not found, or a pull fails', 'ishare2 : commande introuvable, ou un téléchargement échoue'), b('The box needs internet (ping 8.8.8.8 and ping github.com from the console). Re-run the install command, then ishare2 upgrade. A failed pull is often the daily quota: try later.', 'La box doit avoir internet (ping 8.8.8.8 et ping github.com depuis la console). Relancez la commande d’installation, puis ishare2 upgrade. Un téléchargement qui échoue vient souvent du quota journalier : réessayez plus tard.')],
-    [b('FortiGate licence activation fails', 'L’activation de la licence FortiGate échoue'), b('port3 must reach the internet: check it got a DHCP address (get system interface) and that execute ping 8.8.8.8 works. One trial per FortiCloud account: decommission an old VM in FortiCloud before registering a new one.', 'port3 doit atteindre internet : vérifiez qu’il a une adresse DHCP (get system interface) et que execute ping 8.8.8.8 fonctionne. Un essai par compte FortiCloud : retirez l’ancienne VM dans FortiCloud avant d’en enregistrer une nouvelle.')],
-    [b('Kali cannot ping 10.0.10.1', 'Kali ne pingue pas 10.0.10.1'), b('Check port1 is in dmz_zone, Kali’s IP is in 10.0.10.0/24, and FortiGate port1 is UP.', 'Vérifiez que port1 est dans dmz_zone, que l’IP de Kali est dans 10.0.10.0/24 et que port1 est UP.')],
+    [b('FortiGate licence activation fails', 'L’activation de la licence FortiGate échoue'), b('port1 must reach the internet: check it got a DHCP address (get system interface) and that execute ping 8.8.8.8 works. One trial per FortiCloud account: decommission an old VM in FortiCloud before registering a new one.', 'port1 doit atteindre internet : vérifiez qu’il a une adresse DHCP (get system interface) et que execute ping 8.8.8.8 fonctionne. Un essai par compte FortiCloud : retirez l’ancienne VM dans FortiCloud avant d’en enregistrer une nouvelle.')],
+    [b('Kali cannot ping 10.0.20.1', 'Kali ne pingue pas 10.0.20.1'), b('Check port3 is in lan_zone, Kali’s IP is in 10.0.20.0/24, and FortiGate port3 is UP.', 'Vérifiez que port3 est dans lan_zone, que l’IP de Kali est dans 10.0.20.0/24 et que port3 est UP.')],
     [b('Nmap shows “Host down” for Ubuntu', 'Nmap indique « Host down » pour Ubuntu'), b('Use -Pn to skip host discovery. Check ICMP is not blocked, or use -PE.', 'Utilisez -Pn pour ignorer la découverte d’hôte. Vérifiez qu’ICMP n’est pas bloqué, ou utilisez -PE.')],
     [b('Port 22 shows filtered, not open', 'Le port 22 apparaît filtré, pas ouvert'), b('Confirm SSH is running (sudo systemctl status ssh) and the Ubuntu IP matches the policy destination.', 'Vérifiez que SSH tourne (sudo systemctl status ssh) et que l’IP d’Ubuntu correspond à la destination de la politique.')],
     [b('No logs in Log & Report', 'Aucun journal dans Log & Report'), b('Enable log storage (log disk or log memory) and check logtraffic all on both policies.', 'Activez le stockage (log disk ou log memory) et vérifiez logtraffic all sur les deux politiques.')],
     [b('Policy order incorrect', 'Ordre des politiques incorrect'), b('In the GUI (Policy & Objects → Firewall Policy), drag Allow-SSH above DENY-All; in the CLI, use the move command.', 'Dans l’interface (Policy & Objects → Firewall Policy), faites glisser Allow-SSH au-dessus de DENY-All ; en CLI, utilisez la commande move.')],
     [b('All ports show as open', 'Tous les ports apparaissent ouverts'), b('Policy order is wrong (DENY-All must be below Allow-SSH), or check the zone assignment of the interfaces.', 'L’ordre des politiques est faux (DENY-All doit être sous Allow-SSH), ou vérifiez l’affectation des interfaces aux zones.')],
   ] },
-  { type: 'callout', tone: 'checkpoint', title: b('Lab summary', 'Synthèse du lab'), text: b('You deployed a defensible network architecture from scratch: FortiGate zones and policies enforcing strict segmentation between a DMZ and a LAN, validated with industry-standard reconnaissance tools, and logging that turns the firewall from a passive blocker into an active detection instrument. A single firewall rule hides an entire server from an attacker, and logging reveals the scan.', 'Vous avez déployé une architecture réseau défendable de zéro : des zones et politiques FortiGate qui imposent une segmentation stricte entre DMZ et LAN, validées avec des outils de reconnaissance standard, et une journalisation qui fait du pare-feu un instrument de détection actif plutôt qu’un simple bloqueur. Une seule règle cache un serveur entier à l’attaquant, et la journalisation révèle le scan.') },
+  { type: 'callout', tone: 'checkpoint', title: b('Lab summary', 'Synthèse du lab'), text: b('You deployed a defensible network architecture from scratch: FortiGate zones and policies enforcing strict segmentation between a LAN and a DMZ, with the Internet on its own interface, validated with industry-standard reconnaissance tools, and logging that turns the firewall from a passive blocker into an active detection instrument. A single firewall rule hides an entire server from an attacker, and logging reveals the scan.', 'Vous avez déployé une architecture réseau défendable de zéro : des zones et politiques FortiGate qui imposent une segmentation stricte entre LAN et DMZ, avec Internet sur sa propre interface, validées avec des outils de reconnaissance standard, et une journalisation qui fait du pare-feu un instrument de détection actif plutôt qu’un simple bloqueur. Une seule règle cache un serveur entier à l’attaquant, et la journalisation révèle le scan.') },
 ];

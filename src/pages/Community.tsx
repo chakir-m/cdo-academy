@@ -193,6 +193,7 @@ export function useCalendarItems(): Item[] {
     for (const e of ['diagnostic', 'final'] as const) {
       if (role === 'participant' && hiddenMenus.exam) break;
       const c = exam?.[e];
+      if (e === 'diagnostic' && c?.enabled === false) continue;
       if (c?.opensAt) out.push({ ms: c.opensAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'opens', fr: 'ouverture' })}`, kind: 'exam', to: '/exam' });
       if (c?.closesAt) out.push({ ms: c.closesAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'last start', fr: 'dernier départ' })}`, kind: 'deadline', to: '/exam' });
       if (c?.resultsAt) out.push({ ms: c.resultsAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'results', fr: 'résultats' })}`, kind: 'exam', to: role === 'participant' && hiddenMenus.results ? undefined : '/results' });

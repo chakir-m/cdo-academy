@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { courseById, modules } from '../../data/courses';
-import { paperOf, passMarkOf, type Attempt, type Paper, type Result } from '../../lib/exam';
+import { paperOf, type Attempt, type Paper, type Result } from '../../lib/exam';
 import type { Member } from '../../lib/data';
 import { useExamData } from './Exams';
 import { useCohortName } from './Admin';
@@ -13,7 +13,6 @@ import { useCohortName } from './Admin';
 const L = 'ABCD';
 const fmt = (ms?: number) => ms ? new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Casablanca' }) + ' (Casablanca)' : '—';
 const level = (s: number) => s >= 16 ? 'Advanced' : s >= 12 ? 'Intermediate' : s >= 8 ? 'Basic' : 'Beginner';
-const mention = (s: number) => s >= 16 ? 'Very good (Très bien)' : s >= 14 ? 'Good (Bien)' : s >= 12 ? 'Fairly good (Assez bien)' : s >= 10 ? 'Pass (Passable)' : 'Not passed (Ajourné)';
 
 export function ExamReportPage() {
   const { examId = 'final', uid } = useParams();
@@ -41,7 +40,6 @@ export function ExamReportPage() {
 function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper; a?: Attempt; cohort: string; course: string }) {
   const final = r.examId === 'final';
   const c = courseById(course);
-  const pass = r.passMark ?? passMarkOf(course);
   const q = new Map(p.questions.map((x) => [x.id, x]));
   const parts = modules.map((mod, i) => {
     const ds = r.details.filter((dd) => q.get(dd.id)?.part === i + 1);
@@ -66,7 +64,7 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
       </header>
 
       <h1 className="mt-5 text-center text-[16pt] font-semibold tracking-wide">{final ? 'FINAL EXAMINATION REPORT' : 'DIAGNOSTIC ASSESSMENT REPORT'}</h1>
-      <p className="text-center text-[9.5pt] text-stone-600">{final ? (xs.length && pts ? `Multiple-choice questions (${qcm.length}, ${pts[0]?.points} points) and ${xs.length} exercises (${pts.slice(1).map((x) => x.points).join(' + ')} points) · ${p.minutes} minutes · pass mark ${pass}/20` : `Multiple-choice examination · ${r.total} questions · ${p.minutes} minutes · pass mark ${pass}/20`) : `Monday diagnostic · ${r.total} questions · ${p.minutes} minutes · formative, not graded`}</p>
+      <p className="text-center text-[9.5pt] text-stone-600">{final ? (xs.length && pts ? `Multiple-choice questions (${qcm.length}, ${pts[0]?.points} points) and ${xs.length} exercises (${pts.slice(1).map((x) => x.points).join(' + ')} points) · ${p.minutes} minutes` : `Multiple-choice examination · ${r.total} questions · ${p.minutes} minutes`) : `Monday diagnostic · ${r.total} questions · ${p.minutes} minutes · formative, not graded`}</p>
 
       <section className="mt-5 grid grid-cols-2 gap-x-8 gap-y-1 text-[10pt]">
         <Row k="Candidate" v={m.name} /><Row k="Organisation" v={m.organisation || '—'} />
@@ -74,13 +72,13 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
         <Row k="Submitted" v={a?.status === 'submitted' ? fmt(end) : `${fmt(end)} (time limit)`} /><Row k="Time used" v={used ? `${used} of ${p.minutes} min` : '—'} />
       </section>
 
-      <section className="mt-5 grid grid-cols-4 border border-stone-900 text-center">
+      <section className={`mt-5 grid ${final ? 'grid-cols-3' : 'grid-cols-4'} border border-stone-900 text-center`}>
         <Box k="Score" v={`${r.score} / 20`} big />
         <Box k="Correct answers" v={`${r.correct} / ${r.total}`} />
         <Box k="Unanswered" v={String(unanswered)} />
-        <Box k={final ? 'Decision' : 'Starting level'} v={final ? (r.passed ? 'PASSED' : 'NOT PASSED') : level(r.score)} />
+        {!final && <Box k="Starting level" v={level(r.score)} />}
       </section>
-      <p className="mt-1 text-[9pt] text-stone-600">{final ? `Mention: ${mention(r.score)}. ` : 'Starting level: Beginner < 8 ≤ Basic < 12 ≤ Intermediate < 16 ≤ Advanced. '}{pts ? `Score = QCM correct / ${qcm.length} × ${pts[0]?.points} + each exercise's correct items / items × its points, no negative marking.` : 'Score = correct answers / questions × 20, one point per question, no negative marking.'}</p>
+      {!final && <p className="mt-1 text-[9pt] text-stone-600">Starting level: Beginner &lt; 8 ≤ Basic &lt; 12 ≤ Intermediate &lt; 16 ≤ Advanced.</p>}
 
       <h2 className="mt-5 border-b border-stone-400 pb-1 text-[11.5pt] font-semibold">1. Results by Part</h2>
       <table className="mt-2 w-full border-collapse text-[9.5pt]">

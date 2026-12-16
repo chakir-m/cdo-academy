@@ -63,7 +63,9 @@ export interface ExamSettings {
   /** Final exam: add one exercise from pool A and one from pool B after the QCM. points = [QCM, A, B]. */
   exercises?: boolean; points?: number[]; exMode?: ExMode;
 }
-export interface ExamState extends ExamSettings { open?: boolean; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
+/** enabled: the Monday diagnostic is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
+export const diagEnabled = (c?: ExamCfg | null) => c?.diagnostic?.enabled ?? (!!c?.diagnostic?.open || !!c?.diagnostic?.opensAt);
+export interface ExamState extends ExamSettings { enabled?: boolean; open?: boolean; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
 export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
 export interface ExamHistory { id: string; uid: string; examId: ExamId; attempt?: Attempt; result?: Result; by: string; at?: Timestamp }
 export interface Certificate { id: string; uid: string; name: string; course: string; date: string; issuedAt?: Timestamp }
@@ -271,7 +273,7 @@ export async function resetAttempt(id: string, by: string, attempt?: Attempt, re
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */
-export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now(), exs: ExBank[] = []) {
+export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now(), exs: ExBank[] = [], existing: Result[] = []) {
   const key = new Map(bank.map((q) => [q.id, q]));
   const xkey = new Map(exs.map((x) => [x.id, x]));
   const pass = passMarkOf(course, s);
@@ -302,7 +304,10 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
         const crit = kx?.criteria ?? [];
         const text = String(a.answers?.[writtenKey(x.id)] ?? '');
         const prop = proposeCriteria(text, crit);
-        return { ...writtenScore(prop, crit.length, pts[k + 1] ?? 0), id: x.id, written: true, text, marks: prop, proposed: prop, pending: true,
+        // Marking again keeps a written mark the professor already confirmed (same attempt).
+        const was = existing.find((r) => r.id === a.id && (r.n ?? 1) === (a.n ?? 1))?.parts?.find((y) => y.id === x.id && y.written && !y.pending);
+        const marks = was?.marks ?? prop;
+        return { ...writtenScore(marks, crit.length, pts[k + 1] ?? 0), id: x.id, written: true, text, marks, proposed: prop, pending: !was,
           crit: crit.map((c, i) => ({ label: c.label, ideas: c.ideas, ...(kx?.fr?.criteria?.[i] ? { fr: kx.fr.criteria[i] } : {}) })) };
       })];
       details.push(...xs.flat());
@@ -310,7 +315,10 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     }
     const correct = ok(details);
     const pending = !!parts?.some((x) => x.pending);
-    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, ...(parts ? { parts } : { parts: deleteField() }), pending, passed: !pending && score >= pass, passMark: pass, n: a.n ?? 1, released: release && !pending, markedAt: serverTimestamp() }, { merge: true });
+    const old = existing.find((r) => r.id === a.id && (r.n ?? 1) === (a.n ?? 1));
+    // A result already released stays released when it is marked again; the participant sees the new mark.
+    if (old?.released && old.score !== score) void notify(a.uid, 'grade', { en: `Your ${examId === 'final' ? 'final exam' : 'diagnostic'} mark was updated: ${score}/20`, fr: `Votre note ${examId === 'final' ? 'de l’examen final' : 'du diagnostic'} a été mise à jour : ${score}/20` }, { to: '/results' });
+    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, ...(parts ? { parts } : { parts: deleteField() }), pending, passed: !pending && score >= pass, passMark: pass, n: a.n ?? 1, released: (!!old?.released || release) && !pending, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
   // A result with a written part waiting for review is never released automatically.
@@ -329,7 +337,8 @@ export async function reviewWritten(r: Result, xid: string, marks: number[]) {
   const parts = (r.parts ?? []).map((x) => (x.id === xid ? { ...x, ...writtenScore(marks, x.total, x.points), marks, pending: false } : x));
   const score = Math.round(parts.reduce((t, x) => t + x.score, 0) * 100) / 100;
   const pending = parts.some((x) => x.pending);
-  await logged(updateDoc(doc(db, 'results', r.id), { parts, score, pending, passed: score >= (r.passMark ?? 10) }), 'exam written review', { uid: r.uid, details: `${xid} · ${marks.join('')}` });
+  await logged(updateDoc(doc(db, 'results', r.id), { parts, score, pending, passed: !pending && score >= (r.passMark ?? 10), ...(pending ? { released: false } : {}) }), 'exam written review', { uid: r.uid, details: `${xid} · ${marks.join('')}` });
+  if (r.released && r.score !== score) void notify(r.uid, 'grade', { en: `Your final exam mark was updated: ${score}/20`, fr: `Votre note de l’examen final a été mise à jour : ${score}/20` }, { to: '/results' });
 }
 
 export async function releaseResults(examId: ExamId, ids: string[], released: boolean) {
