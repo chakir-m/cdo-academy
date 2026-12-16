@@ -46,7 +46,7 @@ export interface PaperQ { id: string; part: number; stem: string; options: strin
 /** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
 /** extra: minutes the professor added (or removed, if negative) after the start; already included in minutes. */
 /** chosen: the professor picked the questions of this paper (not a random draw); own: picked for this participant only. */
-export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number; chosen?: boolean; own?: boolean }
+export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number; chosen?: boolean; own?: boolean; pausedMin?: number }
 /** n: attempt number (missing = 1). */
 export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number | string>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
 /** ex: the exercise id, for exercise items (id = exKey(ex, i)). */
@@ -69,7 +69,8 @@ export interface ExamSettings {
 }
 /** enabled: the Monday diagnostic is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
 export const diagEnabled = (c?: ExamCfg | null) => c?.diagnostic?.enabled ?? (!!c?.diagnostic?.open || !!c?.diagnostic?.opensAt);
-export interface ExamState extends ExamSettings { enabled?: boolean; open?: boolean; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
+/** paused: the professor paused the exam at pausedAt; nobody can save and the time is given back on resume. */
+export interface ExamState extends ExamSettings { enabled?: boolean; open?: boolean; paused?: boolean; pausedAt?: Timestamp; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
 export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
 export interface ExamHistory { id: string; uid: string; examId: ExamId; attempt?: Attempt; result?: Result; by: string; at?: Timestamp }
 export interface Certificate { id: string; uid: string; name: string; course: string; date: string; issuedAt?: Timestamp }
@@ -354,7 +355,8 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
   for (const a of attempts.filter((x) => x.examId === examId)) {
     const p = paperOf(papers, a.id, a.n ?? 1);
     if (!p) continue;
-    const ended = a.status === 'submitted' || (a.startedAt && now > deadlineOf(a, p));
+    // While the exam is paused, time-up does not count: those participants get their time back on resume.
+    const ended = a.status === 'submitted' || (!(s as ExamState | undefined)?.paused && a.startedAt && now > deadlineOf(a, p));
     if (!ended) continue;
     const { old, parts, ...r } = computeResult(bank, exs, p, a, pass, existing);
     // A result already released stays released when it is marked again; the participant sees the new mark.
@@ -379,6 +381,36 @@ export async function addTime(a: Attempt, p: Paper, delta: number, now = Date.no
   const d = minutes - p.minutes;
   if (d) void notify(a.uid, 'exam-reset', d > 0 ? { en: `The professor gave you ${d} more minutes for the exam`, fr: `Le professeur vous a donné ${d} minutes de plus pour l’examen` } : { en: `Your exam time was reduced by ${-d} minutes`, fr: `Le temps de votre examen a été réduit de ${-d} minutes` }, { to: '/exam' });
   return minutes;
+}
+
+/** Pause: closes the exam (nobody can start or save) and notes the time, so resume can give the time back. */
+export const pauseExam = (examId: ExamId) =>
+  logged(setDoc(doc(db, 'config', 'exam'), { [examId]: { open: false, paused: true, pausedAt: serverTimestamp() } }, { merge: true }), 'exam paused', { details: examId });
+/** Resume: every attempt still running when the pause began gets the paused minutes back, then the exam opens again. */
+export async function resumeExam(examId: ExamId, st: ExamState | undefined, attempts: Attempt[], papers: Paper[], now = Date.now()) {
+  const at = st?.pausedAt?.toMillis() ?? now;
+  const add = Math.max(1, Math.ceil((now - at) / 60000));
+  const batch = writeBatch(db);
+  let n = 0;
+  for (const a of attempts.filter((x) => x.examId === examId && x.status === 'started' && x.startedAt && x.startedAt.toMillis() < at)) {
+    const p = paperOf(papers, a.id, a.n ?? 1);
+    if (!p || deadlineOf(a, p) <= at) continue;
+    batch.update(doc(db, 'papers', p.id), { minutes: Math.min(600, p.minutes + add), pausedMin: (p.pausedMin ?? 0) + add });
+    n++;
+  }
+  batch.set(doc(db, 'config', 'exam'), { [examId]: { open: true, paused: deleteField(), pausedAt: deleteField() } }, { merge: true });
+  await logged(batch.commit(), 'exam resumed', { details: `${examId} · ${add} min given back to ${n}` });
+  return n;
+}
+/** Start again. same: the participant keeps the questions of the paper they had (same order); otherwise the paper is removed
+ *  and a new one is prepared (random, or the professor's choice). The old attempt and result are kept in examHistory. */
+export async function restartAttempt(id: string, by: string, attempt: Attempt | undefined, result: Result | undefined, papers: Paper[], same: boolean) {
+  const keep = same ? paperOf(papers, id, attempt?.n ?? 1) : undefined;
+  await resetAttempt(id, by, attempt, result);
+  if (keep) {
+    const { id: _id, extra, pausedMin, ...rest } = keep; void _id;
+    await setDoc(doc(db, 'papers', id), { ...rest, attempt: 1, minutes: Math.max(5, keep.minutes - (extra ?? 0) - (pausedMin ?? 0)), createdAt: serverTimestamp() });
+  }
 }
 
 /** Score of a written part from its criterion marks (each criterion = points / number of criteria). */

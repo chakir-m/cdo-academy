@@ -28,7 +28,7 @@ export function ExamMarking() {
   // Finished papers of current participants: submitted, or time up.
   const finished = useMemo(() => d.attempts.filter((a) => d.members.some((m) => m.id === a.uid)).filter((a) => {
     const p = paperOf(d.papers, a.id, a.n ?? 1);
-    return a.status === 'submitted' || (!!p && !!a.startedAt && now > deadlineOf(a, p));
+    return a.status === 'submitted' || (!d.cfg?.[a.examId]?.paused && !!p && !!a.startedAt && now > deadlineOf(a, p));
   }).sort((x, y) => (y.submittedAt?.toMillis() ?? 0) - (x.submittedAt?.toMillis() ?? 0)), [d.attempts, d.papers, d.members, now]);
   const todo = finished.filter((a) => { const r = resOf(a); return !r || r.pending; });
   const done = finished.filter((a) => { const r = resOf(a); return r && !r.pending; });

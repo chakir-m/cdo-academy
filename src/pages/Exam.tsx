@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Clock, Lock, Timer, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Lock, Pause, Timer, XCircle } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
@@ -149,6 +149,14 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
   const stepDone = (st: (typeof steps)[number]) => st.q ? local[st.q.id] !== undefined : st.x!.pool === 'W' ? String(local[writtenKey(st.x!.id)] ?? '').trim().length > 0 : st.x!.items.every((_, k) => local[exKey(st.x!.id, k)] !== undefined);
   if (s.paper === undefined || s.attempt === undefined) return <Card className="max-w-read p-6 text-muted">…</Card>;
   if (!s.paper || !s.attempt) return <Card className="max-w-read p-6"><p className="text-muted">{pick({ en: 'This exam is not available.', fr: 'Cet examen n’est pas disponible.' })}</p><Button className="mt-4" onClick={onExit}>{t('cancel')}</Button></Card>;
+  // Paused by the professor: nothing can be saved; the time is given back when the exam resumes.
+  if (s.cfg?.[examId]?.paused && s.attempt.status === 'started') return (
+    <Card className="max-w-read p-6" data-exam-paused>
+      <Pause className="text-accent" size={32} />
+      <h1 className="mt-3 text-2xl font-semibold">{pick({ en: 'The exam is paused', fr: 'L’examen est en pause' })}</h1>
+      <p className="mt-2 text-muted">{pick({ en: 'The professor paused the exam. Your answers are saved and your time is stopped: you get it back when the exam resumes. Stay on this page; it continues by itself.', fr: 'Le professeur a mis l’examen en pause. Vos réponses sont enregistrées et votre temps est arrêté : il vous est rendu à la reprise. Restez sur cette page ; elle reprend toute seule.' })}</p>
+    </Card>
+  );
   if (done) return (
     <Card className="max-w-read p-6">
       <CheckCircle2 className="text-ok" size={32} />
