@@ -43,8 +43,8 @@ function useChatNotices(enabled: boolean): Notice[] {
 // The bell in the header. Notifications are computed from what is already in the database
 // (nothing extra is stored). "Read" is only the time the bell was last opened, kept in this browser.
 
-type Kind = 'message' | 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission' | 'correction' | 'attempt' | 'request' | 'profile';
-export interface Notice { id: string; ms: number; kind: Kind; title: L10n | string; body?: L10n | string; to?: string }
+type Kind = 'message' | 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission' | 'correction' | 'attempt' | 'request' | 'profile' | 'reminder';
+export interface Notice { id: string; ms: number; kind: Kind; title: L10n | string; body?: L10n | string; to?: string; daily?: boolean }
 
 const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
   message: { I: MessagesSquare, c: 'bg-blue-500/15 text-blue-600 dark:text-blue-300' },
@@ -61,6 +61,7 @@ const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
   correction: { I: BookOpenCheck, c: 'bg-lime-500/15 text-lime-700 dark:text-lime-300' },
   attempt: { I: RotateCcw, c: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300' },
   request: { I: Hand, c: 'bg-rose-500/15 text-rose-600 dark:text-rose-300' },
+  reminder: { I: Bell, c: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
   profile: { I: UserRound, c: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
 };
 /** A stored notice's kind as shown by the bell. */
@@ -131,6 +132,21 @@ function useParticipantNotices(live: boolean): Notice[] {
     if (!h.activities) for (const a of activities.filter((x) => myActIds.has(x.id))) {
       const from = ms(schedule[a.id]?.from);
       if (from && from <= now && statuses[a.id] !== 'locked') out.push({ id: `open-${a.id}-${from}`, ms: from, kind: 'opens', title: { en: `${a.id} is open`, fr: `${a.id} est ouverte` }, body: a.title, to: `/course/cdo-5day/activity/${a.id}` });
+    }
+    // Daily reminder: open activities not submitted yet (not started or in progress). A new one each day, so it shows as unread once a day.
+    if (!h.activities) {
+      const todo = activities.filter((a) => myActIds.has(a.id) && (statuses[a.id] === 'available' || statuses[a.id] === 'in-progress'));
+      if (todo.length) {
+        const day = new Date(now); day.setHours(0, 0, 0, 0);
+        const notStarted = todo.filter((a) => statuses[a.id] === 'available').map((a) => a.id);
+        const inProgress = todo.filter((a) => statuses[a.id] === 'in-progress').map((a) => a.id);
+        const part = (en: string, fr: string, ids: string[]) => ids.length ? [{ en: `${en}: ${ids.join(', ')}`, fr: `${fr} : ${ids.join(', ')}` }] : [];
+        const bits = [...part('Not started', 'Pas commencées', notStarted), ...part('In progress', 'En cours', inProgress)];
+        out.push({ id: `todo-${day.getTime()}`, ms: day.getTime(), kind: 'reminder', daily: true,
+          title: todo.length === 1 ? { en: `Reminder: ${todo[0].id} is not submitted yet`, fr: `Rappel : ${todo[0].id} n’est pas encore rendue` } : { en: `Reminder: ${todo.length} activities are not submitted yet`, fr: `Rappel : ${todo.length} activités ne sont pas encore rendues` },
+          body: { en: bits.map((b) => b.en).join(' · '), fr: bits.map((b) => b.fr).join(' · ') },
+          to: todo.length === 1 ? `/course/cdo-5day/activity/${todo[0].id}` : '/activities' });
+      }
     }
     if (!h.exam) for (const e of ['diagnostic', 'final'] as const) {
       const c = exam?.[e];
@@ -253,7 +269,7 @@ export function NotificationBell() {
               const inner = <><span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-xl', c)}><I size={16} /></span>
                 <span className="min-w-0 flex-1"><span className={cx('block text-sm', isNew ? 'font-semibold' : 'text-ink/90')}>{text(n.title)}</span>
                   {n.body && <span className="mt-0.5 block truncate text-xs text-muted">{text(n.body)}</span>}
-                  <span className="mt-0.5 block text-[11px] text-muted">{when(n.ms)}</span></span>
+                  <span className="mt-0.5 block text-[11px] text-muted">{n.daily ? pick({ en: 'Today', fr: 'Aujourd’hui' }) : when(n.ms)}</span></span>
                 {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" aria-label={pick({ en: 'new', fr: 'nouveau' })} />}</>;
               return <li key={n.id}>{n.to && SAFE_TO.test(n.to) ? <Link to={n.to} onClick={() => { markRead(); setOpen(false); }} className="flex gap-3 px-4 py-3 hover:bg-raised">{inner}</Link> : <div className="flex gap-3 px-4 py-3">{inner}</div>}</li>;
             })}</ul>}
