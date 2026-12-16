@@ -67,7 +67,7 @@ export interface ExamSettings {
   /** 'chosen': papers use the questions (and exercises) the professor picked, kept in bank/zz-pick; otherwise random draw. */
   pick?: 'random' | 'chosen';
 }
-/** enabled: the Monday diagnostic is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
+/** enabled: the diagnostic test is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
 export const diagEnabled = (c?: ExamCfg | null) => c?.diagnostic?.enabled ?? (!!c?.diagnostic?.open || !!c?.diagnostic?.opensAt);
 /** paused: the professor paused the exam at pausedAt; nobody can save and the time is given back on resume. */
 export interface ExamState extends ExamSettings { enabled?: boolean; open?: boolean; paused?: boolean; pausedAt?: Timestamp; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
@@ -76,7 +76,7 @@ export interface ExamHistory { id: string; uid: string; examId: ExamId; attempt?
 export interface Certificate { id: string; uid: string; name: string; course: string; date: string; issuedAt?: Timestamp }
 export interface ActivityKey { url?: string; items?: Record<string, L10n>; notes?: L10n }
 
-/** The 10 Monday diagnostic questions, in paper order (from the instructor QCM document). Not graded. */
+/** The 10 diagnostic test questions, in paper order (from the instructor QCM document). Not graded. */
 export const DIAGNOSTIC_IDS = ['P1-01', 'P1-02', 'P1-15', 'P2-01', 'P3-01', 'P4-03', 'P5-09', 'P5-10', 'P6-04', 'P6-18'];
 export const DIAGNOSTIC_MINUTES = 15;
 /** Questions per Part in a final paper (instructor blueprint). The executive paper uses Core questions only. */

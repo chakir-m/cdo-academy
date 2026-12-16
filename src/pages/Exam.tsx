@@ -14,7 +14,7 @@ import type { L10n } from '../data/types';
 // attempts/{uid}__{examId} on each click. Correct answers reach the browser only in results/, once the professor releases them.
 
 const NAMES: Record<ExamId, L10n> = {
-  diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' },
+  diagnostic: { en: 'Diagnostic test', fr: 'Test diagnostique' },
   final: { en: 'Final exam', fr: 'Examen final' },
 };
 const ABOUT: Record<ExamId, L10n> = {

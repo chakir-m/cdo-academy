@@ -67,7 +67,7 @@ export function PaperExamPage() {
       <div className="no-print mx-auto mb-4 max-w-[210mm] space-y-3 px-2 text-sm">
         <Link to="/admin/exams" className="underline">← {pick({ en: 'Exams', fr: 'Examens' })}</Link>
         <div className="rounded-xl bg-white p-4 shadow">
-          <h1 className="text-lg font-semibold">{pick({ en: 'Paper exam (backup)', fr: 'Examen sur papier (secours)' })} · {examId === 'final' ? pick({ en: 'Final exam', fr: 'Examen final' }) : pick({ en: 'Monday diagnostic', fr: 'Diagnostic du lundi' })}</h1>
+          <h1 className="text-lg font-semibold">{pick({ en: 'Paper exam (backup)', fr: 'Examen sur papier (secours)' })} · {examId === 'final' ? pick({ en: 'Final exam', fr: 'Examen final' }) : pick({ en: 'Diagnostic test', fr: 'Test diagnostique' })}</h1>
           <p className="mt-1 text-stone-600">{pick({ en: 'For a class without internet: draw one or more variants with the same rules as the online exam, print the papers (name left blank, filled in by hand) and print the answer key of each variant. Nothing is saved: a new draw gives new variants, so print the keys before drawing again.', fr: 'Pour une classe sans internet : tirez une ou plusieurs variantes avec les mêmes règles que l’examen en ligne, imprimez les copies (nom laissé vide, rempli à la main) et imprimez le corrigé de chaque variante. Rien n’est enregistré : un nouveau tirage donne de nouvelles variantes, imprimez donc les corrigés avant de retirer.' })}</p>
           {bank.length === 0 && <p className="mt-2 font-semibold text-red-700">{pick({ en: 'The question bank is not imported yet (Settings → Import).', fr: 'La banque de questions n’est pas encore importée (Paramètres → Import).' })}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -116,7 +116,7 @@ function Head({ examId, course, cohort, code, right }: { examId: ExamId; course:
   return (
     <header className="flex items-start justify-between gap-6 border-b-2 border-stone-900 pb-2">
       <div><div className="text-[12.5pt] font-semibold">{ct}</div>{cohort !== ct && <div className="text-[9pt] text-stone-600">{cohort}</div>}
-        <div className="text-[9.5pt] text-stone-600">{examId === 'final' ? 'Final examination' : 'Monday diagnostic'} · {right}</div></div>
+        <div className="text-[9.5pt] text-stone-600">{examId === 'final' ? 'Final examination' : 'Diagnostic test'} · {right}</div></div>
       {code && <div className="shrink-0 rounded border-2 border-stone-900 px-3 py-1 text-center"><div className="text-[8pt] uppercase tracking-wide">Key</div><div className="text-[18pt] font-bold leading-none">{code}</div></div>}
     </header>
   );

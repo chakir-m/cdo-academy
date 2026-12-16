@@ -64,7 +64,7 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
       </header>
 
       <h1 className="mt-5 text-center text-[16pt] font-semibold tracking-wide">{final ? 'FINAL EXAMINATION REPORT' : 'DIAGNOSTIC ASSESSMENT REPORT'}</h1>
-      <p className="text-center text-[9.5pt] text-stone-600">{final ? (xs.length && pts ? `Multiple-choice questions (${qcm.length}, ${pts[0]?.points} points) and ${xs.length} exercises (${pts.slice(1).map((x) => x.points).join(' + ')} points) · ${p.minutes} minutes` : `Multiple-choice examination · ${r.total} questions · ${p.minutes} minutes`) : `Monday diagnostic · ${r.total} questions · ${p.minutes} minutes · formative, not graded`}</p>
+      <p className="text-center text-[9.5pt] text-stone-600">{final ? (xs.length && pts ? `Multiple-choice questions (${qcm.length}, ${pts[0]?.points} points) and ${xs.length} exercises (${pts.slice(1).map((x) => x.points).join(' + ')} points) · ${p.minutes} minutes` : `Multiple-choice examination · ${r.total} questions · ${p.minutes} minutes`) : `Diagnostic test · ${r.total} questions · ${p.minutes} minutes · formative, not graded`}</p>
 
       <section className="mt-5 grid grid-cols-2 gap-x-8 gap-y-1 text-[10pt]">
         <Row k="Candidate" v={m.name} /><Row k="Organisation" v={m.organisation || '—'} />

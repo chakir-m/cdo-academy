@@ -134,7 +134,7 @@ function useParticipantNotices(live: boolean): Notice[] {
     }
     if (!h.exam) for (const e of ['diagnostic', 'final'] as const) {
       const c = exam?.[e];
-      const name: L10n = e === 'final' ? { en: 'The final exam', fr: 'L’examen final' } : { en: 'The Monday diagnostic', fr: 'Le diagnostic du lundi' };
+      const name: L10n = e === 'final' ? { en: 'The final exam', fr: 'L’examen final' } : { en: 'The diagnostic test', fr: 'Le test diagnostique' };
       const started = attempts.some((x) => x.examId === e);
       const since = Math.max(ms(c?.opensAt) <= now ? ms(c?.opensAt) : 0, ms(c?.openedAt));
       if (canStart(c, now) && !started) out.push({ id: `exam-${e}-${since}`, ms: since || now, kind: 'exam', title: { en: `${name.en} is open`, fr: `${name.fr} est ouvert` }, to: '/exam' });

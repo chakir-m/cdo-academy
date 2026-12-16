@@ -7,7 +7,7 @@ import { computeResult, deadlineOf, markAll, paperOf, passMarkOf, releaseResults
 import type { L10n } from '../../data/types';
 import { ReviewCard, useExamData } from './Exams';
 
-const NAMES: Record<ExamId, L10n> = { diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' }, final: { en: 'Final exam', fr: 'Examen final' } };
+const NAMES: Record<ExamId, L10n> = { diagnostic: { en: 'Diagnostic test', fr: 'Test diagnostique' }, final: { en: 'Final exam', fr: 'Examen final' } };
 const L = (k: number) => (k >= 0 ? String.fromCharCode(65 + k) : '—');
 
 /** Exam grading: every finished exam paper, like Grading for activities. The platform proposes a mark from the private key;

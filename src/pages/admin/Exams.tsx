@@ -18,7 +18,7 @@ import type { L10n } from '../../data/types';
 import { useCohort } from './Admin';
 import { useAttendance } from './Attendance';
 
-const NAMES: Record<ExamId, L10n> = { diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' }, final: { en: 'Final exam', fr: 'Examen final' } };
+const NAMES: Record<ExamId, L10n> = { diagnostic: { en: 'Diagnostic test', fr: 'Test diagnostique' }, final: { en: 'Final exam', fr: 'Examen final' } };
 const errText = (e: unknown) => String((e as { code?: string }).code ?? e);
 
 /** Everything the professor needs about exams, live from Firestore. */
@@ -137,7 +137,7 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
   const pts = pointsOf(st);
   const enabled = examId === 'final' || diagEnabled(d.cfg);
   const setEnabled = (on: boolean) => {
-    if (!on && !window.confirm(pick({ en: 'Switch the Monday diagnostic off? It closes and participants no longer see it. Results already released stay visible.', fr: 'Désactiver le diagnostic du lundi ? Il est fermé et les participants ne le voient plus. Les résultats déjà publiés restent visibles.' }))) return;
+    if (!on && !window.confirm(pick({ en: 'Switch the diagnostic test off? It closes and participants no longer see it. Results already released stay visible.', fr: 'Désactiver le test diagnostique ? Il est fermé et les participants ne le voient plus. Les résultats déjà publiés restent visibles.' }))) return;
     void run(on ? { en: 'Diagnostic switched on', fr: 'Diagnostic activé' } : { en: 'Diagnostic switched off', fr: 'Diagnostic désactivé' }, () => setExamCfg({ diagnostic: on ? { enabled: true } : { enabled: false, open: false, opensAt: orDelete(null) } }));
   };
   if (!enabled) return (

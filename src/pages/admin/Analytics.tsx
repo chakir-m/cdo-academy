@@ -232,7 +232,7 @@ function Record({ m, x, cohort }: { m: Member; x: Records; cohort: string }) {
       <table className="mt-2 w-full border-collapse text-[9.5pt]">
         <thead><tr className="bg-stone-100"><Th>Examination</Th><Th right>Score</Th><Th right>Correct</Th><Th>Attempts</Th><Th>Result</Th></tr></thead>
         <tbody>
-          <tr><Td>Monday diagnostic (formative)</Td><Td right>{dg.r ? `${dg.r.score}/20` : '—'}</Td><Td right>{dg.r ? `${dg.r.correct}/${dg.r.total}` : '—'}</Td><Td>{dg.tries || '—'}</Td><Td>{dg.r ? 'not graded' : 'not taken'}</Td></tr>
+          <tr><Td>Diagnostic test (formative)</Td><Td right>{dg.r ? `${dg.r.score}/20` : '—'}</Td><Td right>{dg.r ? `${dg.r.correct}/${dg.r.total}` : '—'}</Td><Td>{dg.tries || '—'}</Td><Td>{dg.r ? 'not graded' : 'not taken'}</Td></tr>
           <tr><Td>Final examination{fe.p ? ` (${fe.p.questions.length} questions, ${fe.p.minutes} min)` : ''}</Td><Td right>{fe.r ? `${fe.r.score}/20` : '—'}</Td><Td right>{fe.r ? `${fe.r.correct}/${fe.r.total}` : '—'}</Td><Td>{fe.tries || '—'}</Td><Td>{fe.r ? `${fe.r.passed ? 'Passed' : 'Not passed'} (pass mark ${fe.r.passMark ?? passMarkOf(course)}/20)` : 'not taken'}</Td></tr>
         </tbody>
       </table>

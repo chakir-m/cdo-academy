@@ -138,7 +138,7 @@ export const en = {
   m_reading: 'Reading',
   // exam
   examTitle: 'Exams',
-  examIntro: 'The Monday diagnostic shows where you start (not graded). The final exam gives each participant a different random paper. Your answers are saved on each click.',
+  examIntro: 'The diagnostic test shows where you start (not graded); the professor can open it at any time. The final exam gives each participant a different random paper. Your answers are saved on each click.',
   examStart: 'Start the exam',
   examTimeLeft: 'Time left',
   examQuestion: 'Question {n} of {total}',
@@ -403,7 +403,7 @@ export const fr: Partial<Dict> = {
   'm_guided-lab': 'Lab guidé',
   m_reading: 'Lecture',
   examTitle: 'Examens',
-  examIntro: 'Le diagnostic du lundi montre votre point de départ (non noté). L’examen final donne à chaque participant une copie différente tirée au hasard. Vos réponses sont enregistrées à chaque clic.',
+  examIntro: 'Le test diagnostique montre votre point de départ (non noté) ; le professeur peut l’ouvrir à tout moment. L’examen final donne à chaque participant une copie différente tirée au hasard. Vos réponses sont enregistrées à chaque clic.',
   examStart: 'Commencer l’examen',
   examTimeLeft: 'Temps restant',
   examQuestion: 'Question {n} sur {total}',

@@ -189,7 +189,7 @@ export function useCalendarItems(): Item[] {
       if (s.from) out.push({ ms: s.from.toMillis(), title: `${a.id} · ${pick(a.title)}`, kind: 'opens', to });
       if (s.until) out.push({ ms: s.until.toMillis(), title: `${a.id} · ${pick(a.title)}`, kind: 'deadline', to });
     }
-    const names: Record<string, L10n> = { diagnostic: { en: 'Monday diagnostic', fr: 'Diagnostic du lundi' }, final: { en: 'Final exam', fr: 'Examen final' } };
+    const names: Record<string, L10n> = { diagnostic: { en: 'Diagnostic test', fr: 'Test diagnostique' }, final: { en: 'Final exam', fr: 'Examen final' } };
     for (const e of ['diagnostic', 'final'] as const) {
       if (role === 'participant' && hiddenMenus.exam) break;
       const c = exam?.[e];
@@ -307,7 +307,7 @@ export function useBadges(): Badge[] {
   const mine = grades.filter((g) => g.released && g.uid === uid);
   const all: Badge[] = [
     { id: 'first', l: { en: 'First step', fr: 'Premier pas' }, how: { en: 'Submit your first activity', fr: 'Rendre votre première activité' }, Icon: Rocket, tone: 'from-sky-500 to-indigo-500', got: inCourse.some((a) => done(a.id)) },
-    { id: 'diag', l: { en: 'Starting point', fr: 'Point de départ' }, how: { en: 'Take the Monday diagnostic', fr: 'Passer le diagnostic du lundi' }, Icon: Flag, tone: 'from-teal-500 to-emerald-500', got: attempts.some((a) => a.examId === 'diagnostic') },
+    { id: 'diag', l: { en: 'Starting point', fr: 'Point de départ' }, how: { en: 'Take the diagnostic test', fr: 'Passer le test diagnostique' }, Icon: Flag, tone: 'from-teal-500 to-emerald-500', got: attempts.some((a) => a.examId === 'diagnostic') },
     ...modules.flatMap((m, i) => !activitiesOf(m.id).some((a) => myActIds.has(a.id)) ? [] : [{ id: m.id, l: { en: `Part ${i + 1} complete`, fr: `Partie ${i + 1} terminée` }, how: { en: `Submit every activity of ${m.title.en}`, fr: `Rendre toutes les activités de ${m.title.fr ?? m.title.en}` }, Icon: BadgeCheck, tone: 'from-orange-500 to-rose-500', got: activitiesOf(m.id).some((a) => myActIds.has(a.id)) && activitiesOf(m.id).filter((a) => myActIds.has(a.id)).every((a) => done(a.id)) }]),
     { id: 'all', l: { en: 'Full course', fr: 'Parcours complet' }, how: { en: 'Submit every activity of the course', fr: 'Rendre toutes les activités du cours' }, Icon: ClipboardCheck, tone: 'from-violet-500 to-fuchsia-500', got: inCourse.length > 0 && inCourse.every((a) => done(a.id)) },
     { id: 'top', l: { en: 'High flyer', fr: 'Excellence' }, how: { en: 'Get 16/20 or more on an activity', fr: 'Obtenir 16/20 ou plus à une activité' }, Icon: Star, tone: 'from-amber-400 to-orange-500', got: mine.some((g) => g.grade >= 16) },
