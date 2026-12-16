@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { EXAMS, exKey, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
+import { EXAMS, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -125,7 +125,10 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
   const { t, pick, lang } = useI18n();
   const s = useExamState(examId);
   const [i, setI] = useState(0);
-  const [local, setLocal] = useState<Record<string, number>>({});
+  const [local, setLocal] = useState<Record<string, number | string>>({});
+  // Written answers are saved shortly after typing stops (and at once on leaving the box or submitting).
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pendingText = useRef<Record<string, string>>({});
   const [now, setNow] = useState(Date.now());
   const [confirm, setConfirm] = useState(false);
   const [err, setErr] = useState('');
@@ -139,9 +142,9 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
   const xs = s.paper?.exercises ?? [];
   // Steps: the QCM questions, then one page per exercise.
   const steps: ({ q: PaperQ; x?: undefined } | { x: PaperX; q?: undefined })[] = [...qs.map((q) => ({ q })), ...xs.map((x) => ({ x }))];
-  const totalItems = qs.length + xs.reduce((t, x) => t + x.items.length, 0);
+  const totalItems = qs.length + xs.reduce((t, x) => t + (x.pool === 'W' ? 1 : x.items.length), 0);
   const answered = Object.keys(local).length;
-  const stepDone = (st: (typeof steps)[number]) => st.q ? local[st.q.id] !== undefined : st.x!.items.every((_, k) => local[exKey(st.x!.id, k)] !== undefined);
+  const stepDone = (st: (typeof steps)[number]) => st.q ? local[st.q.id] !== undefined : st.x!.pool === 'W' ? String(local[writtenKey(st.x!.id)] ?? '').trim().length > 0 : st.x!.items.every((_, k) => local[exKey(st.x!.id, k)] !== undefined);
   if (s.paper === undefined || s.attempt === undefined) return <Card className="max-w-read p-6 text-muted">…</Card>;
   if (!s.paper || !s.attempt) return <Card className="max-w-read p-6"><p className="text-muted">{pick({ en: 'This exam is not available.', fr: 'Cet examen n’est pas disponible.' })}</p><Button className="mt-4" onClick={onExit}>{t('cancel')}</Button></Card>;
   if (done) return (
@@ -161,11 +164,27 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
     if (s.uid) saveAnswer(s.uid, examId, key, k).then(() => setErr(''), (e) => setErr(authMessage(e.code ?? String(e), lang)));
   };
   const choose = (k: number) => q && answer(q.id, k);
+  const flush = async (key?: string) => {
+    for (const k of key ? [key] : Object.keys(pendingText.current)) {
+      clearTimeout(timers.current[k]);
+      const v = pendingText.current[k];
+      if (v === undefined || !s.uid) continue;
+      delete pendingText.current[k];
+      await saveAnswer(s.uid, examId, k, v).then(() => setErr(''), (e) => setErr(authMessage(e.code ?? String(e), lang)));
+    }
+  };
+  const write = (key: string, v: string) => {
+    const t = v.slice(0, 4000);
+    setLocal((p) => ({ ...p, [key]: t }));
+    pendingText.current[key] = t;
+    clearTimeout(timers.current[key]);
+    timers.current[key] = setTimeout(() => void flush(key), 1200);
+  };
   const xNo = (st: PaperX) => xs.indexOf(st) + 1;
   const submit = async () => {
     setConfirm(false);
     if (!s.uid) return;
-    try { await submitAttempt(s.uid, examId); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
+    try { await flush(); await submitAttempt(s.uid, examId); } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
   };
   const mm = String(Math.floor((left ?? 0) / 60)).padStart(2, '0'), ss = String((left ?? 0) % 60).padStart(2, '0');
   return (
@@ -176,7 +195,14 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
           <span>{q ? t('examQuestion', { n: i + 1, total: qs.length }) : pick({ en: `Exercise ${xNo(x!)} of ${xs.length}`, fr: `Exercice ${xNo(x!)} sur ${xs.length}` })} · <span className="font-mono">P{(q ?? x!).part}</span></span>
           <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1 font-mono font-semibold tabular-nums', (left ?? 999) < 120 ? 'bg-bad-soft text-bad' : 'bg-raised text-ink')} aria-live="polite"><Clock size={14} /> {mm}:{ss}</span>
         </div>
-        {x && <Card className="p-5 sm:p-6" data-exercise={x.id}>
+        {x && x.pool === 'W' && <Card className="p-5 sm:p-6" data-exercise={x.id} data-written>
+          <h1 className="text-lg font-semibold leading-snug">{fr && x.fr ? x.fr.title : x.title}</h1>
+          <p className="mt-2 text-sm">{fr && x.fr ? x.fr.scenario : x.scenario}</p>
+          <label className="mt-4 block text-sm font-medium" htmlFor={`w-${x.id}`}>{pick({ en: 'Your answer', fr: 'Votre réponse' })}</label>
+          <textarea id={`w-${x.id}`} rows={12} maxLength={4000} value={String(local[writtenKey(x.id)] ?? '')} onChange={(e) => write(writtenKey(x.id), e.target.value)} onBlur={() => void flush(writtenKey(x.id))} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm leading-relaxed" placeholder={pick({ en: 'Write your answer in English or French. It is saved as you type.', fr: 'Rédigez votre réponse en français ou en anglais. Elle est enregistrée au fil de la frappe.' })} />
+          <div className="mt-1 text-right text-xs text-muted">{String(local[writtenKey(x.id)] ?? '').length} / 4000</div>
+        </Card>}
+        {x && x.pool !== 'W' && <Card className="p-5 sm:p-6" data-exercise={x.id}>
           <h1 className="text-lg font-semibold leading-snug">{fr && x.fr ? x.fr.title : x.title}</h1>
           <p className="mt-2 text-sm text-muted">{fr && x.fr ? x.fr.scenario : x.scenario}</p>
           <ol className="mt-4 space-y-4">{x.items.map((it, k) => { const key = exKey(x.id, k); return (
@@ -264,7 +290,16 @@ function ExamResult({ examId }: { examId: ExamId }) {
                     </div></div></div>
               </Card>);
           })}</div>
-          {[...xById.values()].map((x, n) => { const ds = r.details.filter((d) => d.ex === x.id); const ch = fr && x.fr ? x.fr.choices : x.choices; return (
+          {[...xById.values()].map((x, n) => { const wp = r.parts?.find((y) => y.id === x.id && y.written); if (wp) return (
+            <Card key={x.id} className="mt-3 max-w-read p-5" data-result-written={x.id}>
+              <div className="font-semibold">{pick({ en: `Exercise ${n + 1}`, fr: `Exercice ${n + 1}` })} · {fr && x.fr ? x.fr.title : x.title} <span className="font-normal text-muted">· {wp.score} / {wp.points}</span></div>
+              <p className="mt-1 text-sm text-muted">{fr && x.fr ? x.fr.scenario : x.scenario}</p>
+              <div className="mt-3 whitespace-pre-wrap rounded-lg border border-line bg-raised/40 p-3 text-sm">{wp.text || '—'}</div>
+              <ul className="mt-3 space-y-2 text-sm">{(wp.crit ?? []).map((c, k) => (
+                <li key={k} className="flex gap-3">{wp.marks?.[k] ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <XCircle size={18} className="shrink-0 text-bad" />}
+                  <div><b>{fr && c.fr ? c.fr.label : c.label}</b><div className="text-muted">{fr && c.fr ? c.fr.ideas : c.ideas}</div></div></li>))}</ul>
+            </Card>);
+            const ds = r.details.filter((d) => d.ex === x.id); const ch = fr && x.fr ? x.fr.choices : x.choices; return (
             <Card key={x.id} className="mt-3 max-w-read p-5" data-result-exercise={x.id}>
               <div className="font-semibold">{pick({ en: `Exercise ${n + 1}`, fr: `Exercice ${n + 1}` })} · {fr && x.fr ? x.fr.title : x.title}</div>
               <p className="mt-1 text-sm text-muted">{fr && x.fr ? x.fr.scenario : x.scenario}</p>

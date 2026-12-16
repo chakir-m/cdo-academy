@@ -21,10 +21,22 @@ export interface BankQ { id: string; part: number; tag: 'core' | 'deep'; stem: s
 /** Final exam exercises (bank/X…, professor only): a short scenario and items answered from one list of choices.
  *  Pool A: P1, P4, P5. Pool B: P6. correct = index in choices. */
 export interface ExItem { text: string; correct: number; why: string }
-export interface ExBank { id: string; kind: 'exercise'; pool: 'A' | 'B'; part: number; title: string; scenario: string; choices: string[]; items: ExItem[]; fr?: { title: string; scenario: string; choices: string[]; items: { text: string; why: string }[] } }
+/** Written exercise (pool W): the answer is free text, marked with a grid of criteria. any: words that suggest the criterion is met
+ *  (lower case, no accents); the platform proposes a mark from them and the professor confirms it. */
+export interface ExCriterion { label: string; ideas: string; any: string[] }
+export type ExPool = 'A' | 'B' | 'W';
+export interface ExBank { id: string; kind: 'exercise'; pool: ExPool; part: number; title: string; scenario: string; choices: string[]; items: ExItem[]; criteria?: ExCriterion[]; fr?: { title: string; scenario: string; choices: string[]; items: { text: string; why: string }[]; criteria?: { label: string; ideas: string }[] } }
 /** An exercise as the participant receives it: no correct answers. order[k] = bank index of the choice shown at position k. */
-export interface PaperX { id: string; pool: 'A' | 'B'; part: number; title: string; scenario: string; choices: string[]; items: string[]; fr?: { title: string; scenario: string; choices: string[]; items: string[] }; order?: number[] }
-export const EX_POOLS: ('A' | 'B')[] = ['A', 'B'];
+export interface PaperX { id: string; pool: ExPool; part: number; title: string; scenario: string; choices: string[]; items: string[]; fr?: { title: string; scenario: string; choices: string[]; items: string[] }; order?: number[] }
+export const EX_POOLS: ExPool[] = ['A', 'B', 'W'];
+/** Which pools a final paper draws: 'AB' = two drop-down exercises, 'AW' = one drop-down (P1, P4, P5) + one written (P6). */
+export type ExMode = 'AB' | 'AW';
+export const poolsOf = (s?: ExamSettings): ExPool[] => (s?.exMode === 'AW' ? ['A', 'W'] : ['A', 'B']);
+/** Key of a written answer in attempts.answers. */
+export const writtenKey = (xid: string) => `${xid}_text`;
+const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Proposed points per criterion (1 = met, 0 = not found) for a written answer. */
+export const proposeCriteria = (text: string, criteria: ExCriterion[]) => { const t = norm(text ?? ''); return criteria.map((c) => (t.trim() && c.any.some((w) => t.includes(norm(w))) ? 1 : 0)); };
 /** Points of the QCM, Exercise A and Exercise B when the final exam has exercises (total 20). */
 export const DEFAULT_POINTS = [12, 4, 4];
 /** Answer key of item i of an exercise in attempts.answers and results.details. */
@@ -34,12 +46,13 @@ export interface PaperQ { id: string; part: number; stem: string; options: strin
 /** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
 export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[] }
 /** n: attempt number (missing = 1). */
-export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
+export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number | string>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
 /** ex: the exercise id, for exercise items (id = exKey(ex, i)). */
 export interface ResultDetail { id: string; mine: number; correct: number; why: string; whyFr?: string; source: string; ex?: string }
 /** One section of a QCM + exercises paper: id 'qcm' or the exercise id. */
-export interface ResultPart { id: string; correct: number; total: number; points: number; score: number }
-export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number; parts?: ResultPart[] }
+/** Written parts: marks[] per criterion (proposed until the professor reviews), pending until then. */
+export interface ResultPart { id: string; correct: number; total: number; points: number; score: number; written?: boolean; text?: string; marks?: number[]; proposed?: number[]; pending?: boolean; crit?: { label: string; ideas: string; fr?: { label: string; ideas: string } }[] }
+export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number; parts?: ResultPart[]; pending?: boolean }
 /** Settings the professor changes in the console. Missing values fall back to the course defaults. */
 export interface ExamSettings {
   perPart?: number[]; minutes?: number; passMark?: number; maxAttempts?: number;
@@ -48,7 +61,7 @@ export interface ExamSettings {
   /** Participants who did not pass start their next attempt themselves, up to maxAttempts. */
   selfRetake?: boolean;
   /** Final exam: add one exercise from pool A and one from pool B after the QCM. points = [QCM, A, B]. */
-  exercises?: boolean; points?: number[];
+  exercises?: boolean; points?: number[]; exMode?: ExMode;
 }
 export interface ExamState extends ExamSettings { open?: boolean; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
 export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
@@ -155,9 +168,10 @@ export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: Exa
 
 /** One exercise per pool, drawn at random; choices shuffled when answer order is shuffled. Items keep their order. */
 export function drawExercises(exs: ExBank[], s?: ExamSettings): PaperX[] {
-  return EX_POOLS.flatMap((pool) => {
+  return poolsOf(s).flatMap((pool): PaperX[] => {
     const x = shuffle(exs.filter((e) => e.pool === pool))[0];
     if (!x) return [];
+    if (pool === 'W') return [{ id: x.id, pool, part: x.part, title: x.title, scenario: x.scenario, choices: [], items: [], ...(x.fr ? { fr: { title: x.fr.title, scenario: x.fr.scenario, choices: [], items: [] } } : {}) }];
     const order = s?.shuffleOptions ? shuffle(x.choices.map((_, k) => k)) : null;
     const re = (xs: string[]) => (order ? order.map((k) => xs[k]) : xs);
     return [{ id: x.id, pool, part: x.part, title: x.title, scenario: x.scenario, choices: re(x.choices), items: x.items.map((i) => i.text),
@@ -210,7 +224,7 @@ export async function selfRetake(a: Attempt, r: Result) {
 
 export const startAttempt = (uid: string, examId: ExamId) =>
   setDoc(doc(db, 'attempts', `${uid}__${examId}`), { uid, examId, answers: {}, status: 'started', startedAt: serverTimestamp(), updatedAt: serverTimestamp() });
-export const saveAnswer = (uid: string, examId: ExamId, qid: string, v: number) =>
+export const saveAnswer = (uid: string, examId: ExamId, qid: string, v: number | string) =>
   updateDoc(doc(db, 'attempts', `${uid}__${examId}`), { [`answers.${qid}`]: v, updatedAt: serverTimestamp() });
 export const submitAttempt = (uid: string, examId: ExamId) =>
   updateDoc(doc(db, 'attempts', `${uid}__${examId}`), { status: 'submitted', submittedAt: serverTimestamp(), updatedAt: serverTimestamp() });
@@ -244,7 +258,8 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     const ended = a.status === 'submitted' || (a.startedAt && now > a.startedAt.toMillis() + p.minutes * 60000);
     if (!ended) continue;
     // Answers are kept in paper order: with shuffled options, the correct position is where the bank's correct option was placed.
-    const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: a.answers?.[q.id] ?? -1, correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
+    const num = (k: string) => { const v = a.answers?.[k]; return typeof v === 'number' ? v : -1; };
+    const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: num(q.id), correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
     const ok = (ds: ResultDetail[]) => ds.filter((d) => d.mine === d.correct).length;
     let score = Math.round((ok(details) / Math.max(1, details.length)) * 200) / 10;
     let parts: ResultPart[] | null = null;
@@ -253,19 +268,43 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
       const pts = p.points?.length === 3 ? p.points : DEFAULT_POINTS;
       const xs = p.exercises.map((x) => { const k = xkey.get(x.id); return x.items.map((_, i): ResultDetail => {
         const c = k ? (x.order ? x.order.indexOf(k.items[i].correct) : k.items[i].correct) : -1;
-        return { id: exKey(x.id, i), ex: x.id, mine: a.answers?.[exKey(x.id, i)] ?? -1, correct: c, why: k?.items[i].why ?? '', ...(k?.fr ? { whyFr: k.fr.items[i]?.why } : {}), source: k ? `P${k.part}` : '' }; }); });
+        return { id: exKey(x.id, i), ex: x.id, mine: num(exKey(x.id, i)), correct: c, why: k?.items[i].why ?? '', ...(k?.fr ? { whyFr: k.fr.items[i]?.why } : {}), source: k ? `P${k.part}` : '' }; }); });
       const sec = (id: string, ds: ResultDetail[], points: number): ResultPart => ({ id, correct: ok(ds), total: ds.length, points, score: Math.round((ok(ds) / Math.max(1, ds.length)) * points * 100) / 100 });
-      parts = [sec('qcm', details, pts[0]), ...p.exercises.map((x, k) => sec(x.id, xs[k], pts[x.pool === 'A' ? 1 : 2] ?? 0))];
+      parts = [sec('qcm', details, pts[0]), ...p.exercises.map((x, k): ResultPart => {
+        if (x.pool !== 'W') return sec(x.id, xs[k], pts[k + 1] ?? 0);
+        // Written answer: a proposed mark from the grid, final once the professor reviews it.
+        const kx = xkey.get(x.id);
+        const crit = kx?.criteria ?? [];
+        const text = String(a.answers?.[writtenKey(x.id)] ?? '');
+        const prop = proposeCriteria(text, crit);
+        return { ...writtenScore(prop, crit.length, pts[k + 1] ?? 0), id: x.id, written: true, text, marks: prop, proposed: prop, pending: true,
+          crit: crit.map((c, i) => ({ label: c.label, ideas: c.ideas, ...(kx?.fr?.criteria?.[i] ? { fr: kx.fr.criteria[i] } : {}) })) };
+      })];
       details.push(...xs.flat());
       score = Math.round(parts.reduce((t, x) => t + x.score, 0) * 100) / 100;
     }
     const correct = ok(details);
-    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, ...(parts ? { parts } : { parts: deleteField() }), passed: score >= pass, passMark: pass, n: a.n ?? 1, released: release, markedAt: serverTimestamp() }, { merge: true });
+    const pending = !!parts?.some((x) => x.pending);
+    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, ...(parts ? { parts } : { parts: deleteField() }), pending, passed: !pending && score >= pass, passMark: pass, n: a.n ?? 1, released: release && !pending, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
+  // A result with a written part waiting for review is never released automatically.
   if (release && n) batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
   if (n) await batch.commit();
   return n;
+}
+
+/** Score of a written part from its criterion marks (each criterion = points / number of criteria). */
+export function writtenScore(marks: number[], n: number, points: number) {
+  const got = marks.reduce((t, m) => t + m, 0);
+  return { correct: got, total: n, points, score: Math.round((got / Math.max(1, n)) * points * 100) / 100 };
+}
+/** Professor: confirms (or changes) the marks of a written part; the total and pass/fail are computed again. */
+export async function reviewWritten(r: Result, xid: string, marks: number[]) {
+  const parts = (r.parts ?? []).map((x) => (x.id === xid ? { ...x, ...writtenScore(marks, x.total, x.points), marks, pending: false } : x));
+  const score = Math.round(parts.reduce((t, x) => t + x.score, 0) * 100) / 100;
+  const pending = parts.some((x) => x.pending);
+  await logged(updateDoc(doc(db, 'results', r.id), { parts, score, pending, passed: score >= (r.passMark ?? 10) }), 'exam written review', { uid: r.uid, details: `${xid} · ${marks.join('')}` });
 }
 
 export async function releaseResults(examId: ExamId, ids: string[], released: boolean) {
@@ -298,13 +337,17 @@ export function checkImport(x: unknown): ImportFile {
   const f = x as ImportFile;
   if (!f || f.format !== 'cdo-import' || !Array.isArray(f.bank) || typeof f.activityKeys !== 'object') throw new Error('not a CDO import file');
   for (const q of f.bank) if (!/^P\d-\d\d$/.test(q.id) || q.options?.length !== 4 || !(q.correct >= 0 && q.correct <= 3)) throw new Error('bad question ' + q.id);
-  for (const x of f.exercises ?? []) if (!/^X[AB]\d+$/.test(x.id) || !EX_POOLS.includes(x.pool) || !x.choices?.length || !x.items?.length || x.items.some((i) => !(i.correct >= 0 && i.correct < x.choices.length))) throw new Error('bad exercise ' + x.id);
+  for (const x of f.exercises ?? []) {
+    const ok = x.pool === 'W' ? /^XW\d+$/.test(x.id) && !!x.criteria?.length && x.criteria.every((c) => Array.isArray(c.any))
+      : /^X[AB]\d+$/.test(x.id) && EX_POOLS.includes(x.pool) && !!x.choices?.length && !!x.items?.length && x.items.every((i) => i.correct >= 0 && i.correct < x.choices.length);
+    if (!ok) throw new Error('bad exercise ' + x.id);
+  }
   return f;
 }
 export async function runImport(f: ImportFile) {
   const batch = writeBatch(db);
   for (const q of f.bank) batch.set(doc(db, 'bank', q.id), { part: q.part, tag: q.tag, stem: q.stem, options: q.options, correct: q.correct, why: q.why, source: q.source, ...(q.fr ? { fr: q.fr } : {}) });
-  for (const x of f.exercises ?? []) batch.set(doc(db, 'bank', x.id), { kind: 'exercise', pool: x.pool, part: x.part, title: x.title, scenario: x.scenario, choices: x.choices, items: x.items, ...(x.fr ? { fr: x.fr } : {}) });
+  for (const x of f.exercises ?? []) batch.set(doc(db, 'bank', x.id), { kind: 'exercise', pool: x.pool, part: x.part, title: x.title, scenario: x.scenario, choices: x.choices ?? [], items: x.items ?? [], ...(x.criteria ? { criteria: x.criteria } : {}), ...(x.fr ? { fr: x.fr } : {}) });
   for (const [aid, k] of Object.entries(f.activityKeys)) batch.set(doc(db, 'keys', aid), { items: k.items, notes: k.notes ?? { en: '' } }, { merge: true });
   await batch.commit();
   return { questions: f.bank.length, exercises: f.exercises?.length ?? 0, activities: Object.keys(f.activityKeys).length };
@@ -321,7 +364,7 @@ export async function autoRelease(examId: ExamId, st: ExamState, memberIds: stri
   const mine = (x: { uid: string }) => memberIds.includes(x.uid);
   const toMark = attempts.filter(mine).filter((a) => !results.some((r) => r.id === a.id));
   const marked = await markAll(bank, toMark, papers, examId, course, st, true, Date.now(), exs);
-  const unreleased = results.filter(mine).filter((r) => !r.released).map((r) => r.id);
+  const unreleased = results.filter(mine).filter((r) => !r.released && !r.pending).map((r) => r.id);
   if (unreleased.length) await releaseResults(examId, unreleased, true);
   await setDoc(doc(db, 'config', 'exam'), { [examId]: { resultsDone: st.resultsAt } }, { merge: true });
   await logged(Promise.resolve(), 'exam results date', { details: `${examId} · ${marked} marked · ${marked + unreleased.length} released` });

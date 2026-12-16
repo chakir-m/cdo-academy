@@ -53,7 +53,7 @@ export function PaperExamPage() {
   const generate = () => {
     const vs = Array.from({ length: nVar }, (_, i) => {
       const questions = drawPaper(bank, examId, c, { ...st, perPart: per, shuffleQuestions: shuffleQ, shuffleOptions: shuffleO });
-      const xs = exOn ? drawExercises(exs, { shuffleOptions: shuffleO }) : [];
+      const xs = exOn ? drawExercises(exs, { shuffleOptions: shuffleO, exMode: st?.exMode }) : [];
       return { code: LETTERS[i], questions, key: questions.map((q) => correctLetter(q, byId)), xs, xkey: xs.map((x) => exLetters(x, exById)), ...(exOn ? { points: pointsOf(st) } : {}) };
     });
     setVariants(vs);
@@ -106,7 +106,7 @@ export function PaperExamPage() {
       </div>
 
       {variants.map((v) => <PaperSheet key={`p${v.code}`} v={v} examId={examId} course={c} cohort={cohort} minutes={mins} />)}
-      {variants.map((v) => <KeySheet key={`k${v.code}`} v={v} examId={examId} course={c} cohort={cohort} date={today} />)}
+      {variants.map((v) => <KeySheet key={`k${v.code}`} v={v} examId={examId} course={c} cohort={cohort} date={today} exById={exById} />)}
     </div>
   );
 }
@@ -131,7 +131,7 @@ function PaperSheet({ v, examId, course, cohort, minutes }: { v: Variant; examId
         {['Full name', 'Date', 'Signature'].map((k) => <div key={k} className="flex items-end gap-2"><span className="w-24 shrink-0 text-stone-700">{k}</span><span className="h-6 flex-1 border-b border-stone-500" /></div>)}
       </section>
       <div className="mt-4 rounded border border-stone-400 bg-stone-50 p-3 text-[9.5pt]">
-        <b>Instructions.</b> One correct answer per question: circle it or mark it with an X.{v.xs.length > 0 && <> In the exercises, write the letter of your choice on the line after each item.</>} {examId === 'diagnostic' && <>This diagnostic is not graded: it shows your starting level.</>}
+        <b>Instructions.</b> One correct answer per question: circle it or mark it with an X.{v.xs.length > 0 && <> {v.xs.some((x) => x.pool !== 'W') && <> In the exercise with lettered choices, write the letter of your choice on the line after each item.</>}{v.xs.some((x) => x.pool === 'W') && <> Answer the written exercise on the lines provided.</>}</>} {examId === 'diagnostic' && <>This diagnostic is not graded: it shows your starting level.</>}
       </div>
       <ol className="mt-4 space-y-3">{v.questions.map((q, i) => (
         <li key={q.id} className="break-inside-avoid">
@@ -140,14 +140,15 @@ function PaperSheet({ v, examId, course, cohort, minutes }: { v: Variant; examId
         </li>))}</ol>
       {v.xs.map((x, k) => (
         <section key={x.id} className="mt-6 break-inside-avoid" data-paper-exercise>
-          <h2 className="border-b border-stone-500 pb-1 text-[11pt] font-semibold">Exercise {k + 1} · {x.title}{v.points && <span className="font-normal text-stone-600"> ({v.points[x.pool === 'A' ? 1 : 2]} points)</span>}</h2>
+          <h2 className="border-b border-stone-500 pb-1 text-[11pt] font-semibold">Exercise {k + 1} · {x.title}{v.points && <span className="font-normal text-stone-600"> ({v.points[k + 1]} points)</span>}</h2>
           <p className="mt-1.5">{x.scenario}</p>
+          {x.pool === 'W' ? <div className="mt-3 space-y-[7mm]">{Array.from({ length: 14 }, (_, i) => <div key={i} className="border-b border-stone-400" />)}</div> : <>
           <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-0.5 rounded border border-stone-400 p-2 text-[9.5pt]">{x.choices.map((c, j) => <div key={j}><b className="mr-1.5">{LETTERS[j]}</b>{c}</div>)}</div>
-          <ol className="mt-2 space-y-1.5">{x.items.map((it, i) => <li key={i} className="flex items-end gap-2"><span className="w-6 shrink-0 font-semibold">{i + 1}.</span><span className="flex-1">{it}</span><span className="shrink-0 whitespace-nowrap">Answer: ____</span></li>)}</ol>
+          <ol className="mt-2 space-y-1.5">{x.items.map((it, i) => <li key={i} className="flex items-end gap-2"><span className="w-6 shrink-0 font-semibold">{i + 1}.</span><span className="flex-1">{it}</span><span className="shrink-0 whitespace-nowrap">Answer: ____</span></li>)}</ol></>}
         </section>))}
       <div className="mt-6 flex flex-wrap justify-end gap-4 break-inside-avoid text-[10pt]">{v.points ? <>
         <div className="rounded border border-stone-900 px-3 py-2">QCM: ______ / {v.points[0]}</div>
-        {v.xs.map((x, k) => <div key={x.id} className="rounded border border-stone-900 px-3 py-2">Exercise {k + 1}: ______ / {v.points![x.pool === 'A' ? 1 : 2]}</div>)}
+        {v.xs.map((x, k) => <div key={x.id} className="rounded border border-stone-900 px-3 py-2">Exercise {k + 1}: ______ / {v.points![k + 1]}</div>)}
         <div className="rounded border border-stone-900 px-3 py-2">Score: ______ / 20</div></> : <>
         <div className="rounded border border-stone-900 px-3 py-2">Correct: ______ / {n}</div>{examId === 'final' && <div className="rounded border border-stone-900 px-3 py-2">Score: ______ / 20</div>}</>}</div>
       <footer className="mt-6 border-t border-stone-300 pt-2 text-[8pt] text-stone-500">Confidential</footer>
@@ -155,7 +156,7 @@ function PaperSheet({ v, examId, course, cohort, minutes }: { v: Variant; examId
   );
 }
 
-function KeySheet({ v, examId, course, cohort, date }: { v: Variant; examId: ExamId; course: string; cohort: string; date: string }) {
+function KeySheet({ v, examId, course, cohort, date, exById }: { v: Variant; examId: ExamId; course: string; cohort: string; date: string; exById: Map<string, ExBank> }) {
   const n = v.questions.length;
   return (
     <article className="exam-report key-sheet mx-auto mb-8 max-w-[210mm] bg-white px-[16mm] py-[14mm] text-[10pt] leading-snug shadow-lg print:mb-0 print:max-w-none print:p-0 print:shadow-none" data-key={v.code}>
@@ -170,8 +171,9 @@ function KeySheet({ v, examId, course, cohort, date }: { v: Variant; examId: Exa
       {v.xs.map((x, k) => (
         <div key={x.id} className="mt-3 break-inside-avoid" data-key-exercise>
           <div className="font-semibold">Exercise {k + 1} · {x.title} <span className="font-normal text-stone-600">({x.id})</span></div>
+          {x.pool === 'W' ? <ol className="mt-1 list-decimal pl-5 text-[9pt]">{(exById.get(x.id)?.criteria ?? []).map((c, i) => <li key={i}><b>{c.label}</b> ({v.points ? Math.round((v.points[k + 1] / Math.max(1, exById.get(x.id)?.criteria?.length ?? 1)) * 100) / 100 : 1} pt): {c.ideas}</li>)}</ol> : <>
           <div className="mt-1 rounded border border-stone-900 p-2 font-mono text-[10.5pt] tracking-wide">{v.xkey[k].map((l, i) => `${i + 1}${l}`).join('  ')}</div>
-          <ol className="mt-1 list-decimal pl-5 text-[9pt]">{x.items.map((it, i) => <li key={i}>{it} <b>{v.xkey[k][i]}. {x.choices[LETTERS.indexOf(v.xkey[k][i])]}</b></li>)}</ol>
+          <ol className="mt-1 list-decimal pl-5 text-[9pt]">{x.items.map((it, i) => <li key={i}>{it} <b>{v.xkey[k][i]}. {x.choices[LETTERS.indexOf(v.xkey[k][i])]}</b></li>)}</ol></>}
         </div>))}
       <p className="mt-3 text-[9pt] text-stone-600">{examId === 'final' ? (v.points ? `Score /20 = QCM correct × ${v.points[0]} / ${n} + each exercise's correct items × its points / items (no negative marking). ` : `Score /20 = correct answers × 20 / ${n} (one point per question, no negative marking). `) : 'Not graded. '}Keep this page away from participants.</p>
     </article>

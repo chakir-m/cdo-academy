@@ -90,7 +90,7 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
 
       {pts && <table className="mt-3 w-full border-collapse text-[9.5pt]" data-report-sections>
         <thead><tr className="bg-stone-100"><Th>Section</Th><Th right>Correct</Th><Th right>Points</Th></tr></thead>
-        <tbody>{pts.map((x) => { const e = xs.find((y) => y.id === x.id); return <tr key={x.id}><Td>{x.id === 'qcm' ? 'Multiple-choice questions' : `Exercise ${e?.pool ?? ''} · P${e?.part ?? ''} · ${e?.title ?? x.id}`}</Td><Td right>{x.correct} / {x.total}</Td><Td right>{x.score} / {x.points}</Td></tr>; })}</tbody>
+        <tbody>{pts.map((x) => { const e = xs.find((y) => y.id === x.id); return <tr key={x.id}><Td>{x.id === 'qcm' ? 'Multiple-choice questions' : `${x.written ? 'Written exercise' : `Exercise ${e?.pool ?? ''}`} · P${e?.part ?? ''} · ${e?.title ?? x.id}${x.pending ? ' (proposed, to confirm)' : ''}`}</Td><Td right>{x.correct} / {x.total}</Td><Td right>{x.score} / {x.points}</Td></tr>; })}</tbody>
       </table>}
 
       <h2 className="mt-5 border-b border-stone-400 pb-1 text-[11.5pt] font-semibold">2. Detailed correction</h2>
@@ -107,7 +107,14 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
               <Td center><b>{ok ? '1' : '0'}</b></Td>
             </tr>);
         })}
-        {xs.map((e) => { const ds = r.details.filter((dd) => dd.ex === e.id); return [
+        {xs.map((e) => { const ds = r.details.filter((dd) => dd.ex === e.id); const wp = pts?.find((x) => x.id === e.id && x.written);
+          if (wp) return [
+            <tr key={e.id} className="break-inside-avoid bg-stone-50"><Td>{''}</Td><Td><b>Written exercise · P{e.part} · {e.title}</b><div className="text-stone-700">{e.scenario}</div></Td><Td>{''}</Td><Td>{''}</Td><Td>{''}</Td></tr>,
+            <tr key={`${e.id}-t`} className="break-inside-avoid align-top"><Td>{''}</Td><Td><div className="whitespace-pre-wrap">{wp.text || '—'}</div></Td><Td>{''}</Td><Td>{''}</Td><Td>{''}</Td></tr>,
+            ...(wp.crit ?? []).map((c, k) => (
+              <tr key={`${e.id}-c${k}`} className="break-inside-avoid align-top"><Td>W{k + 1}</Td><Td><span className="font-medium">{c.label}</span> <span className="text-stone-700">{c.ideas}</span></Td><Td center>{''}</Td><Td center>1</Td><Td center><b>{wp.marks?.[k] ?? 0}</b></Td></tr>)),
+            <tr key={`${e.id}-s`} className="break-inside-avoid"><Td>{''}</Td><Td><i>{wp.pending ? 'Proposed mark, not yet confirmed by the examiner' : 'Mark confirmed by the examiner'}: {wp.score} / {wp.points}</i></Td><Td>{''}</Td><Td>{''}</Td><Td>{''}</Td></tr>];
+          return [
           <tr key={e.id} className="break-inside-avoid bg-stone-50"><Td>{''}</Td><Td><b>Exercise {e.pool} · P{e.part} · {e.title}</b><div className="text-stone-700">{e.scenario}</div></Td><Td>{''}</Td><Td>{''}</Td><Td>{''}</Td></tr>,
           ...ds.map((dd, k) => { const ok = dd.mine === dd.correct; return (
             <tr key={dd.id} className="break-inside-avoid align-top">

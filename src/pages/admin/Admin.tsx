@@ -604,13 +604,14 @@ function ExerciseBank() {
   return (
     <section className="mt-8" data-exercise-bank>
       <h2 className="text-lg font-semibold">{pick({ en: 'Final exam exercises', fr: 'Exercices de l’examen final' })}</h2>
-      <p className="mt-1 max-w-read text-sm text-muted">{pick({ en: 'When exercises are on (Exams → Settings), each participant gets one exercise from Pool A (P1, P4, P5) and one from Pool B (P6), drawn at random. Click an exercise to see its correction.', fr: 'Quand les exercices sont activés (Examens → Paramètres), chaque participant reçoit un exercice du groupe A (P1, P4, P5) et un du groupe B (P6), tirés au hasard. Cliquez sur un exercice pour voir sa correction.' })}</p>
+      <p className="mt-1 max-w-read text-sm text-muted">{pick({ en: 'When exercises are on (Exams → Settings), each participant gets one exercise from Pool A (P1, P4, P5) and one from P6: Pool B (drop-down) or Pool W (written answer, marked with the grid), drawn at random. Click an exercise to see its correction.', fr: 'Quand les exercices sont activés (Examens → Paramètres), chaque participant reçoit un exercice du groupe A (P1, P4, P5) et un de P6 : groupe B (liste déroulante) ou groupe W (réponse rédigée, notée avec la grille), tirés au hasard. Cliquez sur un exercice pour voir sa correction.' })}</p>
       <div className="mt-3 space-y-2">{sorted.map((x) => (
         <Card key={x.id} className="p-4 text-sm">
           <button className="flex w-full flex-wrap items-baseline gap-2 text-left font-semibold" onClick={() => setOpen(open === x.id ? '' : x.id)} aria-expanded={open === x.id}><span className="font-mono text-muted">{x.id}</span><Chip>{pick({ en: 'Pool', fr: 'Groupe' })} {x.pool} · P{x.part}</Chip>{x.title}</button>
           {open === x.id && <div className="mt-2">
             <p className="text-muted">{x.scenario}</p>
-            <ol className="mt-2 list-decimal space-y-1.5 pl-5">{x.items.map((it, i) => <li key={i}>{it.text}<div className="font-semibold text-ok">{x.choices[it.correct]}</div><div className="text-muted">{it.why}</div></li>)}</ol>
+            {x.pool === 'W' ? <ul className="mt-2 space-y-1.5">{(x.criteria ?? []).map((c, i) => <li key={i}><b>{c.label}</b> (1 pt) <span className="text-muted">{c.ideas}</span><div className="text-xs text-muted">{pick({ en: 'Words looked for', fr: 'Mots recherchés' })}: {c.any.join(', ')}</div></li>)}</ul>
+              : <ol className="mt-2 list-decimal space-y-1.5 pl-5">{x.items.map((it, i) => <li key={i}>{it.text}<div className="font-semibold text-ok">{x.choices[it.correct]}</div><div className="text-muted">{it.why}</div></li>)}</ol>}
           </div>}
         </Card>))}</div>
     </section>

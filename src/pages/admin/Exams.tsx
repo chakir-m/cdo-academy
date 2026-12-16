@@ -10,7 +10,7 @@ import { type Member } from '../../lib/data';
 import { Button, Card, PageHeader, Stat, cx } from '../../components/ui';
 import {
   EXAMS, missingRetakePapers, paperOf, prepareRetakePapers, canStart, certRequirements, setCertCfg, useCertCfg, isRunning, issueCertificate, markAll, maxAttemptsOf, minutesOf, orDelete, passMarkOf, perPartOf, poolPerPart, preparePapers, spread, releaseResults, resetAttempt, revokeCertificate, setExamCfg,
-  useBank, useExercises, pointsOf, DEFAULT_POINTS, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
+  useBank, useExercises, pointsOf, poolsOf, reviewWritten, DEFAULT_POINTS, type ExMode, useMine, useOne, type Attempt, type BankQ, type ExBank, type Certificate, type ExamCfg, type ExamHistory, type ExamId, type ExamState, type Paper, type Result,
 } from '../../lib/exam';
 import type { L10n } from '../../data/types';
 import { useCohort } from './Admin';
@@ -63,7 +63,8 @@ function ExamPanel({ examId, bank, exs, d }: { examId: ExamId; bank: ReturnType<
   const paperIds = new Set(d.papers.filter((p) => p.examId === examId).map((p) => p.id));
   const missing = d.members.filter((m) => !paperIds.has(idOf(m)));
   const resultsHere = d.results.filter((r) => r.examId === examId && d.members.some((m) => m.id === r.uid));
-  const unreleased = resultsHere.filter((r) => !r.released);
+  const unreleased = resultsHere.filter((r) => !r.released && !r.pending);
+  const toReview = resultsHere.filter((r) => r.pending);
   const finished = d.attempts.filter((a) => a.examId === examId && d.members.some((m) => m.id === a.uid)).filter((a) => {
     const p = paperOf(d.papers, a.id, a.n ?? 1);
     return a.status === 'submitted' || (a.startedAt && p && now > a.startedAt.toMillis() + p.minutes * 60000);
@@ -100,7 +101,7 @@ function ExamPanel({ examId, bank, exs, d }: { examId: ExamId; bank: ReturnType<
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-raised/60 px-4 py-3">
         <ClipboardCheck size={18} className="text-accent" />
-        <span className="flex-1 font-semibold">{pick(NAMES[examId])} <span className="font-normal text-muted">· {examId === 'diagnostic' ? `10 questions · ${minutesOf('diagnostic', d.course, st)} min · ${pick({ en: 'not graded', fr: 'non noté' })}` : `${total} questions${withEx ? pick({ en: ` (${pts[0]} pts) + 2 exercises (${pts[1]} + ${pts[2]} pts)`, fr: ` (${pts[0]} pts) + 2 exercices (${pts[1]} + ${pts[2]} pts)` }) : ''} · ${minutesOf('final', d.course, st)} min · ${pick({ en: 'pass mark', fr: 'seuil' })} ${passMarkOf(d.course, st)}/20 · ${pick({ en: `${maxA} attempt(s)`, fr: `${maxA} tentative(s)` })}`}</span></span>
+        <span className="flex-1 font-semibold">{pick(NAMES[examId])} <span className="font-normal text-muted">· {examId === 'diagnostic' ? `10 questions · ${minutesOf('diagnostic', d.course, st)} min · ${pick({ en: 'not graded', fr: 'non noté' })}` : `${total} questions${withEx ? pick(poolsOf(st).includes('W') ? { en: ` (${pts[0]} pts) + 1 exercise (${pts[1]} pts) + 1 written exercise (${pts[2]} pts)`, fr: ` (${pts[0]} pts) + 1 exercice (${pts[1]} pts) + 1 exercice rédigé (${pts[2]} pts)` } : { en: ` (${pts[0]} pts) + 2 exercises (${pts[1]} + ${pts[2]} pts)`, fr: ` (${pts[0]} pts) + 2 exercices (${pts[1]} + ${pts[2]} pts)` }) : ''} · ${minutesOf('final', d.course, st)} min · ${pick({ en: 'pass mark', fr: 'seuil' })} ${passMarkOf(d.course, st)}/20 · ${pick({ en: `${maxA} attempt(s)`, fr: `${maxA} tentative(s)` })}`}</span></span>
         <span className={cx('rounded-full px-2 py-0.5 text-xs font-semibold', open ? 'bg-ok/15 text-ok' : running ? 'bg-warn/15 text-warn' : 'bg-raised text-muted')}>{open ? pick({ en: 'open', fr: 'ouvert' }) : running ? pick({ en: 'closed to new starts', fr: 'fermé aux nouveaux départs' }) : pick({ en: 'closed', fr: 'fermé' })}</span>
         <Button variant="ghost" className="py-1.5" aria-expanded={showSettings} onClick={() => setShowSettings((x) => !x)}><Settings2 size={15} /> {pick({ en: 'Settings', fr: 'Paramètres' })}</Button>
         <Button variant={open ? 'secondary' : 'primary'} className="py-1.5" onClick={toggle}>{open ? <><Lock size={15} /> {pick({ en: 'Close', fr: 'Fermer' })}</> : <><Unlock size={15} /> {pick({ en: 'Open', fr: 'Ouvrir' })}</>}</Button>
@@ -128,6 +129,7 @@ function ExamPanel({ examId, bank, exs, d }: { examId: ExamId; bank: ReturnType<
           <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
         </div>
+        {toReview.length > 0 && <WrittenReview results={toReview} d={d} exs={exs} onDone={(m) => setMsg(m)} />}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label={pick({ en: 'Papers ready', fr: 'Copies prêtes' })} value={`${d.members.length - missing.length} / ${d.members.length}`} />
           <Stat label={pick({ en: 'Finished', fr: 'Terminées' })} value={finished.length} />
@@ -145,8 +147,8 @@ function ExamPanel({ examId, bank, exs, d }: { examId: ExamId; bank: ReturnType<
                 <tr key={m.id} className="border-t border-line">
                   <td className="px-3 py-2 font-medium">{m.name}{attemptNo(id) > 1 && <span className="ml-2 rounded-full bg-raised px-2 text-xs font-normal text-muted">{pick({ en: `attempt ${attemptNo(id)}`, fr: `tentative ${attemptNo(id)}` })}</span>}</td>
                   <td className="px-3 py-2">{p ? <CheckCircle2 size={16} className="text-ok" /> : <span className="text-muted">—</span>}</td>
-                  <td className="px-3 py-2 text-muted">{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p ? p.questions.length + (p.exercises ?? []).reduce((t, x) => t + x.items.length, 0) : '?'}` : ''}</td>
-                  <td className="px-3 py-2 tabular-nums">{r ? <><b>{r.score}/20</b> <span className="text-xs text-muted">{r.released ? pick({ en: 'released', fr: 'publié' }) : pick({ en: 'not released', fr: 'non publié' })}</span></> : '—'}</td>
+                  <td className="px-3 py-2 text-muted">{st}{a ? ` · ${Object.keys(a.answers ?? {}).length}/${p ? p.questions.length + (p.exercises ?? []).reduce((t, x) => t + (x.pool === 'W' ? 1 : x.items.length), 0) : '?'}` : ''}</td>
+                  <td className="px-3 py-2 tabular-nums">{r ? <><b>{r.score}/20</b> <span className="text-xs text-muted">{r.released ? pick({ en: 'released', fr: 'publié' }) : r.pending ? pick({ en: 'written part to review', fr: 'partie rédigée à relire' }) : pick({ en: 'not released', fr: 'non publié' })}</span></> : '—'}</td>
                   <td className="px-3 py-2 text-right">{r && <Link to={`/report/${examId}/${m.id}`} className="mr-2 inline-flex items-center gap-1 text-xs font-semibold text-accent"><FileText size={14} /> {pick({ en: 'Report', fr: 'Rapport' })}</Link>}{(a || r) && <Button variant="ghost" className="py-1 text-xs" onClick={() => newAttempt(m, id)}><RotateCcw size={14} /> {pick({ en: 'New attempt', fr: 'Nouvelle tentative' })}</Button>}</td>
                 </tr>);
             })}</tbody>
@@ -173,6 +175,7 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
   const [selfR, setSelfR] = useState(!!st?.selfRetake);
   const [withEx, setWithEx] = useState(!!st?.exercises);
   const [pts, setPts] = useState(pointsOf(st).map(String));
+  const [exMode, setExMode] = useState<ExMode>(st?.exMode ?? 'AB');
   const [opens, setOpens] = useState(toInput(st?.opensAt));
   const [closes, setCloses] = useState(toInput(st?.closesAt));
   const [results, setResults] = useState(toInput(st?.resultsAt));
@@ -189,12 +192,12 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
     if (final && !(pm >= 0 && pm <= 20)) return setErr(pick({ en: 'Pass mark: 0 to 20.', fr: 'Seuil : 0 à 20.' }));
     const pv = pts.map(Number);
     if (final && withEx && (pv.some((x) => !(x >= 0)) || Math.abs(pv.reduce((a, b) => a + b, 0) - 20) > 0.001)) return setErr(pick({ en: 'Points: QCM + Exercise A + Exercise B must make 20.', fr: 'Points : QCM + exercice A + exercice B doivent faire 20.' }));
-    if (final && withEx && !['A', 'B'].every((pool) => exs.some((x) => x.pool === pool))) return setErr(pick({ en: 'No exercises in the database yet: import the latest private file in Settings first.', fr: 'Pas encore d’exercices dans la base : importez d’abord le dernier fichier privé dans Paramètres.' }));
+    if (final && withEx && !(exMode === 'AW' ? ['A', 'W'] : ['A', 'B']).every((pool) => exs.some((x) => x.pool === pool))) return setErr(pick({ en: 'No exercises in the database yet: import the latest private file in Settings first.', fr: 'Pas encore d’exercices dans la base : importez d’abord le dernier fichier privé dans Paramètres.' }));
     if (opens && closes && new Date(closes) <= new Date(opens)) return setErr(pick({ en: 'The closing date must come after the opening date.', fr: 'La date de fermeture doit suivre la date d’ouverture.' }));
     const patch: Record<string, unknown> = {
       minutes: m, shuffleQuestions: shQ, shuffleOptions: shO,
       opensAt: orDelete(fromInput(opens)), closesAt: orDelete(fromInput(closes)), resultsAt: orDelete(fromInput(results)),
-      ...(final ? { perPart: nums, passMark: pm, maxAttempts: ma, selfRetake: ma > 1 && selfR, exercises: withEx, points: withEx ? pv : orDelete(null) } : {}),
+      ...(final ? { perPart: nums, passMark: pm, maxAttempts: ma, selfRetake: ma > 1 && selfR, exercises: withEx, points: withEx ? pv : orDelete(null), exMode: withEx ? exMode : orDelete(null) } : {}),
     };
     try { await setExamCfg({ [examId]: patch }); onSaved(pick({ en: 'Settings saved', fr: 'Paramètres enregistrés' })); } catch (e) { setErr(errText(e)); }
   };
@@ -212,6 +215,11 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
       </div>}
       {final && <div className="space-y-2" data-ex-settings>
         {check(withEx, setWithEx, { en: 'Add two exercises after the QCM: one from P1, P4 or P5 and one from P6, drawn at random for each participant', fr: 'Ajouter deux exercices après le QCM : un de P1, P4 ou P5 et un de P6, tirés au hasard pour chaque participant' })}
+        {withEx && <div className="flex flex-wrap gap-x-5 gap-y-1 pl-6 text-sm" role="radiogroup" aria-label="second exercise">
+          <span className="text-muted">{pick({ en: 'Exercise B (P6):', fr: 'Exercice B (P6) :' })}</span>
+          {([['AB', { en: 'drop-down list, marked automatically', fr: 'liste déroulante, corrigé automatiquement' }], ['AW', { en: 'written answer, mark proposed then confirmed by you', fr: 'réponse rédigée, note proposée puis confirmée par vous' }]] as [ExMode, L10n][]).map(([v, l]) => (
+            <label key={v} className="flex items-center gap-2"><input type="radio" name={`exmode-${examId}`} value={v} checked={exMode === v} onChange={() => setExMode(v)} className="accent-[rgb(var(--accent))]" /> {pick(l)}</label>))}
+        </div>}
         {withEx && <div className="flex flex-wrap items-end gap-3 pl-6">
           {[{ en: 'QCM points', fr: 'Points du QCM' }, { en: 'Exercise A points', fr: 'Points exercice A' }, { en: 'Exercise B points', fr: 'Points exercice B' }].map((l, i) => (
             <label key={i} className="flex flex-col text-xs text-muted">{pick(l)}<input aria-label={l.en} type="number" min={0} max={20} step={0.5} value={pts[i]} onChange={(e) => setPts((p) => p.map((x, j) => (j === i ? e.target.value : x)))} className={cx(field, 'w-24 text-ink')} /></label>))}
@@ -238,6 +246,44 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
         fr: 'Le nombre de questions, la durée et le mélange s’appliquent aux copies préparées à partir de maintenant. Avec plus d’une tentative, cliquez sur « Préparer les copies de rattrapage » pour que chaque tentative ait sa propre copie, tirée à l’avance. Le seuil s’applique au moment de la correction. Les participants ayant commencé avant la fermeture gardent tout leur temps. À la date des résultats, les copies terminées sont corrigées et les résultats publiés automatiquement dès que cette console est ouverte (à partir de cette heure).' })}</p>
       <div className="flex items-center gap-3"><Button onClick={() => void save()}>{pick({ en: 'Save settings', fr: 'Enregistrer' })}</Button>{err && <span role="alert" className="text-sm text-red-600">{err}</span>}</div>
     </div>
+  );
+}
+
+/** Written answers waiting for the professor: the platform's proposed marks per criterion, kept or changed, then confirmed. */
+function WrittenReview({ results, d, exs, onDone }: { results: Result[]; d: ReturnType<typeof useExamData>; exs: ExBank[]; onDone: (m: string) => void }) {
+  const { pick } = useI18n();
+  return (
+    <div className="rounded-lg border border-warn/50 bg-warn/5 p-3" data-written-review>
+      <div className="font-semibold">{pick({ en: `Written answers to review (${results.length})`, fr: `Réponses rédigées à relire (${results.length})` })}</div>
+      <p className="mt-0.5 text-xs text-muted">{pick({ en: 'The platform proposes a point for each criterion it finds. Read the answer, choose 1, ½ or 0 for each criterion, then confirm. These results can be released once confirmed.', fr: 'La plateforme propose un point pour chaque critère trouvé. Lisez la réponse, choisissez 1, ½ ou 0 pour chaque critère, puis confirmez. Ces résultats pourront être publiés une fois confirmés.' })}</p>
+      <div className="mt-3 space-y-3">{results.map((r) => r.parts?.filter((x) => x.written && x.pending).map((x) => (
+        <ReviewCard key={`${r.id}-${x.id}`} r={r} part={x} name={d.members.find((m) => m.id === r.uid)?.name ?? r.uid} title={exs.find((e) => e.id === x.id)?.title ?? x.id} onDone={onDone} />)))}</div>
+    </div>
+  );
+}
+
+function ReviewCard({ r, part, name, title, onDone }: { r: Result; part: NonNullable<Result['parts']>[number]; name: string; title: string; onDone: (m: string) => void }) {
+  const { pick } = useI18n();
+  const [marks, setMarks] = useState<number[]>(part.marks ?? part.proposed ?? []);
+  const [busy, setBusy] = useState(false);
+  const n = part.total || 1;
+  const score = Math.round((marks.reduce((t, m) => t + m, 0) / n) * part.points * 100) / 100;
+  const proposed = Math.round(((part.proposed ?? []).reduce((t, m) => t + m, 0) / n) * part.points * 100) / 100;
+  const confirm = async () => { setBusy(true); try { await reviewWritten(r, part.id, marks); onDone(pick({ en: `${name}: written mark confirmed`, fr: `${name} : note de l’exercice rédigé confirmée` })); } catch (e) { onDone(errText(e)); } finally { setBusy(false); } };
+  return (
+    <Card className="p-4 text-sm" data-review={r.id}>
+      <div className="flex flex-wrap items-baseline gap-2"><b>{name}</b><span className="text-muted">· {part.id} {title}</span></div>
+      <div className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-3">{part.text || <i className="text-muted">{pick({ en: 'No answer', fr: 'Pas de réponse' })}</i>}</div>
+      <ul className="mt-3 space-y-2">{(part.crit ?? []).map((c, k) => (
+        <li key={k} className="flex flex-wrap items-start gap-2">
+          <select aria-label={`criterion ${k + 1}`} value={marks[k] ?? 0} onChange={(e) => setMarks((m) => m.map((v, j) => (j === k ? Number(e.target.value) : v)))} className="rounded border border-line bg-bg px-1.5 py-1">
+            {[1, 0.5, 0].map((v) => <option key={v} value={v}>{v === 0.5 ? '½' : v}</option>)}</select>
+          <div className="min-w-0 flex-1"><b>{c.label}</b>{(part.proposed?.[k] ?? 0) > 0 && <span className="ml-2 text-xs text-ok">{pick({ en: 'found', fr: 'trouvé' })}</span>}<div className="text-muted">{c.ideas}</div></div></li>))}</ul>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <span>{pick({ en: 'Proposed', fr: 'Proposé' })}: {proposed} / {part.points} · <b>{pick({ en: 'Your mark', fr: 'Votre note' })}: {score} / {part.points}</b></span>
+        <Button className="py-1.5" disabled={busy} onClick={() => void confirm()}>{pick({ en: 'Confirm mark', fr: 'Confirmer la note' })}</Button>
+      </div>
+    </Card>
   );
 }
 
