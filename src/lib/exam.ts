@@ -204,7 +204,8 @@ export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: Exa
     const pool = bank.filter((q) => !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true));
     picked = perPartOf(course, s).flatMap((n, i) => shuffle(pool.filter((q) => q.part === i + 1)).slice(0, n).sort((a, b) => a.id.localeCompare(b.id)));
   }
-  return (s?.shuffleQuestions ? shuffle(picked) : picked).map(strip);
+  // A paper with questions the professor chose keeps their order (by Part), so every copy shows the same questions in the same place.
+  return (s?.shuffleQuestions && !chosen?.length ? shuffle(picked) : picked).map(strip);
 }
 
 /** One exercise per pool, drawn at random; choices shuffled when answer order is shuffled. Items keep their order. */
