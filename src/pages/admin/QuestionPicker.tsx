@@ -37,7 +37,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
   const [err, setErr] = useState('');
   const [level, setLevel] = useState<Level>('standard');
   const [kept, setKept] = useState<string[]>([]);
-  const [showBank, setShowBank] = useState(false);
+  const [showBank, setShowBank] = useState(!initial?.q.length);
   const byId = useMemo(() => new Map(bank.map((b) => [b.id, b])), [bank]);
   // Suggest a whole paper: kept questions stay, the rest is drawn again per Part.
   const suggest = () => {
