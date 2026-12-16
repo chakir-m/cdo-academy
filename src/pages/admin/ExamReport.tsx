@@ -48,6 +48,10 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
     return { id: mod.id, title: mod.title.en, n: ds.length, ok: ds.filter((dd) => dd.mine === dd.correct).length };
   }).filter((x) => x.n > 0);
   const unanswered = r.details.filter((dd) => dd.mine < 0).length;
+  const qcm = r.details.filter((dd) => !dd.ex);
+  const xs = p.exercises ?? [];
+  const pts = r.parts;
+  const letter = (k: number) => String.fromCharCode(65 + k);
   const start = a?.startedAt?.toMillis(); const end = a?.submittedAt?.toMillis() ?? (start ? start + p.minutes * 60000 : undefined);
   const used = start && end ? Math.min(p.minutes, Math.max(1, Math.round((end - start) / 60000))) : undefined;
   const ref = `${final ? 'FE' : 'DG'}-${r.id.slice(0, 6).toUpperCase()}`;
@@ -62,7 +66,7 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
       </header>
 
       <h1 className="mt-5 text-center text-[16pt] font-semibold tracking-wide">{final ? 'FINAL EXAMINATION REPORT' : 'DIAGNOSTIC ASSESSMENT REPORT'}</h1>
-      <p className="text-center text-[9.5pt] text-stone-600">{final ? `Multiple-choice examination · ${r.total} questions · ${p.minutes} minutes · pass mark ${pass}/20` : `Monday diagnostic · ${r.total} questions · ${p.minutes} minutes · formative, not graded`}</p>
+      <p className="text-center text-[9.5pt] text-stone-600">{final ? (xs.length && pts ? `Multiple-choice questions (${qcm.length}, ${pts[0]?.points} points) and ${xs.length} exercises (${pts.slice(1).map((x) => x.points).join(' + ')} points) · ${p.minutes} minutes · pass mark ${pass}/20` : `Multiple-choice examination · ${r.total} questions · ${p.minutes} minutes · pass mark ${pass}/20`) : `Monday diagnostic · ${r.total} questions · ${p.minutes} minutes · formative, not graded`}</p>
 
       <section className="mt-5 grid grid-cols-2 gap-x-8 gap-y-1 text-[10pt]">
         <Row k="Candidate" v={m.name} /><Row k="Organisation" v={m.organisation || '—'} />
@@ -76,7 +80,7 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
         <Box k="Unanswered" v={String(unanswered)} />
         <Box k={final ? 'Decision' : 'Starting level'} v={final ? (r.passed ? 'PASSED' : 'NOT PASSED') : level(r.score)} />
       </section>
-      <p className="mt-1 text-[9pt] text-stone-600">{final ? `Mention: ${mention(r.score)}. ` : 'Starting level: Beginner < 8 ≤ Basic < 12 ≤ Intermediate < 16 ≤ Advanced. '}Score = correct answers / questions × 20, one point per question, no negative marking.</p>
+      <p className="mt-1 text-[9pt] text-stone-600">{final ? `Mention: ${mention(r.score)}. ` : 'Starting level: Beginner < 8 ≤ Basic < 12 ≤ Intermediate < 16 ≤ Advanced. '}{pts ? `Score = QCM correct / ${qcm.length} × ${pts[0]?.points} + each exercise's correct items / items × its points, no negative marking.` : 'Score = correct answers / questions × 20, one point per question, no negative marking.'}</p>
 
       <h2 className="mt-5 border-b border-stone-400 pb-1 text-[11.5pt] font-semibold">1. Results by Part</h2>
       <table className="mt-2 w-full border-collapse text-[9.5pt]">
@@ -84,10 +88,15 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
         <tbody>{parts.map((x) => <tr key={x.id}><Td>{x.id}</Td><Td>{x.title}</Td><Td right>{x.ok} / {x.n}</Td><Td right>{Math.round((x.ok / x.n) * 100)}%</Td></tr>)}</tbody>
       </table>
 
+      {pts && <table className="mt-3 w-full border-collapse text-[9.5pt]" data-report-sections>
+        <thead><tr className="bg-stone-100"><Th>Section</Th><Th right>Correct</Th><Th right>Points</Th></tr></thead>
+        <tbody>{pts.map((x) => { const e = xs.find((y) => y.id === x.id); return <tr key={x.id}><Td>{x.id === 'qcm' ? 'Multiple-choice questions' : `Exercise ${e?.pool ?? ''} · P${e?.part ?? ''} · ${e?.title ?? x.id}`}</Td><Td right>{x.correct} / {x.total}</Td><Td right>{x.score} / {x.points}</Td></tr>; })}</tbody>
+      </table>}
+
       <h2 className="mt-5 border-b border-stone-400 pb-1 text-[11.5pt] font-semibold">2. Detailed correction</h2>
       <table className="mt-2 w-full border-collapse text-[9pt]">
         <thead><tr className="bg-stone-100"><Th>#</Th><Th>Question and explanation</Th><Th>Answer</Th><Th>Key</Th><Th>Mark</Th></tr></thead>
-        <tbody>{r.details.map((dd, i) => {
+        <tbody>{qcm.map((dd, i) => {
           const x = q.get(dd.id); const ok = dd.mine === dd.correct;
           return (
             <tr key={dd.id} className="break-inside-avoid align-top">
@@ -98,6 +107,16 @@ function Report({ r, m, p, a, cohort, course }: { r: Result; m: Member; p: Paper
               <Td center><b>{ok ? '1' : '0'}</b></Td>
             </tr>);
         })}
+        {xs.map((e) => { const ds = r.details.filter((dd) => dd.ex === e.id); return [
+          <tr key={e.id} className="break-inside-avoid bg-stone-50"><Td>{''}</Td><Td><b>Exercise {e.pool} · P{e.part} · {e.title}</b><div className="text-stone-700">{e.scenario}</div></Td><Td>{''}</Td><Td>{''}</Td><Td>{''}</Td></tr>,
+          ...ds.map((dd, k) => { const ok = dd.mine === dd.correct; return (
+            <tr key={dd.id} className="break-inside-avoid align-top">
+              <Td>{e.pool}{k + 1}</Td>
+              <Td><div className="font-medium">{e.items[k]}</div>
+                <div className="mt-0.5 text-stone-700">{dd.mine >= 0 && <>Candidate: {e.choices[dd.mine]}<br /></>}{!ok && <>Correct: {e.choices[dd.correct]}<br /></>}<i>{dd.why}</i> <span className="whitespace-nowrap text-stone-500">[{e.id}]</span></div></Td>
+              <Td center>{dd.mine >= 0 ? letter(dd.mine) : '—'}</Td><Td center>{letter(dd.correct)}</Td>
+              <Td center><b>{ok ? '1' : '0'}</b></Td>
+            </tr>); })]; })}
         <tr className="break-inside-avoid bg-stone-100 font-semibold"><Td>{''}</Td><Td>Total</Td><Td>{''}</Td><Td>{''}</Td><Td center>{r.correct}/{r.total}</Td></tr></tbody>
       </table>
 

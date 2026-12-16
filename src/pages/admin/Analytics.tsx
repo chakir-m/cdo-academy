@@ -55,7 +55,7 @@ export function AdminAnalytics() {
   const parts = modules.map(() => ({ n: 0, ok: 0 }));
   for (const r of finals) {
     const p = paperOf(d.papers, r.id, r.n ?? 1);
-    for (const dd of r.details) {
+    for (const dd of r.details.filter((y) => !y.ex)) {
       const q = p?.questions.find((y) => y.id === dd.id);
       const s = qs.get(dd.id) ?? { n: 0, wrong: 0, blank: 0, picks: [0, 0, 0, 0] };
       s.n++;

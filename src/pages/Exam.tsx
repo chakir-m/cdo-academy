@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { EXAMS, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type Result } from '../lib/exam';
+import { EXAMS, exKey, canStart, maxAttemptsOf, minutesOf, paperId, passMarkOf, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -99,7 +99,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
       <p className="mt-2 text-sm text-muted">{pick(ABOUT[examId])}{examId === 'final' && ` ${pick({ en: `${passMarkOf(s.cfg?.final?.course, st)} / 20 to pass.`, fr: `${passMarkOf(s.cfg?.final?.course, st)} / 20 pour réussir.` })}`}</p>
       {s.open && future(st?.closesAt) && !s.attempt && <p className="mt-1 text-xs text-muted">{pick({ en: `Start before ${when(st?.closesAt)}.`, fr: `À commencer avant ${when(st?.closesAt)}.` })}</p>}
       {future(st?.resultsAt) && <p className="mt-1 text-xs text-muted">{pick({ en: `Results: ${when(st?.resultsAt)}.`, fr: `Résultats : ${when(st?.resultsAt)}.` })}</p>}
-      <div className="mt-3 flex flex-wrap gap-6 text-sm"><span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examId === 'diagnostic' ? 10 : perPartOf(s.cfg?.final?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span><span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
+      <div className="mt-3 flex flex-wrap gap-6 text-sm"><span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examId === 'diagnostic' ? 10 : perPartOf(s.cfg?.final?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span>{(s.paper ? !!s.paper.exercises?.length : examId === 'final' && !!st?.exercises) && <span><b className="text-xl tabular-nums">{s.paper?.exercises?.length ?? 2}</b> {pick({ en: 'exercises', fr: 'exercices' })}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
       <div className="mt-4">{body}</div>
       {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
     </Card>
@@ -107,13 +107,17 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
 }
 
 function ScoreLine({ r, examId }: { r: Result; examId: ExamId }) {
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   return (
-    <div className="flex flex-wrap items-baseline gap-4">
-      <span className="text-3xl font-semibold tabular-nums">{r.score}<span className="text-base text-muted"> {t('outOf20')}</span></span>
-      <span className="text-sm">{t('correctCount', { n: r.correct, total: r.total })}</span>
-      {examId === 'final' && <span className={cx('text-sm font-semibold', r.passed ? 'text-ok' : 'text-bad')}>{r.passed ? t('passed') : t('failed')}</span>}
-    </div>
+    <>
+      <div className="flex flex-wrap items-baseline gap-4">
+        <span className="text-3xl font-semibold tabular-nums">{r.score}<span className="text-base text-muted"> {t('outOf20')}</span></span>
+        <span className="text-sm">{t('correctCount', { n: r.correct, total: r.total })}</span>
+        {examId === 'final' && <span className={cx('text-sm font-semibold', r.passed ? 'text-ok' : 'text-bad')}>{r.passed ? t('passed') : t('failed')}</span>}
+      </div>
+      {r.parts && <div className="mt-3 flex flex-wrap gap-2 text-sm" data-result-parts>{r.parts.map((x, k) => (
+        <span key={x.id} className="rounded-lg border border-line px-3 py-1.5">{x.id === 'qcm' ? 'QCM' : pick({ en: `Exercise ${k}`, fr: `Exercice ${k}` })}: <b className="tabular-nums">{x.score} / {x.points}</b> <span className="text-muted">({x.correct}/{x.total})</span></span>))}</div>}
+    </>
   );
 }
 
@@ -132,7 +136,12 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
   const left = deadline ? Math.max(0, Math.round((deadline - now) / 1000)) : null;
   const done = s.attempt?.status === 'submitted' || left === 0;
   const qs = s.paper?.questions ?? [];
+  const xs = s.paper?.exercises ?? [];
+  // Steps: the QCM questions, then one page per exercise.
+  const steps: ({ q: PaperQ; x?: undefined } | { x: PaperX; q?: undefined })[] = [...qs.map((q) => ({ q })), ...xs.map((x) => ({ x }))];
+  const totalItems = qs.length + xs.reduce((t, x) => t + x.items.length, 0);
   const answered = Object.keys(local).length;
+  const stepDone = (st: (typeof steps)[number]) => st.q ? local[st.q.id] !== undefined : st.x!.items.every((_, k) => local[exKey(st.x!.id, k)] !== undefined);
   if (s.paper === undefined || s.attempt === undefined) return <Card className="max-w-read p-6 text-muted">…</Card>;
   if (!s.paper || !s.attempt) return <Card className="max-w-read p-6"><p className="text-muted">{pick({ en: 'This exam is not available.', fr: 'Cet examen n’est pas disponible.' })}</p><Button className="mt-4" onClick={onExit}>{t('cancel')}</Button></Card>;
   if (done) return (
@@ -143,12 +152,16 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
       <Button className="mt-6" onClick={onExit}>{t('examTitle')}</Button>
     </Card>
   );
-  const q = qs[i];
+  const step = steps[i] ?? steps[0];
+  const q = step?.q;
+  const x = step?.x;
   const fr = lang === 'fr';
-  const choose = (k: number) => {
-    setLocal((p) => ({ ...p, [q.id]: k }));
-    if (s.uid) saveAnswer(s.uid, examId, q.id, k).then(() => setErr(''), (e) => setErr(authMessage(e.code ?? String(e), lang)));
+  const answer = (key: string, k: number) => {
+    setLocal((p) => ({ ...p, [key]: k }));
+    if (s.uid) saveAnswer(s.uid, examId, key, k).then(() => setErr(''), (e) => setErr(authMessage(e.code ?? String(e), lang)));
   };
+  const choose = (k: number) => q && answer(q.id, k);
+  const xNo = (st: PaperX) => xs.indexOf(st) + 1;
   const submit = async () => {
     setConfirm(false);
     if (!s.uid) return;
@@ -160,35 +173,45 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
       <div className="max-w-read">
         <div className="mb-1 text-sm font-semibold">{pick(NAMES[examId])}</div>
         <div className="mb-4 flex items-center justify-between text-sm text-muted">
-          <span>{t('examQuestion', { n: i + 1, total: qs.length })} · <span className="font-mono">P{q.part}</span></span>
+          <span>{q ? t('examQuestion', { n: i + 1, total: qs.length }) : pick({ en: `Exercise ${xNo(x!)} of ${xs.length}`, fr: `Exercice ${xNo(x!)} sur ${xs.length}` })} · <span className="font-mono">P{(q ?? x!).part}</span></span>
           <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1 font-mono font-semibold tabular-nums', (left ?? 999) < 120 ? 'bg-bad-soft text-bad' : 'bg-raised text-ink')} aria-live="polite"><Clock size={14} /> {mm}:{ss}</span>
         </div>
-        <Card className="p-6">
+        {x && <Card className="p-5 sm:p-6" data-exercise={x.id}>
+          <h1 className="text-lg font-semibold leading-snug">{fr && x.fr ? x.fr.title : x.title}</h1>
+          <p className="mt-2 text-sm text-muted">{fr && x.fr ? x.fr.scenario : x.scenario}</p>
+          <ol className="mt-4 space-y-4">{x.items.map((it, k) => { const key = exKey(x.id, k); return (
+            <li key={key}><label className="block"><span className="mb-1.5 block font-medium"><span className="mr-1.5 font-mono text-muted">{k + 1}.</span>{fr && x.fr ? x.fr.items[k] : it}</span>
+              <select aria-label={`item ${k + 1}`} value={local[key] ?? ''} onChange={(e) => answer(key, Number(e.target.value))} className={cx('w-full rounded-lg border bg-bg px-3 py-2 text-sm', local[key] !== undefined ? 'border-accent' : 'border-line')}>
+                <option value="" disabled>{pick({ en: 'Choose…', fr: 'Choisir…' })}</option>
+                {(fr && x.fr ? x.fr.choices : x.choices).map((c, j) => <option key={j} value={j}>{c}</option>)}
+              </select></label></li>); })}</ol>
+        </Card>}
+        {q && <Card className="p-6">
           <h1 className="text-lg font-semibold leading-snug">{fr && q.fr ? q.fr.stem : q.stem}</h1>
           <div className="mt-4 space-y-2">{q.options.map((o, k) => (
             <label key={k} className={cx('flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3', local[q.id] === k ? 'border-accent bg-accent-soft' : 'border-line hover:bg-raised')}>
               <input type="radio" name={q.id} checked={local[q.id] === k} onChange={() => choose(k)} className="mt-1 accent-[rgb(var(--accent))]" />
               <span><b className="mr-2 font-mono">{String.fromCharCode(65 + k)}</b>{fr && q.fr ? q.fr.options[k] : o}</span>
             </label>))}</div>
-        </Card>
+        </Card>}
         {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
         <div className="mt-4 flex justify-between gap-3">
           <Button variant="secondary" disabled={i === 0} onClick={() => setI(i - 1)}>{t('examPrev')}</Button>
-          {i < qs.length - 1 ? <Button onClick={() => setI(i + 1)}>{t('examNext')}</Button> : <Button onClick={() => setConfirm(true)}>{t('examFinish')}</Button>}
+          {i < steps.length - 1 ? <Button onClick={() => setI(i + 1)}>{t('examNext')}</Button> : <Button onClick={() => setConfirm(true)}>{t('examFinish')}</Button>}
         </div>
-        {fr && !q.fr && <p className="mt-4 text-xs text-muted">Les questions de l’examen final sont rédigées en anglais, comme les diapositives.</p>}
+        {fr && q && !q.fr && <p className="mt-4 text-xs text-muted">Les questions de l’examen final sont rédigées en anglais, comme les diapositives.</p>}
       </div>
       <aside>
         <div className="mb-2 text-sm font-semibold">{t('examMap')} <span className="font-normal text-muted">· {t('examAnswered', { n: answered })}</span></div>
-        <div className="grid grid-cols-5 gap-2">{qs.map((p, k) => (
-          <button key={p.id} onClick={() => setI(k)} aria-label={t('examQuestion', { n: k + 1, total: qs.length })} className={cx('h-10 rounded-lg border text-sm font-semibold tabular-nums', k === i ? 'border-accent ring-2 ring-accent/30' : 'border-line', local[p.id] !== undefined ? 'bg-accent text-accent-ink' : 'bg-surface')}>{k + 1}</button>))}</div>
+        <div className="grid grid-cols-5 gap-2">{steps.map((p, k) => (
+          <button key={p.q ? p.q.id : p.x.id} onClick={() => setI(k)} aria-label={p.q ? t('examQuestion', { n: k + 1, total: qs.length }) : pick({ en: `Exercise ${xNo(p.x)}`, fr: `Exercice ${xNo(p.x)}` })} className={cx('h-10 rounded-lg border text-sm font-semibold tabular-nums', p.x && 'col-span-2 lg:col-span-5', k === i ? 'border-accent ring-2 ring-accent/30' : 'border-line', stepDone(p) ? 'bg-accent text-accent-ink' : 'bg-surface')}>{p.q ? k + 1 : pick({ en: `Exercise ${xNo(p.x)}`, fr: `Exercice ${xNo(p.x)}` })}</button>))}</div>
         <Button variant="secondary" className="mt-4 w-full" onClick={() => setConfirm(true)}>{t('examFinish')}</Button>
       </aside>
       {confirm && createPortal(
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="ex-title">
           <Card className="w-full max-w-md p-6">
             <h2 id="ex-title" className="text-lg font-semibold">{t('submitConfirmTitle')}</h2>
-            <p className="mt-2 text-sm text-muted">{pick({ en: `You answered ${answered} of ${qs.length} questions. After submitting you cannot change your answers.`, fr: `Vous avez répondu à ${answered} questions sur ${qs.length}. Après la soumission, vous ne pourrez plus modifier vos réponses.` })}</p>
+            <p className="mt-2 text-sm text-muted">{pick({ en: `You answered ${answered} of ${totalItems} ${xs.length ? 'questions and exercise items' : 'questions'}. After submitting you cannot change your answers.`, fr: `Vous avez répondu à ${answered} ${xs.length ? 'questions et items d’exercice' : 'questions'} sur ${totalItems}. Après la soumission, vous ne pourrez plus modifier vos réponses.` })}</p>
             <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setConfirm(false)}>{t('cancel')}</Button><Button onClick={() => void submit()}>{t('confirmSubmit')}</Button></div>
           </Card>
         </div>, document.body)}
@@ -218,6 +241,7 @@ function ExamResult({ examId }: { examId: ExamId }) {
   const fr = lang === 'fr';
   const s = useExamState(examId);
   const byId = useMemo(() => new Map((s.paper?.questions ?? []).map((q) => [q.id, q])), [s.paper]);
+  const xById = useMemo(() => new Map((s.paper?.exercises ?? []).map((x) => [x.id, x])), [s.paper]);
   const r = s.result;
   const opt = (q: PaperQ | undefined, k: number) => (fr && q?.fr ? q.fr.options[k] : q?.options[k]) ?? '';
   return (
@@ -226,7 +250,7 @@ function ExamResult({ examId }: { examId: ExamId }) {
       {!r?.released ? <Card className="max-w-read p-5 text-sm text-muted">{s.attempt ? pick({ en: 'Waiting for the professor to release the results.', fr: 'En attente de la publication des résultats par le professeur.' }) : t('noneYet')}</Card> : (
         <>
           <Card className="mb-4 max-w-read p-6"><div className="text-sm text-muted">{t('score')}</div><ScoreLine r={r} examId={examId} /></Card>
-          <div className="max-w-read space-y-3">{r.details.map((d, k) => {
+          <div className="max-w-read space-y-3">{r.details.filter((d) => !d.ex).map((d, k) => {
             const q = byId.get(d.id);
             const ok = d.mine === d.correct;
             return (
@@ -240,6 +264,17 @@ function ExamResult({ examId }: { examId: ExamId }) {
                     </div></div></div>
               </Card>);
           })}</div>
+          {[...xById.values()].map((x, n) => { const ds = r.details.filter((d) => d.ex === x.id); const ch = fr && x.fr ? x.fr.choices : x.choices; return (
+            <Card key={x.id} className="mt-3 max-w-read p-5" data-result-exercise={x.id}>
+              <div className="font-semibold">{pick({ en: `Exercise ${n + 1}`, fr: `Exercice ${n + 1}` })} · {fr && x.fr ? x.fr.title : x.title}</div>
+              <p className="mt-1 text-sm text-muted">{fr && x.fr ? x.fr.scenario : x.scenario}</p>
+              <ol className="mt-3 space-y-3 text-sm">{ds.map((d, k) => { const ok = d.mine === d.correct; return (
+                <li key={d.id} className="flex gap-3">{ok ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <XCircle size={18} className="shrink-0 text-bad" />}
+                  <div className="min-w-0"><div className="font-medium">{k + 1}. {(fr && x.fr ? x.fr.items[k] : x.items[k]) ?? ''}</div>
+                    <div><span className="text-muted">{t('yourChoice')}: </span>{d.mine >= 0 ? ch[d.mine] : '—'}</div>
+                    {!ok && <div><span className="text-muted">{t('correctAnswer')}: </span><b>{ch[d.correct]}</b></div>}
+                    <div className="text-muted"><b className="text-ink">{t('why')}:</b> {fr && d.whyFr ? d.whyFr : d.why}</div></div></li>); })}</ol>
+            </Card>); })}
         </>)}
     </section>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { logged, notify, notifyProf } from './data';
@@ -18,14 +18,28 @@ export const EXAMS: ExamId[] = ['diagnostic', 'final'];
 
 /** fr: French text, when the question has been translated (the bank is in English). */
 export interface BankQ { id: string; part: number; tag: 'core' | 'deep'; stem: string; options: string[]; correct: number; why: string; source: string; fr?: { stem: string; options: string[]; why: string } }
+/** Final exam exercises (bank/X…, professor only): a short scenario and items answered from one list of choices.
+ *  Pool A: P1, P4, P5. Pool B: P6. correct = index in choices. */
+export interface ExItem { text: string; correct: number; why: string }
+export interface ExBank { id: string; kind: 'exercise'; pool: 'A' | 'B'; part: number; title: string; scenario: string; choices: string[]; items: ExItem[]; fr?: { title: string; scenario: string; choices: string[]; items: { text: string; why: string }[] } }
+/** An exercise as the participant receives it: no correct answers. order[k] = bank index of the choice shown at position k. */
+export interface PaperX { id: string; pool: 'A' | 'B'; part: number; title: string; scenario: string; choices: string[]; items: string[]; fr?: { title: string; scenario: string; choices: string[]; items: string[] }; order?: number[] }
+export const EX_POOLS: ('A' | 'B')[] = ['A', 'B'];
+/** Points of the QCM, Exercise A and Exercise B when the final exam has exercises (total 20). */
+export const DEFAULT_POINTS = [12, 4, 4];
+/** Answer key of item i of an exercise in attempts.answers and results.details. */
+export const exKey = (xid: string, i: number) => `${xid}_${i}`;
 /** order: when answer options are shuffled, order[k] is the bank index of the option shown at position k (it tells nothing about the correct one). */
 export interface PaperQ { id: string; part: number; stem: string; options: string[]; fr?: { stem: string; options: string[] }; order?: number[] }
 /** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
-export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number }
+export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[] }
 /** n: attempt number (missing = 1). */
 export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
-export interface ResultDetail { id: string; mine: number; correct: number; why: string; whyFr?: string; source: string }
-export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number }
+/** ex: the exercise id, for exercise items (id = exKey(ex, i)). */
+export interface ResultDetail { id: string; mine: number; correct: number; why: string; whyFr?: string; source: string; ex?: string }
+/** One section of a QCM + exercises paper: id 'qcm' or the exercise id. */
+export interface ResultPart { id: string; correct: number; total: number; points: number; score: number }
+export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number; parts?: ResultPart[] }
 /** Settings the professor changes in the console. Missing values fall back to the course defaults. */
 export interface ExamSettings {
   perPart?: number[]; minutes?: number; passMark?: number; maxAttempts?: number;
@@ -33,6 +47,8 @@ export interface ExamSettings {
   shuffleQuestions?: boolean; shuffleOptions?: boolean;
   /** Participants who did not pass start their next attempt themselves, up to maxAttempts. */
   selfRetake?: boolean;
+  /** Final exam: add one exercise from pool A and one from pool B after the QCM. points = [QCM, A, B]. */
+  exercises?: boolean; points?: number[];
 }
 export interface ExamState extends ExamSettings { open?: boolean; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
 export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
@@ -50,6 +66,7 @@ export const minutesOf = (examId: ExamId, course = 'cdo-5day', s?: ExamSettings)
 export const passMarkOf = (course = 'cdo-5day', s?: ExamSettings) => s?.passMark ?? courseById(course)?.exam.passMark ?? 10;
 export const perPartOf = (course = 'cdo-5day', s?: ExamSettings) => s?.perPart?.length === 7 ? s.perPart : BLUEPRINT[course] ?? BLUEPRINT['cdo-5day'];
 export const maxAttemptsOf = (s?: ExamSettings) => s?.maxAttempts ?? 1;
+export const pointsOf = (s?: ExamSettings) => (s?.points?.length === 3 ? s.points : DEFAULT_POINTS);
 /** The paper document of attempt n of one exam (attempt 1 keeps the original id). */
 export const paperId = (id: string, n = 1) => (n > 1 ? `${id}__${n}` : id);
 export const paperOf = (papers: Paper[], id: string, n = 1) => papers.find((p) => p.id === paperId(id, n));
@@ -103,7 +120,14 @@ export function useOne<T>(path: string | null, retrigger?: unknown): T | null | 
 export const useMine = <T,>(coll: string, uid: string | null, all: boolean, extra?: [string, unknown]) =>
   useLive<T>(() => !uid ? null : all ? query(collection(db, coll)) : extra ? query(collection(db, coll), where('uid', '==', uid), where(extra[0], '==', extra[1])) : query(collection(db, coll), where('uid', '==', uid)), [coll, uid, all, extra?.[0], extra?.[1]]);
 
-export const useBank = (enabled: boolean) => useLive<BankQ>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
+const isEx = (x: { kind?: string }) => x.kind === 'exercise';
+/** bank/ holds the QCM questions and the exercises (kind 'exercise'); both are professor only. */
+function useBankAll(enabled: boolean) {
+  const all = useLive<BankQ & ExBank>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
+  return useMemo(() => ({ qcm: all.filter((x) => !isEx(x)) as BankQ[], ex: all.filter(isEx) as ExBank[] }), [all]);
+}
+export const useBank = (enabled: boolean) => useBankAll(enabled).qcm;
+export const useExercises = (enabled: boolean) => useBankAll(enabled).ex;
 
 export const setExamCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', 'exam'), patch, { merge: true }), 'exam settings', { details: JSON.stringify(patch).slice(0, 300) });
 
@@ -129,12 +153,27 @@ export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: Exa
   return (s?.shuffleQuestions ? shuffle(picked) : picked).map(strip);
 }
 
+/** One exercise per pool, drawn at random; choices shuffled when answer order is shuffled. Items keep their order. */
+export function drawExercises(exs: ExBank[], s?: ExamSettings): PaperX[] {
+  return EX_POOLS.flatMap((pool) => {
+    const x = shuffle(exs.filter((e) => e.pool === pool))[0];
+    if (!x) return [];
+    const order = s?.shuffleOptions ? shuffle(x.choices.map((_, k) => k)) : null;
+    const re = (xs: string[]) => (order ? order.map((k) => xs[k]) : xs);
+    return [{ id: x.id, pool, part: x.part, title: x.title, scenario: x.scenario, choices: re(x.choices), items: x.items.map((i) => i.text),
+      ...(x.fr ? { fr: { title: x.fr.title, scenario: x.fr.scenario, choices: re(x.fr.choices), items: x.fr.items.map((i) => i.text) } } : {}), ...(order ? { order } : {}) }];
+  });
+}
+/** Exercises and points to add to a final paper, when the settings ask for them. */
+const exPart = (examId: ExamId, exs: ExBank[] | undefined, s?: ExamSettings) =>
+  examId === 'final' && s?.exercises && exs?.length ? { exercises: drawExercises(exs, s), points: pointsOf(s) } : {};
+
 /** Writes a paper for each participant who has none yet. Returns how many were created. */
-export async function preparePapers(bank: BankQ[], uids: string[], existing: Set<string>, examId: ExamId, course: string, s?: ExamSettings) {
+export async function preparePapers(bank: BankQ[], uids: string[], existing: Set<string>, examId: ExamId, course: string, s?: ExamSettings, exs?: ExBank[]) {
   const todo = uids.filter((u) => !existing.has(`${u}__${examId}`));
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, attempt: 1, questions: drawPaper(bank, examId, course, s), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
+    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, attempt: 1, questions: drawPaper(bank, examId, course, s), ...exPart(examId, exs, s), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
@@ -146,10 +185,10 @@ export function missingRetakePapers(uids: string[], existing: Set<string>, s?: E
   for (const uid of uids) for (let n = 2; n <= maxAttemptsOf(s); n++) if (!existing.has(paperId(`${uid}__final`, n))) out.push({ uid, n });
   return out;
 }
-export async function prepareRetakePapers(bank: BankQ[], todo: { uid: string; n: number }[], course: string, s?: ExamSettings) {
+export async function prepareRetakePapers(bank: BankQ[], todo: { uid: string; n: number }[], course: string, s?: ExamSettings, exs?: ExBank[]) {
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__final`, n)), { uid, examId: 'final', attempt: n, questions: drawPaper(bank, 'final', course, s), minutes: minutesOf('final', course, s), createdAt: serverTimestamp() });
+    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__final`, n)), { uid, examId: 'final', attempt: n, questions: drawPaper(bank, 'final', course, s), ...exPart('final', exs, s), minutes: minutesOf('final', course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
@@ -193,8 +232,9 @@ export async function resetAttempt(id: string, by: string, attempt?: Attempt, re
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */
-export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now()) {
+export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[], examId: ExamId, course: string, s?: ExamSettings, release = false, now = Date.now(), exs: ExBank[] = []) {
   const key = new Map(bank.map((q) => [q.id, q]));
+  const xkey = new Map(exs.map((x) => [x.id, x]));
   const pass = passMarkOf(course, s);
   let n = 0;
   const batch = writeBatch(db);
@@ -205,9 +245,22 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     if (!ended) continue;
     // Answers are kept in paper order: with shuffled options, the correct position is where the bank's correct option was placed.
     const details: ResultDetail[] = p.questions.map((q) => { const k = key.get(q.id); const c = k ? (q.order ? q.order.indexOf(k.correct) : k.correct) : -1; return { id: q.id, mine: a.answers?.[q.id] ?? -1, correct: c, why: k?.why ?? '', ...(k?.fr ? { whyFr: k.fr.why } : {}), source: k?.source ?? '' }; });
-    const correct = details.filter((d) => d.mine === d.correct).length;
-    const score = Math.round((correct / Math.max(1, details.length)) * 200) / 10;
-    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, passed: score >= pass, passMark: pass, n: a.n ?? 1, released: release, markedAt: serverTimestamp() }, { merge: true });
+    const ok = (ds: ResultDetail[]) => ds.filter((d) => d.mine === d.correct).length;
+    let score = Math.round((ok(details) / Math.max(1, details.length)) * 200) / 10;
+    let parts: ResultPart[] | null = null;
+    if (p.exercises?.length) {
+      // QCM + exercises: each section is worth its own points (paper.points = [QCM, A, B]); one item = points / items.
+      const pts = p.points?.length === 3 ? p.points : DEFAULT_POINTS;
+      const xs = p.exercises.map((x) => { const k = xkey.get(x.id); return x.items.map((_, i): ResultDetail => {
+        const c = k ? (x.order ? x.order.indexOf(k.items[i].correct) : k.items[i].correct) : -1;
+        return { id: exKey(x.id, i), ex: x.id, mine: a.answers?.[exKey(x.id, i)] ?? -1, correct: c, why: k?.items[i].why ?? '', ...(k?.fr ? { whyFr: k.fr.items[i]?.why } : {}), source: k ? `P${k.part}` : '' }; }); });
+      const sec = (id: string, ds: ResultDetail[], points: number): ResultPart => ({ id, correct: ok(ds), total: ds.length, points, score: Math.round((ok(ds) / Math.max(1, ds.length)) * points * 100) / 100 });
+      parts = [sec('qcm', details, pts[0]), ...p.exercises.map((x, k) => sec(x.id, xs[k], pts[x.pool === 'A' ? 1 : 2] ?? 0))];
+      details.push(...xs.flat());
+      score = Math.round(parts.reduce((t, x) => t + x.score, 0) * 100) / 100;
+    }
+    const correct = ok(details);
+    batch.set(doc(db, 'results', a.id), { uid: a.uid, examId, score, correct, total: details.length, details, ...(parts ? { parts } : { parts: deleteField() }), passed: score >= pass, passMark: pass, n: a.n ?? 1, released: release, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
   if (release && n) batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
@@ -240,31 +293,34 @@ export async function lookupCertificate(number: string): Promise<Certificate | n
 }
 
 // Import of the private instructor file (Admin → Settings): question bank and per-question corrections.
-export interface ImportFile { format: 'cdo-import'; version: string; bank: BankQ[]; activityKeys: Record<string, { items: Record<string, L10n>; notes?: L10n }> }
+export interface ImportFile { format: 'cdo-import'; version: string; bank: BankQ[]; exercises?: ExBank[]; activityKeys: Record<string, { items: Record<string, L10n>; notes?: L10n }> }
 export function checkImport(x: unknown): ImportFile {
   const f = x as ImportFile;
   if (!f || f.format !== 'cdo-import' || !Array.isArray(f.bank) || typeof f.activityKeys !== 'object') throw new Error('not a CDO import file');
   for (const q of f.bank) if (!/^P\d-\d\d$/.test(q.id) || q.options?.length !== 4 || !(q.correct >= 0 && q.correct <= 3)) throw new Error('bad question ' + q.id);
+  for (const x of f.exercises ?? []) if (!/^X[AB]\d+$/.test(x.id) || !EX_POOLS.includes(x.pool) || !x.choices?.length || !x.items?.length || x.items.some((i) => !(i.correct >= 0 && i.correct < x.choices.length))) throw new Error('bad exercise ' + x.id);
   return f;
 }
 export async function runImport(f: ImportFile) {
   const batch = writeBatch(db);
   for (const q of f.bank) batch.set(doc(db, 'bank', q.id), { part: q.part, tag: q.tag, stem: q.stem, options: q.options, correct: q.correct, why: q.why, source: q.source, ...(q.fr ? { fr: q.fr } : {}) });
+  for (const x of f.exercises ?? []) batch.set(doc(db, 'bank', x.id), { kind: 'exercise', pool: x.pool, part: x.part, title: x.title, scenario: x.scenario, choices: x.choices, items: x.items, ...(x.fr ? { fr: x.fr } : {}) });
   for (const [aid, k] of Object.entries(f.activityKeys)) batch.set(doc(db, 'keys', aid), { items: k.items, notes: k.notes ?? { en: '' } }, { merge: true });
   await batch.commit();
-  return { questions: f.bank.length, activities: Object.keys(f.activityKeys).length };
+  return { questions: f.bank.length, exercises: f.exercises?.length ?? 0, activities: Object.keys(f.activityKeys).length };
 }
-export const bankCount = async () => (await getDocs(collection(db, 'bank'))).size;
+export const bankCount = async () => (await getDocs(collection(db, 'bank'))).docs.filter((d) => d.data().kind !== 'exercise').length;
 
 /** Results date (professor console): once it has passed, marks every finished attempt of current participants and
  *  releases all their results, once per date. Runs when a professor page is open at or after that time. */
 export async function autoRelease(examId: ExamId, st: ExamState, memberIds: string[]) {
   const course = st.course ?? 'cdo-5day';
   const get = async <T,>(c: string, byExam = true) => (await getDocs(byExam ? query(collection(db, c), where('examId', '==', examId)) : collection(db, c))).docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
-  const [bank, papers, attempts, results] = await Promise.all([get<BankQ>('bank', false), get<Paper>('papers'), get<Attempt>('attempts'), get<Result>('results')]);
+  const [all, papers, attempts, results] = await Promise.all([get<BankQ & ExBank>('bank', false), get<Paper>('papers'), get<Attempt>('attempts'), get<Result>('results')]);
+  const bank = all.filter((x) => !isEx(x)) as BankQ[], exs = all.filter(isEx) as ExBank[];
   const mine = (x: { uid: string }) => memberIds.includes(x.uid);
   const toMark = attempts.filter(mine).filter((a) => !results.some((r) => r.id === a.id));
-  const marked = await markAll(bank, toMark, papers, examId, course, st, true);
+  const marked = await markAll(bank, toMark, papers, examId, course, st, true, Date.now(), exs);
   const unreleased = results.filter(mine).filter((r) => !r.released).map((r) => r.id);
   if (unreleased.length) await releaseResults(examId, unreleased, true);
   await setDoc(doc(db, 'config', 'exam'), { [examId]: { resultsDone: st.resultsAt } }, { merge: true });

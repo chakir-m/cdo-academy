@@ -8,7 +8,7 @@ import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
 import { archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
-import { checkImport, runImport, useBank, useOne } from '../../lib/exam';
+import { checkImport, runImport, useBank, useExercises, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
 import { CohortExports } from './Analytics';
 import { AttemptsPanel } from './Attempts';
@@ -589,7 +589,31 @@ export function AdminBank() {
         <Card key={q.id} className="p-4 text-sm"><div className="font-semibold"><span className="mr-2 font-mono text-muted">{q.id}</span>{q.stem} <Chip className="ml-1">{q.tag === 'core' ? t('core') : t('deep')}</Chip></div>
           <ol className="mt-2 space-y-0.5">{q.options.map((o, k) => <li key={k} className={k === q.correct ? 'font-semibold text-ok' : 'text-muted'}>{String.fromCharCode(65 + k)}. {o}</li>)}</ol>
           <p className="mt-2 text-muted">{q.why} <span className="whitespace-nowrap">({q.source})</span></p></Card>))}</div>}
+      <ExerciseBank />
     </>
+  );
+}
+
+/** Final exam exercises with their correction (professor only). */
+function ExerciseBank() {
+  const { pick } = useI18n();
+  const exs = useExercises(true);
+  const [open, setOpen] = useState('');
+  if (!exs.length) return null;
+  const sorted = [...exs].sort((a, b) => a.id.localeCompare(b.id));
+  return (
+    <section className="mt-8" data-exercise-bank>
+      <h2 className="text-lg font-semibold">{pick({ en: 'Final exam exercises', fr: 'Exercices de l’examen final' })}</h2>
+      <p className="mt-1 max-w-read text-sm text-muted">{pick({ en: 'When exercises are on (Exams → Settings), each participant gets one exercise from Pool A (P1, P4, P5) and one from Pool B (P6), drawn at random. Click an exercise to see its correction.', fr: 'Quand les exercices sont activés (Examens → Paramètres), chaque participant reçoit un exercice du groupe A (P1, P4, P5) et un du groupe B (P6), tirés au hasard. Cliquez sur un exercice pour voir sa correction.' })}</p>
+      <div className="mt-3 space-y-2">{sorted.map((x) => (
+        <Card key={x.id} className="p-4 text-sm">
+          <button className="flex w-full flex-wrap items-baseline gap-2 text-left font-semibold" onClick={() => setOpen(open === x.id ? '' : x.id)} aria-expanded={open === x.id}><span className="font-mono text-muted">{x.id}</span><Chip>{pick({ en: 'Pool', fr: 'Groupe' })} {x.pool} · P{x.part}</Chip>{x.title}</button>
+          {open === x.id && <div className="mt-2">
+            <p className="text-muted">{x.scenario}</p>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5">{x.items.map((it, i) => <li key={i}>{it.text}<div className="font-semibold text-ok">{x.choices[it.correct]}</div><div className="text-muted">{it.why}</div></li>)}</ol>
+          </div>}
+        </Card>))}</div>
+    </section>
   );
 }
 
@@ -754,13 +778,13 @@ function ImportCard() {
     setMsg({ ok: true, text: '…' });
     try {
       const r = await runImport(checkImport(JSON.parse(await f.text())));
-      setMsg({ ok: true, text: pick({ en: `Imported ${r.questions} questions and the corrections of ${r.activities} activities.`, fr: `${r.questions} questions et les corrections de ${r.activities} activités importées.` }) });
+      setMsg({ ok: true, text: pick({ en: `Imported ${r.questions} questions, ${r.exercises} exam exercises and the corrections of ${r.activities} activities.`, fr: `${r.questions} questions, ${r.exercises} exercices d’examen et les corrections de ${r.activities} activités importées.` }) });
     } catch (e) { setMsg({ ok: false, text: String((e as { code?: string; message?: string }).code ?? (e as Error).message ?? e) }); }
   };
   return (
     <Card className="p-5">
       <div className="font-semibold">{pick({ en: 'Answer keys and question bank', fr: 'Corrigés et banque de questions' })}</div>
-      <p className="mt-1 text-sm text-muted">{pick({ en: 'Load the private file cdo-import-….json. It holds the 159 exam questions with their answers and the per-question corrections of P1-1, P2-1, P3-1 and P5-1. It goes into the private database only; participants see a correction only once you release it (Activities page) and exam answers only in their released result. Loading it again replaces the previous version.', fr: 'Chargez le fichier privé cdo-import-….json. Il contient les 159 questions d’examen avec leurs réponses et les corrections question par question de P1-1, P2-1, P3-1 et P5-1. Il va uniquement dans la base privée ; les participants ne voient une correction qu’une fois publiée (page Activités) et les réponses d’examen que dans leur résultat publié. Le recharger remplace la version précédente.' })}</p>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'Load the private file cdo-import-….json. It holds the 159 exam questions with their answers, the final exam exercises with their corrections and the per-question corrections of the activities. It goes into the private database only; participants see a correction only once you release it (Activities page) and exam answers only in their released result. Loading it again replaces the previous version.', fr: 'Chargez le fichier privé cdo-import-….json. Il contient les 159 questions d’examen avec leurs réponses, les exercices de l’examen final avec leurs corrections et les corrections question par question des activités. Il va uniquement dans la base privée ; les participants ne voient une correction qu’une fois publiée (page Activités) et les réponses d’examen que dans leur résultat publié. Le recharger remplace la version précédente.' })}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white"><Upload size={16} /> {pick({ en: 'Choose the file', fr: 'Choisir le fichier' })}
           <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
