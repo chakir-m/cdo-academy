@@ -45,7 +45,8 @@ export const exKey = (xid: string, i: number) => `${xid}_${i}`;
 export interface PaperQ { id: string; part: number; stem: string; options: string[]; fr?: { stem: string; options: string[] }; order?: number[] }
 /** attempt: which attempt this paper is for (1 = papers/{uid}__{examId}, n > 1 = papers/{uid}__{examId}__{n}). */
 /** extra: minutes the professor added (or removed, if negative) after the start; already included in minutes. */
-export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number }
+/** chosen: the professor picked the questions of this paper (not a random draw); own: picked for this participant only. */
+export interface Paper { id: string; uid: string; examId: ExamId; questions: PaperQ[]; minutes: number; attempt?: number; exercises?: PaperX[]; points?: number[]; extra?: number; chosen?: boolean; own?: boolean }
 /** n: attempt number (missing = 1). */
 export interface Attempt { id: string; uid: string; examId: ExamId; answers: Record<string, number | string>; status: 'started' | 'submitted'; startedAt?: Timestamp; submittedAt?: Timestamp; n?: number }
 /** ex: the exercise id, for exercise items (id = exKey(ex, i)). */
@@ -63,6 +64,8 @@ export interface ExamSettings {
   selfRetake?: boolean;
   /** Final exam: add one exercise from pool A and one from pool B after the QCM. points = [QCM, A, B]. */
   exercises?: boolean; points?: number[]; exMode?: ExMode;
+  /** 'chosen': papers use the questions (and exercises) the professor picked, kept in bank/zz-pick; otherwise random draw. */
+  pick?: 'random' | 'chosen';
 }
 /** enabled: the Monday diagnostic is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
 export const diagEnabled = (c?: ExamCfg | null) => c?.diagnostic?.enabled ?? (!!c?.diagnostic?.open || !!c?.diagnostic?.opensAt);
@@ -167,6 +170,15 @@ export async function blockMany(uids: string[], examId: ExamId, blocked: string[
 /** Allow again: removed from the blocked list (the caller prepares their paper). */
 export const allowExam = (uid: string, examId: ExamId, blocked: string[]) =>
   logged(setDoc(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: blocked.filter((u) => u !== uid) }, { merge: true }), 'exam allow participant', { uid, details: examId });
+/** Questions and exercises the professor chose for an exam (bank/zz-pick, professor only). q: question ids, x: exercise ids (one per pool at most). */
+export const PICK_DOC = 'zz-pick';
+export interface ExamPick { q: string[]; x: string[] }
+export type ExamPicks = Partial<Record<ExamId, ExamPick>>;
+export const MAX_PICK = 50;
+export const useExamPicks = (enabled = true) => useOne<ExamPicks & { id: string }>(enabled ? `bank/${PICK_DOC}` : null);
+export const saveExamPick = (examId: ExamId, pick: ExamPick) =>
+  logged(setDoc(doc(db, 'bank', PICK_DOC), { kind: 'pick', [examId]: pick }, { merge: true }), 'exam questions chosen', { details: `${examId} · ${pick.q.length} questions · ${pick.x.join(', ') || 'random exercises'}` });
+export const pickFor = (examId: ExamId, s?: ExamSettings, picks?: ExamPicks | null) => (s?.pick === 'chosen' && picks?.[examId]?.q.length ? picks[examId] : undefined);
 export const useBank = (enabled: boolean) => useBankAll(enabled).qcm;
 export const useExercises = (enabled: boolean) => useBankAll(enabled).ex;
 
@@ -179,14 +191,15 @@ export const orDelete = <T,>(v: T | undefined | null) => (v === undefined || v =
 
 /** Draws one paper: the diagnostic questions are fixed; a final paper is random per Part, following the settings.
  *  Question order and answer order can be shuffled per participant. */
-export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: ExamSettings): PaperQ[] {
+export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: ExamSettings, chosen?: string[]): PaperQ[] {
   const strip = (q: BankQ): PaperQ => {
     const order = s?.shuffleOptions ? shuffle(q.options.map((_, k) => k)) : null;
     const re = (xs: string[]) => (order ? order.map((k) => xs[k]) : xs);
     return { id: q.id, part: q.part, stem: q.stem, options: re(q.options), ...(q.fr ? { fr: { stem: q.fr.stem, options: re(q.fr.options) } } : {}), ...(order ? { order } : {}) };
   };
   let picked: BankQ[];
-  if (examId === 'diagnostic') picked = DIAGNOSTIC_IDS.map((id) => bank.find((q) => q.id === id)).filter((q): q is BankQ => !!q);
+  if (chosen?.length) picked = bank.filter((q) => chosen.includes(q.id)).sort((a, b) => a.part - b.part || a.id.localeCompare(b.id));
+  else if (examId === 'diagnostic') picked = DIAGNOSTIC_IDS.map((id) => bank.find((q) => q.id === id)).filter((q): q is BankQ => !!q);
   else {
     const pool = bank.filter((q) => !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true));
     picked = perPartOf(course, s).flatMap((n, i) => shuffle(pool.filter((q) => q.part === i + 1)).slice(0, n).sort((a, b) => a.id.localeCompare(b.id)));
@@ -195,9 +208,9 @@ export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: Exa
 }
 
 /** One exercise per pool, drawn at random; choices shuffled when answer order is shuffled. Items keep their order. */
-export function drawExercises(exs: ExBank[], s?: ExamSettings): PaperX[] {
+export function drawExercises(exs: ExBank[], s?: ExamSettings, chosen?: string[]): PaperX[] {
   return poolsOf(s).flatMap((pool): PaperX[] => {
-    const x = shuffle(exs.filter((e) => e.pool === pool))[0];
+    const x = exs.find((e) => e.pool === pool && chosen?.includes(e.id)) ?? shuffle(exs.filter((e) => e.pool === pool))[0];
     if (!x) return [];
     if (pool === 'W') return [{ id: x.id, pool, part: x.part, title: x.title, scenario: x.scenario, choices: [], items: [], ...(x.fr ? { fr: { title: x.fr.title, scenario: x.fr.scenario, choices: [], items: [] } } : {}) }];
     const order = s?.shuffleOptions ? shuffle(x.choices.map((_, k) => k)) : null;
@@ -207,18 +220,34 @@ export function drawExercises(exs: ExBank[], s?: ExamSettings): PaperX[] {
   });
 }
 /** Exercises and points to add to a final paper, when the settings ask for them. */
-const exPart = (examId: ExamId, exs: ExBank[] | undefined, s?: ExamSettings) =>
-  examId === 'final' && s?.exercises && exs?.length ? { exercises: drawExercises(exs, s), points: pointsOf(s) } : {};
+const exPart = (examId: ExamId, exs: ExBank[] | undefined, s?: ExamSettings, chosen?: string[]) =>
+  examId === 'final' && s?.exercises && exs?.length ? { exercises: drawExercises(exs, s, chosen), points: pointsOf(s) } : {};
+/** One paper's content: chosen questions/exercises when given, otherwise a random draw. */
+const paperBody = (bank: BankQ[], examId: ExamId, course: string, s?: ExamSettings, exs?: ExBank[], pick?: ExamPick) =>
+  ({ questions: drawPaper(bank, examId, course, s, pick?.q), ...exPart(examId, exs, s, pick?.x), ...(pick ? { chosen: true } : {}) });
 
 /** Writes a paper for each participant who has none yet. Returns how many were created. */
-export async function preparePapers(bank: BankQ[], uids: string[], existing: Set<string>, examId: ExamId, course: string, s?: ExamSettings, exs?: ExBank[]) {
+export async function preparePapers(bank: BankQ[], uids: string[], existing: Set<string>, examId: ExamId, course: string, s?: ExamSettings, exs?: ExBank[], picks?: ExamPicks | null) {
   const todo = uids.filter((u) => !existing.has(`${u}__${examId}`));
+  const pick = pickFor(examId, s, picks);
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, attempt: 1, questions: drawPaper(bank, examId, course, s), ...exPart(examId, exs, s), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
+    for (const uid of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, attempt: 1, ...paperBody(bank, examId, course, s, exs, pick), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
+}
+
+/** Writes (or rewrites) the first paper of these participants. pick: chosen questions; none = random draw.
+ *  Only for participants who have not started (the caller checks): their old paper is replaced. */
+export async function rewritePapers(bank: BankQ[], uids: string[], examId: ExamId, course: string, s?: ExamSettings, exs?: ExBank[], pick?: ExamPick, own = false) {
+  for (let i = 0; i < uids.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const uid of uids.slice(i, i + 400)) batch.set(doc(db, 'papers', `${uid}__${examId}`), { uid, examId, attempt: 1, ...paperBody(bank, examId, course, s, exs, pick), ...(own ? { own: true } : {}), minutes: minutesOf(examId, course, s), createdAt: serverTimestamp() });
+    await batch.commit();
+  }
+  if (uids.length) await logged(Promise.resolve(), 'exam papers rewritten', { details: `${examId} · ${uids.length} · ${pick ? `${pick.q.length} chosen questions` : 'random'}`, ...(uids.length === 1 ? { uid: uids[0] } : {}) });
+  return uids.length;
 }
 
 /** Papers for attempts 2 … maxAttempts of the final exam (drawn now, each different), so participants can retake by themselves. */
@@ -227,10 +256,11 @@ export function missingRetakePapers(uids: string[], existing: Set<string>, s?: E
   for (const uid of uids) for (let n = 2; n <= maxAttemptsOf(s); n++) if (!existing.has(paperId(`${uid}__final`, n))) out.push({ uid, n });
   return out;
 }
-export async function prepareRetakePapers(bank: BankQ[], todo: { uid: string; n: number }[], course: string, s?: ExamSettings, exs?: ExBank[]) {
+export async function prepareRetakePapers(bank: BankQ[], todo: { uid: string; n: number }[], course: string, s?: ExamSettings, exs?: ExBank[], picks?: ExamPicks | null) {
+  const pick = pickFor('final', s, picks);
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__final`, n)), { uid, examId: 'final', attempt: n, questions: drawPaper(bank, 'final', course, s), ...exPart('final', exs, s), minutes: minutesOf('final', course, s), createdAt: serverTimestamp() });
+    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__final`, n)), { uid, examId: 'final', attempt: n, ...paperBody(bank, 'final', course, s, exs, pick), minutes: minutesOf('final', course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
