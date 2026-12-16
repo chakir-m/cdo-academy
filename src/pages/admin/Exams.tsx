@@ -201,7 +201,7 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
             </div>
             {choosing && <QuestionPicker counts={counts} stats={qStats} bank={bank} exs={exs} st={st} withEx={examId === 'final' && !!st?.exercises} initial={picks?.[examId]} title={pick({ en: 'Questions for everyone', fr: 'Questions pour tous' })} onCancel={() => setChoosing(false)}
               onSave={async (pk: ExamPick) => {
-                await saveExamPick(examId, pk); if (st?.pick !== 'chosen') await setExamCfg({ [examId]: { pick: 'chosen' } }); setChoosing(false);
+                await saveExamPick(examId, pk); await setExamCfg({ [examId]: { pick: 'chosen', pickN: pk.q.length } }); setChoosing(false);
                 const redo = notStarted.length > 0;
                 if (redo) await rewritePapers(bank, notStarted, examId, d.course, st, exs, pk);
                 setMsg(pick({ en: `Choice saved. ${redo ? `${notStarted.length} paper(s) of participants who have not started now use it.` : 'Papers prepared from now on use it.'} Participants already started keep their paper.`, fr: `Choix enregistré. ${redo ? `${notStarted.length} copie(s) des participants qui n’ont pas commencé l’utilisent maintenant.` : 'Les copies préparées désormais l’utilisent.'} Les participants déjà commencés gardent leur copie.` }));

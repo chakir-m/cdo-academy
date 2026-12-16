@@ -49,7 +49,7 @@ export function Exam() {
   if (run) return <ExamRun examId={run} onExit={() => setRun(null)} />;
   return (
     <>
-      <PageHeader title={t('examTitle')}>{diagEnabled(cfg) ? `${t('examIntroDiag')} ` : ''}{t('examIntro')}</PageHeader>
+      <PageHeader title={t('examTitle')}>{cfg !== undefined && <>{diagEnabled(cfg) ? `${t('examIntroDiag')} ` : ''}{cfg?.final?.pick === 'chosen' ? t('examIntroChosen') : t('examIntro')}</>}</PageHeader>
       <div className="grid max-w-4xl gap-4 md:grid-cols-2">{shown.map((e) => <ExamCard key={e} examId={e} onRun={() => setRun(e)} />)}</div>
       <p className="mt-6 max-w-read text-sm text-muted">{pick({ en: 'Once you start, the timer keeps running even if you close the page. When time is up, the answers you saved are the ones marked.', fr: 'Une fois commencé, le chronomètre continue même si vous fermez la page. À la fin du temps, ce sont les réponses enregistrées qui sont corrigées.' })}</p>
     </>
@@ -101,7 +101,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
       <p className="mt-2 text-sm text-muted">{st?.pick === 'chosen' ? pick({ en: 'A paper prepared for you by the professor from the question bank.', fr: 'Une copie préparée pour vous par le professeur dans la banque de questions.' }) : pick(ABOUT[examId])}</p>
       {s.open && future(st?.closesAt) && !s.attempt && <p className="mt-1 text-xs text-muted">{pick({ en: `Start before ${when(st?.closesAt)}.`, fr: `À commencer avant ${when(st?.closesAt)}.` })}</p>}
       {future(st?.resultsAt) && <p className="mt-1 text-xs text-muted">{pick({ en: `Results: ${when(st?.resultsAt)}.`, fr: `Résultats : ${when(st?.resultsAt)}.` })}</p>}
-      <div className="mt-3 flex flex-wrap gap-6 text-sm">{(s.paper || st?.pick !== 'chosen') && <span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examId === 'diagnostic' ? 10 : perPartOf(s.cfg?.final?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span>}{(s.paper ? !!s.paper.exercises?.length : examId === 'final' && !!st?.exercises) && <span><b className="text-xl tabular-nums">{s.paper?.exercises?.length ?? 2}</b> {pick({ en: 'exercises', fr: 'exercices' })}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>
+      {s.cfg !== undefined && s.paper !== undefined && s.attempt !== undefined && <div className="mt-3 flex flex-wrap gap-6 text-sm" data-exam-stats>{(s.paper || st?.pick !== 'chosen' || !!st?.pickN) && <span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examId === 'diagnostic' ? 10 : st?.pick === 'chosen' ? st.pickN : perPartOf(s.cfg?.final?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span>}{(s.paper ? !!s.paper.exercises?.length : examId === 'final' && !!st?.exercises) && <span><b className="text-xl tabular-nums">{s.paper?.exercises?.length ?? 2}</b> {pick({ en: 'exercises', fr: 'exercices' })}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>}
       <div className="mt-4">{body}</div>
       {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
     </Card>

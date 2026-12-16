@@ -66,6 +66,8 @@ export interface ExamSettings {
   exercises?: boolean; points?: number[]; exMode?: ExMode;
   /** 'chosen': papers use the questions (and exercises) the professor picked, kept in bank/zz-pick; otherwise random draw. */
   pick?: 'random' | 'chosen';
+  /** Number of chosen questions (count only, shown on the participant card; the list stays professor only). */
+  pickN?: number;
 }
 /** enabled: the diagnostic test is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
 export const diagEnabled = (c?: ExamCfg | null) => c?.diagnostic?.enabled ?? (!!c?.diagnostic?.open || !!c?.diagnostic?.opensAt);
