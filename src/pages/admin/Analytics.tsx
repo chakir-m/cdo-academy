@@ -5,7 +5,7 @@ import { useSession } from '../../lib/session';
 import { activities } from '../../data/activities';
 import { courseById, modules } from '../../data/courses';
 import { attemptOf, type Grade, type Member } from '../../lib/data';
-import { paperOf, passMarkOf, useBank, type ExamId, type Paper, type Result } from '../../lib/exam';
+import { finalMark, paperOf, passMarkOf, useBank, type ExamId, type Paper, type Result } from '../../lib/exam';
 import { downloadXlsx, type Cell } from '../../lib/xlsx';
 import { Button, Card, PageHeader, ProgressBar, Stat, cx } from '../../components/ui';
 import { downloadCsv, useCohort, useCohortName } from './Admin';
@@ -121,17 +121,21 @@ function workbook(x: Records, cohort: string) {
   const actAvg = (uid: string) => avg(x.mine(uid).filter((g) => activities.some((a) => a.id === g.activityId)).map((g) => g.grade));
   const summary: Cell[][] = [['Name', 'Organisation', 'Email', 'Activities submitted', 'Activities graded', 'Activities average /20', 'Attendance %', 'Diagnostic /20', 'Final exam /20', 'Final passed', 'Final attempts', 'Certificate'],
     ...ms.map((m) => { const f = x.result(m.id, 'final'); const at = x.attendance(m.id);
-      return [m.name, m.organisation, m.email, activities.filter((a) => x.subOf(m.id, a.id)?.status === 'submitted').length, x.mine(m.id).length, actAvg(m.id), at.rate, x.result(m.id, 'diagnostic')?.score, f?.score, f ? (f.passed ? 'yes' : 'no') : '', x.tries(m.id, 'final') || '', x.cert(m.id)?.id]; })];
+      return [m.name, m.organisation, m.email, activities.filter((a) => x.subOf(m.id, a.id)?.status === 'submitted').length, x.mine(m.id).length, actAvg(m.id), at.rate, x.result(m.id, 'diagnostic')?.score, finalMark(f), f ? (f.passed ? 'yes' : 'no') : '', x.tries(m.id, 'final') || '', x.cert(m.id)?.id]; })];
   const grid: Cell[][] = [['Name', 'Email', ...activities.map((a) => a.id)], ...ms.map((m) => [m.name, m.email, ...activities.map((a) => x.gradeOf(m.id, a.id)?.grade ?? (x.subOf(m.id, a.id)?.status === 'submitted' ? 'submitted' : c.st(m, a.id) === 'locked' ? '' : c.st(m, a.id)))])];
   const detail: Cell[][] = [['Name', 'Email', 'Activity', 'Title', 'Status', 'Attempt', 'Submitted', 'Grade /20', 'Grade released', 'Feedback'],
     ...ms.flatMap((m) => activities.map((a) => { const s = x.subOf(m.id, a.id); const g = x.gradeOf(m.id, a.id);
       return [m.name, m.email, a.id, a.title.en, c.st(m, a.id), s ? attemptOf(s) : '', day(s?.submittedAt?.toMillis()), g?.grade, g ? (g.released ? 'yes' : 'no') : '', g?.feedback]; }))];
   const exam = (e: ExamId): Cell[][] => {
     const n = Math.max(0, ...d.results.filter((r) => r.examId === e).map((r) => r.total));
-    return [['Name', 'Email', 'Score /20', 'Correct', 'Questions', 'Passed', 'Released', 'Started', 'Submitted', ...Array.from({ length: n }, (_, i) => `Q${i + 1}`)],
+    const nw = Math.max(0, ...d.results.filter((r) => r.examId === e).map((r) => (r.parts ?? []).filter((y) => y.written).length));
+    return [['Name', 'Email', 'Score /20', 'Final mark /20', 'Correct', 'Questions', 'Passed', 'Released', 'Started', 'Submitted', ...Array.from({ length: n }, (_, i) => `Q${i + 1}`), ...Array.from({ length: nw }, (_, i) => `Written answer ${i + 1}`), ...Array.from({ length: nw }, (_, i) => `Written mark ${i + 1}`)],
       ...ms.map((m) => { const r = x.result(m.id, e); const a = d.attempts.find((y) => y.id === `${m.id}__${e}`);
-        return [m.name, m.email, r?.score, r?.correct, r?.total, r && e === 'final' ? (r.passed ? 'yes' : 'no') : '', r ? (r.released ? 'yes' : 'no') : '', day(a?.startedAt?.toMillis()), day(a?.submittedAt?.toMillis()),
-          ...(r?.details ?? []).map((q) => `${q.id} ${q.mine >= 0 ? L[q.mine] : '-'}${q.mine === q.correct ? ' ok' : ` (${L[q.correct]})`}`)]; })];
+        return [m.name, m.email, r?.score, finalMark(r), r?.correct, r?.total, r && e === 'final' ? (r.passed ? 'yes' : 'no') : '', r ? (r.released ? 'yes' : 'no') : '', day(a?.startedAt?.toMillis()), day(a?.submittedAt?.toMillis()),
+          ...(r?.details ?? []).map((q): Cell => ({ v: `${q.id} ${q.mine >= 0 ? L[q.mine] : '-'}${q.mine === q.correct ? ' ✓' : ` ✗ (${L[q.correct]})`}`, s: q.mine === q.correct ? 'ok' : 'bad' })),
+          ...Array.from({ length: n - (r?.details.length ?? 0) }, () => ''),
+          ...Array.from({ length: nw }, (_, i): Cell => { const w = (r?.parts ?? []).filter((y) => y.written)[i]; return w ? { v: `${w.id}: ${w.text || 'No answer'}`, s: 'wrap' } : ''; }),
+          ...Array.from({ length: nw }, (_, i) => { const w = (r?.parts ?? []).filter((y) => y.written)[i]; return w ? `${w.score}/${w.points}${w.pending ? ' (proposed)' : ''}` : ''; })]; })];
   };
   const att: Cell[][] = [['Name', 'Email', ...x.sessions.map((s: Session) => `${s.date} ${s.slot.toUpperCase()}`), 'Present', 'Late', 'Absent', 'Excused', 'Rate %'],
     ...ms.map((m) => { const a = x.attendance(m.id); return [m.name, m.email, ...x.sessions.map((s) => s.marks?.[m.id] ?? ''), a.present, a.late, a.absent, a.excused, a.rate]; })];
@@ -160,7 +164,7 @@ function Exports({ x }: { x: Records }) {
       <p className="text-xs text-muted">{pick({ en: 'The workbook has six sheets: summary, activity grades, activity details with feedback, final exam, diagnostic and attendance. The PDF has one full record per participant (activities, attendance, exams, certificate); each name in the list below opens one record.', fr: 'Le classeur contient six feuilles : synthèse, notes des activités, détail des activités avec commentaires, examen final, diagnostic et présences. Le PDF contient un dossier complet par participant (activités, présences, examens, certificat) ; chaque nom ci-dessous ouvre un seul dossier.' })}</p>
       {n > 0 && <div className="flex flex-wrap gap-2 text-sm">{[...x.c.members].sort((a, b) => a.name.localeCompare(b.name)).map((m) => <Link key={m.id} to={`/record/${m.id}`} className="rounded-full border border-line px-3 py-1 hover:bg-raised">{m.name}</Link>)}</div>}
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm"><span className="mr-2 text-muted">{pick({ en: 'Single sheets as CSV:', fr: 'Feuilles seules en CSV :' })}</span>
-        {sheets.map((s) => <Button key={s.name} variant="ghost" className="py-1 text-sm" disabled={!n} onClick={() => downloadCsv(`cdo-${s.name.toLowerCase().replace(/ /g, '-')}-${stamp}.csv`, s.rows.map((r) => r.map((v) => v ?? '')))}><Download size={14} /> {s.name}</Button>)}</div>
+        {sheets.map((s) => <Button key={s.name} variant="ghost" className="py-1 text-sm" disabled={!n} onClick={() => downloadCsv(`cdo-${s.name.toLowerCase().replace(/ /g, '-')}-${stamp}.csv`, s.rows.map((r) => r.map((v) => (v !== null && typeof v === 'object' ? v.v : v) ?? '')))}><Download size={14} /> {s.name}</Button>)}</div>
       <p className="text-xs text-muted">{pick({ en: `${n} approved participants. Files are made in your browser; nothing is sent anywhere.`, fr: `${n} participants validés. Les fichiers sont créés dans votre navigateur ; rien n’est envoyé ailleurs.` })}</p>
     </Card>
   );
@@ -212,7 +216,7 @@ function Record({ m, x, cohort }: { m: Member; x: Records; cohort: string }) {
       <section className="mt-5 grid grid-cols-4 border border-stone-900 text-center">
         <Box k="Activities average" v={graded.length ? `${avg(graded.map((y) => y.g.grade))} / 20` : '—'} />
         <Box k="Attendance" v={at.rate === null ? '—' : `${at.rate}%`} />
-        <Box k="Final exam" v={fe.r ? `${fe.r.score} / 20` : '—'} big />
+        <Box k={fe.r?.comp ? 'Final exam (compensated)' : 'Final exam'} v={fe.r ? `${finalMark(fe.r)} / 20` : '—'} big />
         <Box k="Decision" v={fe.r ? (fe.r.passed ? 'PASSED' : 'NOT PASSED') : 'PENDING'} />
       </section>
 

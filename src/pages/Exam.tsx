@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { EXAMS, diagEnabled, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
+import { finalMark, EXAMS, diagEnabled, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -113,10 +113,11 @@ function ScoreLine({ r, examId }: { r: Result; examId: ExamId }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-4">
-        <span className="text-3xl font-semibold tabular-nums">{r.score}<span className="text-base text-muted"> {t('outOf20')}</span></span>
+        <span className="text-3xl font-semibold tabular-nums" data-final-mark>{finalMark(r)}<span className="text-base text-muted"> {t('outOf20')}</span></span>
         <span className="text-sm">{t('correctCount', { n: r.correct, total: r.total })}</span>
         {examId === 'final' && <span className={cx('text-sm font-semibold', r.passed ? 'text-ok' : 'text-bad')}>{r.passed ? t('passed') : t('failed')}</span>}
       </div>
+      {r.comp && <p className="mt-1 text-sm text-muted" data-comp-line>{pick({ en: `Final mark, compensated by the professor with your activities (exam mark: ${r.score}/20).`, fr: `Note finale, compensée par le professeur avec vos activités (note d’examen : ${r.score}/20).` })}</p>}
       {r.parts && <div className="mt-3 flex flex-wrap gap-2 text-sm" data-result-parts>{r.parts.map((x, k) => (
         <span key={x.id} className="rounded-lg border border-line px-3 py-1.5">{x.id === 'qcm' ? 'QCM' : pick({ en: `Exercise ${k}`, fr: `Exercice ${k}` })}: <b className="tabular-nums">{x.score} / {x.points}</b> <span className="text-muted">({x.correct}/{x.total})</span></span>))}</div>}
     </>

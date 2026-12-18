@@ -1,3 +1,4 @@
+import { finalMark } from '../../lib/exam';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ExamMarking } from './ExamGrading';
@@ -186,7 +187,7 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
           {started.length > 0 && <Button variant="ghost" className="text-xs" data-restart-all-same onClick={() => restartAll(true)}><RotateCcw size={14} /> {pick({ en: `Restart all · same questions (${started.length})`, fr: `Tout recommencer · mêmes questions (${started.length})` })}</Button>}
           {started.length > 0 && <Button variant="ghost" className="text-xs" data-restart-all-new onClick={() => restartAll(false)}><RotateCcw size={14} /> {pick({ en: `Restart all · new questions (${started.length})`, fr: `Tout recommencer · nouvelles questions (${started.length})` })}</Button>}
           <Link to={`/paper/${examId}`} data-paper-link className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised"><Printer size={15} /> {pick({ en: 'Paper exam (PDF)', fr: 'Examen sur papier (PDF)' })}</Link>
-          <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports (PDF)', fr: 'Rapports d’examen (PDF)' })} ({resultsHere.length})</Link>
+          <Link to={`/report/${examId}`} className={cx('inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-raised', !resultsHere.length && 'pointer-events-none opacity-40')}><FileText size={16} /> {pick({ en: 'Exam reports and exports (PDF, Word, Excel)', fr: 'Rapports et exports d’examen (PDF, Word, Excel)' })} ({resultsHere.length})</Link>
           {msg && <span className="text-sm text-muted" role="status">{msg}</span>}
         </div>
         {(() => { const gp = st?.pick === 'chosen' ? picks?.[examId] : undefined; const stale = gp?.q.length ? notStartedOf().filter((u) => { const pp = paperOf(d.papers, `${u}__${examId}`, 1); return !pp || !samePick(pp, gp); }) : []; const notStarted = d.members.filter((m) => !blocked.includes(m.id) && !d.attempts.some((x) => x.id === idOf(m)) && !paperOf(d.papers, idOf(m), 1)?.own).map((m) => m.id); return (
@@ -417,7 +418,7 @@ export function AdminCertificates() {
           <tr key={m.id} className="border-t border-line">
             <td className="px-4 py-2 font-medium">{m.name}</td>
             <td className={cx('px-4 py-2 tabular-nums', open > 0 && done === open ? 'text-ok' : 'text-muted')}>{done} / {open}</td>
-            <td className={cx('px-4 py-2 tabular-nums', r?.passed ? 'text-ok' : 'text-muted')}>{r ? `${r.score}/20` : '—'}</td>
+            <td className={cx('px-4 py-2 tabular-nums', r?.passed ? 'text-ok' : 'text-muted')}>{r ? `${finalMark(r)}/20${r.comp ? ` (${pick({ en: 'exam', fr: 'examen' })} ${r.score})` : ''}` : '—'}</td>
             <td className="px-4 py-2 tabular-nums text-muted">{attendance === null ? '—' : `${attendance}%`}</td>
             <td className="px-4 py-2 text-xs">{ok ? <span className="font-semibold text-ok">{pick({ en: 'all met', fr: 'toutes remplies' })}</span> : <span className="text-muted">{reqs.filter((q) => q.ok).length} / {reqs.length}</span>}</td>
             <td className="px-4 py-2 font-mono text-xs">{cert ? <Link to={`/verify/${cert.id}`} className="text-accent underline">{cert.id}</Link> : '—'}</td>

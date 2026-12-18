@@ -11,6 +11,7 @@ import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, useBank, useExercises, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
 import { CohortExports } from './Analytics';
+import { MarksSummary } from './MarksSummary';
 import { AttemptsPanel } from './Attempts';
 import { MemberEditor } from './Registrations';
 import type { Activity } from '../../data/types';
@@ -302,7 +303,7 @@ export function AdminGrading() {
   const { t, pick } = useI18n();
   const c = useCohort();
   const { grades } = useSession();
-  const [tab, setTab] = useState<'todo' | 'done'>('todo');
+  const [tab, setTab] = useState<'todo' | 'done' | 'sum'>(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') === 'summary' ? 'sum' : 'todo');
   const subOf = (id: string) => c.submissions.find((x) => x.id === id);
   const [selId, setSelId] = useState('');
   const [msg, setMsg] = useState('');
@@ -338,7 +339,9 @@ export function AdminGrading() {
       <div className="mb-4 flex rounded-lg border border-line bg-surface p-0.5 text-sm w-fit" role="tablist">
         {([['todo', { en: 'To grade', fr: 'À noter' }, c.queue.filter((x) => !gradeOf(x.id)).length], ['done', { en: 'Graded', fr: 'Notés' }, graded.length]] as const).map(([id, l, n]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === id ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick(l)} <span className={cx('rounded-full px-1.5 text-xs tabular-nums', tab === id ? 'bg-white/25' : 'bg-raised')}>{n}</span></button>))}
+        <button role="tab" aria-selected={tab === 'sum'} data-grade-summary onClick={() => { setTab('sum'); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === 'sum' ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick({ en: 'Marks summary', fr: 'Synthèse des notes' })}</button>
       </div>
+      {tab === 'sum' ? <MarksSummary /> : <>
       {parts.length > 1 && <div className="mb-4 flex flex-wrap gap-1.5 text-sm" data-grade-parts>
         {['', ...parts].map((pp) => <button key={pp || 'all'} onClick={() => setPartF(pp)} aria-pressed={partF === pp} className={cx('rounded-full border px-3 py-1', partF === pp ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-raised')}>{pp || pick({ en: 'All Parts', fr: 'Toutes les Parties' })}</button>)}</div>}
       {msg && <div className="mb-4 rounded-lg bg-ok-soft px-4 py-2 text-sm text-ok" role="status">{msg}</div>}
@@ -362,6 +365,7 @@ export function AdminGrading() {
           </details>
         </Card>
       </div>)}
+      </>}
     </>
   );
 }

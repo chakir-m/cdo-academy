@@ -54,7 +54,9 @@ export interface ResultDetail { id: string; mine: number; correct: number; why: 
 /** One section of a QCM + exercises paper: id 'qcm' or the exercise id. */
 /** Written parts: marks[] per criterion (proposed until the professor reviews), pending until then. */
 export interface ResultPart { id: string; correct: number; total: number; points: number; score: number; written?: boolean; text?: string; marks?: number[]; proposed?: number[]; pending?: boolean; crit?: { label: string; ideas: string; fr?: { label: string; ideas: string } }[] }
-export interface Result { id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number; parts?: ResultPart[]; pending?: boolean }
+/** Optional compensation decided by the professor (for example with the activities): the final mark becomes score, the exam mark stays in Result.score. */
+export interface Comp { score: number; exam: number; act?: number | null; note?: string; at?: Timestamp }
+export interface Result { comp?: Comp; id: string; uid: string; examId: ExamId; score: number; correct: number; total: number; details: ResultDetail[]; released: boolean; passed: boolean; passMark?: number; n?: number; parts?: ResultPart[]; pending?: boolean }
 /** Settings the professor changes in the console. Missing values fall back to the course defaults. */
 export interface ExamSettings {
   perPart?: number[]; minutes?: number; passMark?: number; maxAttempts?: number;
@@ -347,6 +349,21 @@ export function computeResult(bank: BankQ[], exs: ExBank[], p: Paper, a: Attempt
   return { uid: a.uid, examId: a.examId, score, correct: ok(details), total: details.length, details, parts, pending, passed: !pending && score >= pass, passMark: pass, n: a.n ?? 1, old };
 }
 
+/** The mark that counts: the exam mark, or the compensated mark when the professor gave one (never lower than the exam mark). */
+export const finalMark = (r?: Result | null) => (r ? (r.comp ? Math.max(r.score, r.comp.score) : r.score) : undefined);
+/** Professor: compensate (score = new final mark) or remove the compensation (score = null). The exam answers and mark are not changed. */
+export async function compensate(r: Result, score: number | null, pass: number, act: number | null, note = '') {
+  const ref = doc(db, 'results', r.id);
+  if (score === null) {
+    await logged(updateDoc(ref, { comp: deleteField(), passed: !r.pending && r.score >= pass }), 'exam compensation removed', { uid: r.uid, details: r.examId });
+    if (r.released && r.comp) void notify(r.uid, 'grade', { en: `Your final exam mark is ${r.score}/20`, fr: `Votre note de l’examen final est ${r.score}/20` }, { to: '/results' });
+    return;
+  }
+  const s = Math.round(Math.min(20, Math.max(r.score, score)) * 100) / 100;
+  await logged(updateDoc(ref, { comp: { score: s, exam: r.score, act, ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}), at: serverTimestamp() }, passed: !r.pending && s >= pass }), 'exam compensation', { uid: r.uid, details: `${r.examId} · ${r.score} -> ${s}/20` });
+  if (r.released) void notify(r.uid, 'grade', { en: `Your final mark is now ${s}/20 (exam compensated with your activities)`, fr: `Votre note finale est maintenant ${s}/20 (examen compensé par vos activités)` }, { to: '/results' });
+}
+
 /** Deadline of an attempt in ms (paper minutes, including any extra time the professor gave). */
 export const deadlineOf = (a?: Attempt | null, p?: Paper | null) => (a?.startedAt && p ? a.startedAt.toMillis() + p.minutes * 60000 : 0);
 
@@ -363,7 +380,7 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     const { old, parts, ...r } = computeResult(bank, exs, p, a, pass, existing);
     // A result already released stays released when it is marked again; the participant sees the new mark.
     if (old?.released && old.score !== r.score) void notify(a.uid, 'grade', { en: `Your ${examId === 'final' ? 'final exam' : 'diagnostic'} mark was updated: ${r.score}/20`, fr: `Votre note ${examId === 'final' ? 'de l’examen final' : 'du diagnostic'} a été mise à jour : ${r.score}/20` }, { to: '/results' });
-    batch.set(doc(db, 'results', a.id), { ...r, examId, ...(parts ? { parts } : { parts: deleteField() }), released: (!!old?.released || release) && !r.pending, markedAt: serverTimestamp() }, { merge: true });
+    batch.set(doc(db, 'results', a.id), { ...r, examId, ...(parts ? { parts } : { parts: deleteField() }), released: (!!old?.released || release) && !r.pending, passed: !r.pending && Math.max(r.score, old?.comp?.score ?? 0) >= pass, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
   // A result with a written part waiting for review is never released automatically.
@@ -520,7 +537,7 @@ export function certRequirements(cfg: CertCfg, f: CertFacts): CertReq[] {
     const need = Math.ceil((pctNeed / 100) * f.open);
     out.push({ id: 'activities', ok: f.open > 0 && f.done >= need, need: `${pctNeed}%`, have: `${f.done}/${f.open}`, progress: f.open ? Math.min(100, Math.round((f.done / Math.max(1, need)) * 100)) : 0 });
   }
-  if (cfg.finalPassed ?? true) out.push({ id: 'final', ok: !!f.final?.passed, need: '', have: f.final ? `${f.final.score}/20` : '' });
+  if (cfg.finalPassed ?? true) out.push({ id: 'final', ok: !!f.final?.passed, need: '', have: f.final ? `${finalMark(f.final)}/20` : '' });
   if (cfg.minAttendance) out.push({ id: 'attendance', ok: f.attendance === undefined ? null : f.attendance !== null && f.attendance >= cfg.minAttendance, need: `${cfg.minAttendance}%`, have: f.attendance === undefined || f.attendance === null ? '' : `${f.attendance}%`, progress: f.attendance ?? undefined });
   if (cfg.minActivityAvg) out.push({ id: 'average', ok: f.activityAvg !== undefined && f.activityAvg !== null && f.activityAvg >= cfg.minActivityAvg, need: `${cfg.minActivityAvg}/20`, have: f.activityAvg === null || f.activityAvg === undefined ? '' : `${f.activityAvg}/20`, progress: f.activityAvg ? Math.min(100, Math.round((f.activityAvg / cfg.minActivityAvg) * 100)) : 0 });
   return out;

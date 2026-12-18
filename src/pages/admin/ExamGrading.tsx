@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Eye, EyeOff, FileText, RotateCcw, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, FileText, RotateCcw, Scale, XCircle } from 'lucide-react';
+import { useSession } from '../../lib/session';
+import { activities } from '../../data/activities';
 import { useI18n } from '../../lib/i18n';
 import { Button, Card, cx } from '../../components/ui';
-import { computeResult, deadlineOf, markAll, paperOf, passMarkOf, releaseResults, useBank, useExercises, writtenKey, type Attempt, type ExamId } from '../../lib/exam';
+import { compensate, finalMark, type Result, computeResult, deadlineOf, markAll, paperOf, passMarkOf, releaseResults, useBank, useExercises, writtenKey, type Attempt, type ExamId } from '../../lib/exam';
 import type { L10n } from '../../data/types';
 import { ReviewCard, useExamData } from './Exams';
 
@@ -57,7 +59,7 @@ export function ExamMarking() {
   const release = (on: boolean) => r && a && run(() => releaseResults(a.examId, [r.id], on), on ? pick({ en: `${name(a.uid)}: mark and correction released`, fr: `${name(a.uid)} : note et correction publiées` }) : pick({ en: `${name(a.uid)}: withdrawn`, fr: `${name(a.uid)} : retirée` }));
   const used = a?.startedAt ? Math.max(1, Math.round(((a.submittedAt?.toMillis() ?? Math.min(now, deadlineOf(a, p))) - a.startedAt.toMillis()) / 60000)) : null;
   const sameAsSaved = !!r && !!prop && Math.abs(r.score - prop.score) < 0.001;
-  const status = (x: Attempt) => { const y = resOf(x); return !y ? pick({ en: 'To mark', fr: 'À corriger' }) : y.pending ? pick({ en: 'Written part to review', fr: 'Partie rédigée à relire' }) : y.released ? pick({ en: `${y.score}/20 · released`, fr: `${y.score}/20 · publiée` }) : pick({ en: `${y.score}/20 · not released`, fr: `${y.score}/20 · non publiée` }); };
+  const status = (x: Attempt) => { const y = resOf(x); return !y ? pick({ en: 'To mark', fr: 'À corriger' }) : y.pending ? pick({ en: 'Written part to review', fr: 'Partie rédigée à relire' }) : y.released ? pick({ en: `${finalMark(y)}/20${y.comp ? ' (comp.)' : ''} · released`, fr: `${finalMark(y)}/20${y.comp ? ' (comp.)' : ''} · publiée` }) : pick({ en: `${finalMark(y)}/20${y.comp ? ' (comp.)' : ''} · not released`, fr: `${finalMark(y)}/20${y.comp ? ' (comp.)' : ''} · non publiée` }); };
   return (
     <>
       <p className="mb-4 max-w-read text-sm text-muted">{pick({ en: 'Each finished paper, with a mark proposed from the private key. Save the mark, review the written answer, then release it to the participant if you want. Participants see nothing until you release.', fr: 'Chaque copie terminée, avec une note proposée à partir du corrigé privé. Enregistrez la note, relisez la réponse rédigée, puis publiez-la au participant si vous le souhaitez. Les participants ne voient rien avant la publication.' })}</p>
@@ -100,6 +102,7 @@ export function ExamMarking() {
                   <div className="rounded-lg border border-line p-3" data-exam-saved>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted">{pick({ en: 'Saved mark', fr: 'Note enregistrée' })}</div>
                     <div className="mt-1 text-2xl font-bold tabular-nums">{r ? `${r.score}/20` : '—'}</div>
+                    {r?.comp && <div className="text-xs font-semibold text-ok">{pick({ en: `Final mark after compensation: ${finalMark(r)}/20`, fr: `Note finale après compensation : ${finalMark(r)}/20` })}</div>}
                     <div className="mt-1 text-xs text-muted">{!r ? pick({ en: 'Not saved yet', fr: 'Pas encore enregistrée' }) : r.pending ? pick({ en: 'Written part to review', fr: 'Partie rédigée à relire' }) : r.released ? pick({ en: 'Released to the participant', fr: 'Publiée au participant' }) : pick({ en: 'Not released', fr: 'Non publiée' })}</div>
                   </div>
                 </div>)}
@@ -113,6 +116,7 @@ export function ExamMarking() {
               </div>
               <p className="mt-2 text-xs text-muted">{pick({ en: 'Releasing is optional: it shows this participant their mark and the correction. You can review or mark again at any time, even after release; the participant then sees the new mark and is notified.', fr: 'La publication est facultative : elle montre à ce participant sa note et la correction. Vous pouvez relire ou corriger à nouveau à tout moment, même après publication ; le participant voit alors la nouvelle note et est prévenu.' })}{r?.pending ? ` ${pick({ en: 'Confirm the written mark first.', fr: 'Confirmez d’abord la note rédigée.' })}` : ''}</p>
             </Card>
+            {r && !r.pending && a.examId === 'final' && <CompCard key={`${r.id}-${r.comp?.score ?? ''}`} r={r} name={name(a.uid)} pass={pass} onDone={setMsg} />}
             {r && (r.parts ?? []).filter((x) => x.written).map((x) => <ReviewCard key={`${r.id}-${x.id}-${(x.marks ?? []).join('')}-${x.pending}`} r={r} part={x} name={name(a.uid)} title={exs.find((e) => e.id === x.id)?.title ?? x.id} onDone={setMsg} />)}
             {!r && p?.exercises?.filter((x) => x.pool === 'W').map((x) => (
               <Card key={x.id} className="p-4 text-sm"><b>{x.id} · {fr && x.fr ? x.fr.title : x.title}</b>
@@ -138,5 +142,73 @@ export function ExamMarking() {
           </div>}
         </div>)}
     </>
+  );
+}
+
+/** Activity marks of one participant (current graded attempt of each activity still in the course). */
+export function useActivityMarks() {
+  const { grades, removed } = useSession();
+  return (uid: string) => {
+    const rows = activities.filter((x) => !removed.has(x.id)).map((x) => ({ a: x, g: grades.find((g) => g.uid === uid && g.activityId === x.id) }));
+    const marks = rows.filter((y) => y.g).map((y) => y.g!.grade);
+    return { rows, n: marks.length, avg: marks.length ? Math.round((marks.reduce((s, v) => s + v, 0) / marks.length) * 100) / 100 : null };
+  };
+}
+
+/** Optional: the professor compensates a final exam mark with the participant's activities. The exam answers and mark stay as they are. */
+function CompCard({ r, name, pass, onDone }: { r: Result; name: string; pass: number; onDone: (m: string) => void }) {
+  const { pick } = useI18n();
+  const marksOf = useActivityMarks();
+  const { rows, n, avg } = marksOf(r.uid);
+  const [open, setOpen] = useState(false);
+  const [val, setVal] = useState(String(r.comp?.score ?? ''));
+  const [note, setNote] = useState(r.comp?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const round = (v: number) => Math.round(Math.min(20, Math.max(r.score, v)) * 100) / 100;
+  const ideas = avg === null ? [] : [
+    { k: 'avg', l: pick({ en: 'Average of exam and activities', fr: 'Moyenne examen et activités' }), v: round((r.score + avg) / 2) },
+    { k: '6040', l: pick({ en: '60% exam + 40% activities', fr: '60 % examen + 40 % activités' }), v: round(r.score * 0.6 + avg * 0.4) },
+    { k: '7030', l: pick({ en: '70% exam + 30% activities', fr: '70 % examen + 30 % activités' }), v: round(r.score * 0.7 + avg * 0.3) },
+  ].filter((x) => x.v > r.score);
+  const num = Number(val.replace(',', '.'));
+  const ok = val.trim() !== '' && Number.isFinite(num) && num >= r.score && num <= 20;
+  const go = async (score: number | null) => {
+    setBusy(true);
+    try { await compensate(r, score, pass, avg, note); onDone(score === null ? pick({ en: `${name}: compensation removed, ${r.score}/20`, fr: `${name} : compensation retirée, ${r.score}/20` }) : pick({ en: `${name}: final mark ${round(score)}/20 (compensated)`, fr: `${name} : note finale ${round(score)}/20 (compensée)` })); if (score === null) { setVal(''); setNote(''); } setOpen(false); }
+    catch (e) { onDone(String((e as { code?: string }).code ?? e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card className="p-5" data-comp-card>
+      <div className="flex flex-wrap items-center gap-2">
+        <Scale size={17} className="text-accent" /><h3 className="font-semibold">{pick({ en: 'Compensate with activities', fr: 'Compenser avec les activités' })}</h3><span className="text-xs text-muted">({pick({ en: 'optional', fr: 'facultatif' })})</span>
+        {r.comp && <span className="rounded-full bg-ok/15 px-2 py-0.5 text-xs font-semibold text-ok" data-comp-done>{pick({ en: `Final mark ${finalMark(r)}/20 · exam ${r.score}/20`, fr: `Note finale ${finalMark(r)}/20 · examen ${r.score}/20` })}</span>}
+        <Button variant={open ? 'ghost' : 'secondary'} className="ml-auto py-1 text-xs" data-comp-open onClick={() => setOpen(!open)}>{open ? pick({ en: 'Close', fr: 'Fermer' }) : r.comp ? pick({ en: 'Change', fr: 'Modifier' }) : pick({ en: 'Check activities', fr: 'Voir les activités' })}</Button>
+      </div>
+      {!open && !r.comp && <p className="mt-1 text-xs text-muted">{pick({ en: `Exam ${r.score}/20 · activities average ${avg ?? '—'}/20 (${n} graded). Use it only if you want to give a better final mark to this participant.`, fr: `Examen ${r.score}/20 · moyenne des activités ${avg ?? '—'}/20 (${n} notées). À utiliser seulement si vous voulez donner une meilleure note finale à ce participant.` })}</p>}
+      {r.comp?.note && !open && <p className="mt-1 text-xs text-muted">{r.comp.note}</p>}
+      {open && <div className="mt-3 space-y-3 text-sm">
+        <div className="flex flex-wrap gap-1.5" data-comp-acts>{rows.map(({ a, g }) => (
+          <Link key={a.id} to={`/admin/grading?s=${encodeURIComponent(`${r.uid}__${a.id}`)}`} title={a.title.en} className={cx('rounded-lg border px-2 py-1 text-xs tabular-nums hover:bg-raised', !g ? 'border-line text-muted' : g.grade >= 10 ? 'border-ok/40 text-ok' : 'border-bad/40 text-bad')}>
+            <b>{a.id}</b> {g ? `${g.grade}/20` : pick({ en: 'no mark', fr: 'pas de note' })}</Link>))}</div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <div className="rounded-lg border border-line p-2"><div className="text-xs text-muted">{pick({ en: 'Exam mark', fr: 'Note d’examen' })}</div><div className="text-lg font-bold tabular-nums">{r.score}/20</div></div>
+          <div className="rounded-lg border border-line p-2"><div className="text-xs text-muted">{pick({ en: `Activities average (${n})`, fr: `Moyenne des activités (${n})` })}</div><div className="text-lg font-bold tabular-nums" data-comp-avg>{avg ?? '—'}/20</div></div>
+          <div className="rounded-lg border border-line p-2"><div className="text-xs text-muted">{pick({ en: 'Pass mark', fr: 'Seuil de réussite' })}</div><div className="text-lg font-bold tabular-nums">{pass}/20</div></div>
+        </div>
+        {ideas.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-muted">{pick({ en: 'Suggestions:', fr: 'Suggestions :' })}</span>
+          {ideas.map((x) => <button key={x.k} type="button" data-comp-idea={x.k} onClick={() => setVal(String(x.v))} className="rounded-full border border-accent/40 px-2.5 py-0.5 text-xs text-accent hover:bg-accent/10">{x.l}: <b>{x.v}</b></button>)}
+          {pass > r.score && <button type="button" data-comp-idea="pass" onClick={() => setVal(String(pass))} className="rounded-full border border-accent/40 px-2.5 py-0.5 text-xs text-accent hover:bg-accent/10">{pick({ en: 'Pass mark', fr: 'Seuil' })}: <b>{pass}</b></button>}</div>}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-muted">{pick({ en: 'Final mark /20', fr: 'Note finale /20' })}<input data-comp-score inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} className="mt-1 block w-24 rounded-lg border border-line bg-bg px-2 py-1.5 text-sm tabular-nums" /></label>
+          <label className="min-w-[12rem] flex-1 text-xs text-muted">{pick({ en: 'Note (optional, shown in reports)', fr: 'Remarque (facultative, dans les rapports)' })}<input data-comp-note value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder={pick({ en: 'e.g. Compensated with the activities (good lab work)', fr: 'ex. Compensé par les activités (bon travail en lab)' })} className="mt-1 block w-full rounded-lg border border-line bg-bg px-2 py-1.5 text-sm" /></label>
+        </div>
+        {val.trim() !== '' && !ok && <p className="text-xs text-bad">{pick({ en: `Enter a mark between ${r.score} (the exam mark) and 20.`, fr: `Saisissez une note entre ${r.score} (la note d’examen) et 20.` })}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!ok || busy} data-comp-save onClick={() => void go(num)}><Scale size={15} /> {pick({ en: 'Save the final mark', fr: 'Enregistrer la note finale' })}</Button>
+          {r.comp && <Button variant="ghost" disabled={busy} data-comp-remove onClick={() => void go(null)}>{pick({ en: 'Remove the compensation', fr: 'Retirer la compensation' })}</Button>}
+        </div>
+        <p className="text-xs text-muted">{pick({ en: 'The exam answers and the exam mark are kept as they are; reports and exports show both. If the result is released, the participant sees the final mark and is notified.', fr: 'Les réponses et la note d’examen restent telles quelles ; les rapports et exports montrent les deux. Si le résultat est publié, le participant voit la note finale et est prévenu.' })}</p>
+      </div>}
+    </Card>
   );
 }
