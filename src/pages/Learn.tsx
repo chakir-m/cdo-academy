@@ -1,5 +1,6 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarDays, FlaskConical, Layers, Presentation, Wrench } from 'lucide-react';
+import { ChevronDown, LayoutList, ListCollapse, Rows3, ArrowRight, BookOpen, CalendarCheck, CalendarDays, CalendarRange, FlaskConical, Layers, ListOrdered, Presentation, Wrench } from 'lucide-react';
+import { useViewPref } from '../lib/viewPref';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { AnnouncementsBanner, BadgesCard } from './Community';
@@ -7,7 +8,7 @@ import { canStart, useOne, type Attempt, type ExamCfg } from '../lib/exam';
 import { courseActivityIds, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
-import { ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, cx } from '../components/ui';
+import { ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, ViewSwitch, cx } from '../components/ui';
 import { toneOf } from '../lib/theme';
 import { gallery } from '../data/gallery';
 import { Gallery } from '../components/Gallery';
@@ -207,6 +208,7 @@ export function CoursePage() {
   const { courseId = '' } = useParams();
   const { t, pick } = useI18n();
   const { statuses, myCourses, myActIds } = useSession();
+  const [view, setView] = useViewPref('course', ['cards', 'compact', 'fold'] as const, 'cards');
   const c = myCourses.find((x) => x.id === courseId);
   if (!c) return <Navigate to="/courses" replace />;
   const ids = new Set(c.schedule.flatMap((d) => d.activityIds).filter((x) => myActIds.has(x)));
@@ -226,9 +228,31 @@ export function CoursePage() {
       </Hero>
       <p className="mb-8 max-w-read text-muted">{pick(c.description)}</p>
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">{t('statModules')}</h2>
-          <div className="stagger space-y-3">{c.moduleIds.map((id) => {
+        <section className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-2"><h2 className="mr-auto text-lg font-semibold">{t('statModules')}</h2>
+            <ViewSwitch value={view} onChange={setView} label={pick({ en: 'View', fr: 'Affichage' })} options={[
+              { id: 'cards', label: pick({ en: 'Cards', fr: 'Cartes' }), Icon: LayoutList },
+              { id: 'compact', label: pick({ en: 'Compact', fr: 'Compact' }), Icon: Rows3 },
+              { id: 'fold', label: pick({ en: 'Sections', fr: 'Sections' }), Icon: ListCollapse }]} /></div>
+          {view === 'compact' && <Card className="divide-y divide-line overflow-hidden" data-course-compact>{c.moduleIds.map((id) => { const m = moduleById(id)!; const as = acts.filter((a) => a.moduleId === id);
+            const done = as.filter((a) => ['submitted', 'under-evaluation', 'corrected', 'completed'].includes(statuses[a.id])).length;
+            const nx = as.find((a) => ['in-progress', 'available'].includes(statuses[a.id]));
+            return (
+              <div key={id} className="flex items-center gap-3 px-3 py-2.5">
+                <PartTile id={id} size="sm" />
+                <Link to={`/course/${c.id}/module/${id}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:text-accent">{pick(m.title)}</Link>
+                <span className="hidden w-24 sm:block"><ProgressBar value={moduleProgress(id, statuses)} /></span>
+                <span className="w-10 text-right text-xs tabular-nums text-muted">{done}/{as.length}</span>
+                {nx ? <Link to={`/course/${c.id}/activity/${nx.id}`} className="whitespace-nowrap rounded-lg bg-brand px-2 py-1 text-[11px] font-semibold text-white">{nx.id} <ArrowRight size={11} className="inline" /></Link> : <span className="w-12" />}
+              </div>); })}</Card>}
+          {view === 'fold' && <div className="space-y-2" data-course-fold>{c.moduleIds.map((id, i) => { const m = moduleById(id)!; const as = acts.filter((a) => a.moduleId === id); return (
+            <details key={id} open={i === 0} className="group rounded-2xl border border-line bg-surface">
+              <summary className="flex cursor-pointer list-none items-center gap-3 p-3"><PartTile id={id} size="sm" /><span className="min-w-0 flex-1 truncate font-semibold">{pick(m.title)}</span><span className="hidden w-24 sm:block"><ProgressBar value={moduleProgress(id, statuses)} /></span><ChevronDown size={16} className="text-muted transition group-open:rotate-180" /></summary>
+              <div className="space-y-2 border-t border-line p-3"><p className="text-sm text-muted">{pick(m.summary)}</p>
+                <Link to={`/course/${c.id}/module/${id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-accent">{pick({ en: 'Open the Part', fr: 'Ouvrir la partie' })} <ArrowRight size={14} /></Link>
+                {as.map((a) => <ActivityRow key={a.id} a={a} courseId={c.id} />)}</div>
+            </details>); })}</div>}
+          {view === 'cards' && <div className="stagger space-y-3">{c.moduleIds.map((id) => {
             const m = moduleById(id)!;
             return (
               <Link key={id} to={`/course/${c.id}/module/${id}`} className="card-hover flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 shadow-soft">
@@ -237,7 +261,7 @@ export function CoursePage() {
                 <div className="hidden w-32 sm:block"><ProgressBar value={moduleProgress(id, statuses)} /></div>
                 {gallery[id] && <img src={gallery[id][0].src} alt="" loading="lazy" className="hidden aspect-video w-28 shrink-0 rounded-lg border border-line bg-white object-cover md:block" />}
               </Link>);
-          })}</div>
+          })}</div>}
         </section>
         <aside className="space-y-4">
           <Card className="p-5"><div className="mb-2 font-semibold">{t('courseDuration')}</div><p className="text-sm text-muted">{pick(c.duration)}</p><div className="mb-2 mt-4 font-semibold">{t('courseFor')}</div><p className="text-sm text-muted">{pick(c.audience)}</p></Card>
@@ -252,13 +276,39 @@ export function CoursePage() {
 export function Programme() {
   const { courseId = '' } = useParams();
   const { t, pick } = useI18n();
-  const { myCourses, myActIds } = useSession();
+  const { myCourses, myActIds, statuses } = useSession();
+  const [view, setView] = useViewPref('programme', ['timeline', 'week', 'current'] as const, 'timeline');
   const c = myCourses.find((x) => x.id === courseId) ?? (courseId === 'mine' ? myCourses[0] : undefined);
   if (!c) return <Navigate to="/courses" replace />;
+  // Current day: the first day that still has open work for this person (or the first day).
+  const open = (a: string) => myActIds.has(a) && ['available', 'in-progress'].includes(statuses[a]);
+  const cur = Math.max(0, c.schedule.findIndex((d) => d.activityIds.some(open)));
+  const mini = (a: string) => { const x = activityById(a)!; const st = statuses[a] ?? 'locked'; const locked = st === 'locked';
+    const inner = <><div className="font-mono text-[11px] font-semibold text-muted">{a}</div><div className="text-xs font-medium leading-snug">{pick(x.title)}</div><div className="mt-1"><StatusChip status={st} /></div></>;
+    return locked ? <div key={a} className="rounded-lg border border-dashed border-line p-2 opacity-60">{inner}</div> : <Link key={a} to={`/course/${c.id}/activity/${a}`} className="block rounded-lg border border-line bg-surface p-2 hover:border-accent/50">{inner}</Link>; };
   return (
     <>
       <PageHeader eyebrow={<Link to={`/course/${c.id}`} className="hover:text-accent">← {pick(c.title)}</Link>} title={t('programme')} />
-      <ol className="stagger relative ml-3 space-y-8 border-l-2 border-dashed border-line pl-8">{c.schedule.map((d, i) => (
+      <div className="mb-5 flex justify-end"><ViewSwitch value={view} onChange={setView} label={pick({ en: 'View', fr: 'Affichage' })} options={[
+        { id: 'timeline', label: pick({ en: 'Timeline', fr: 'Chronologie' }), Icon: ListOrdered },
+        { id: 'week', label: pick({ en: 'Week grid', fr: 'Semaine' }), Icon: CalendarRange },
+        { id: 'current', label: pick({ en: 'Current day', fr: 'Jour en cours' }), Icon: CalendarCheck }]} /></div>
+      {view === 'week' && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-week-grid>{c.schedule.map((d, i) => (
+        <section key={i} className={cx('rounded-2xl border bg-surface p-3', i === cur ? 'border-accent ring-2 ring-accent/30' : 'border-line')} data-week-day={i}>
+          <div className="flex items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">{i + 1}</span><span className="text-sm font-semibold text-brand">{pick(d.day)}</span>{i === cur && <span className="ml-auto rounded-full bg-accent-soft px-2 text-[10px] font-semibold text-accent">{pick({ en: 'now', fr: 'en cours' })}</span>}</div>
+          <div className="mt-1 text-xs text-muted">{pick(d.title)}</div>
+          <div className="mt-2 flex flex-wrap gap-1">{d.moduleIds.map((m) => <Link key={m} to={`/course/${c.id}/module/${m}`} className={cx('rounded-md px-1.5 py-0.5 text-[11px] font-semibold', toneOf(m).soft, toneOf(m).text)}>{m}</Link>)}</div>
+          <div className="mt-2 space-y-1.5">{d.activityIds.filter((a) => myActIds.has(a)).map(mini)}</div>
+        </section>))}</div>}
+      {view === 'current' && (() => { const d = c.schedule[cur]; return (
+        <Card className="p-5" data-current-day>
+          <div className="text-sm font-semibold text-brand">{pick({ en: `Day ${cur + 1}`, fr: `Jour ${cur + 1}` })} · {pick(d.day)}</div>
+          <h2 className="text-lg font-semibold">{pick(d.title)}</h2>
+          <div className="mt-2 flex flex-wrap gap-2">{d.moduleIds.map((m) => <Link key={m} to={`/course/${c.id}/module/${m}`}><Chip className={cx('border-transparent', toneOf(m).soft, toneOf(m).text)}><Presentation size={13} /> {m} · {pick(moduleById(m)!.title)}</Chip></Link>)}</div>
+          <div className="mt-3 grid gap-2">{d.activityIds.filter((a) => myActIds.has(a)).map((a) => <ActivityRow key={a} a={activityById(a)!} courseId={c.id} />)}</div>
+          <p className="mt-3 text-xs text-muted">{pick({ en: 'The current day is the first day that still has open work for you.', fr: 'Le jour en cours est le premier jour où il vous reste du travail ouvert.' })}</p>
+        </Card>); })()}
+      {view === 'timeline' && <ol className="stagger relative ml-3 space-y-8 border-l-2 border-dashed border-line pl-8">{c.schedule.map((d, i) => (
         <li key={i} className="relative">
           <span className="absolute -left-[39px] top-0 grid h-7 w-7 place-items-center rounded-full bg-brand text-xs font-bold text-white ring-4 ring-bg">{i + 1}</span>
           <div className="text-sm font-semibold text-brand">{pick(d.day)}</div>
@@ -266,7 +316,7 @@ export function Programme() {
           <div className="mt-2 flex flex-wrap gap-2">{d.moduleIds.map((m) => <Link key={m} to={`/course/${c.id}/module/${m}`}><Chip className={cx('border-transparent', toneOf(m).soft, toneOf(m).text)}><Presentation size={13} /> {m} · {pick(moduleById(m)!.title)}</Chip></Link>)}</div>
           {d.activityIds.some((a) => myActIds.has(a)) && <div className="mt-3 grid gap-2">{d.activityIds.filter((a) => myActIds.has(a)).map((a) => <ActivityRow key={a} a={activityById(a)!} courseId={c.id} />)}</div>}
         </li>))}
-      </ol>
+      </ol>}
     </>
   );
 }

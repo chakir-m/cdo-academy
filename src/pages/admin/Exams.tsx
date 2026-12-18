@@ -1,4 +1,5 @@
 import { finalMark } from '../../lib/exam';
+import { PersonName } from './PersonPanel';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ExamMarking } from './ExamGrading';
@@ -226,7 +227,7 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
               const ended = !!a && (a.status === 'submitted' || (!!end && now > end));
               return (<Fragment key={m.id}>
                 <tr className="border-t border-line">
-                  <td className="px-3 py-2 font-medium">{m.name}{attemptNo(id) > 1 && <span className="ml-2 rounded-full bg-raised px-2 text-xs font-normal text-muted">{pick({ en: `attempt ${attemptNo(id)}`, fr: `tentative ${attemptNo(id)}` })}</span>}</td>
+                  <td className="px-3 py-2 font-medium"><PersonName uid={m.id} name={m.name} />{attemptNo(id) > 1 && <span className="ml-2 rounded-full bg-raised px-2 text-xs font-normal text-muted">{pick({ en: `attempt ${attemptNo(id)}`, fr: `tentative ${attemptNo(id)}` })}</span>}</td>
                   <td className="px-3 py-2"><span className="inline-flex items-center gap-2" data-access={m.id}>{blocked.includes(m.id) ? <><span className="inline-flex items-center gap-1 text-xs font-semibold text-bad"><Ban size={14} /> {pick({ en: 'blocked', fr: 'bloqué' })}</span>
                       <Button variant="ghost" className="py-0.5 text-xs" disabled={!bank.length} onClick={() => void run({ en: `${m.name}: allowed, paper prepared`, fr: `${m.name} : autorisé, copie préparée` }, async () => { await allowExam(m.id, examId, blocked); await preparePapers(bank, [m.id], paperIds, examId, d.course, d.cfg?.[examId], exs, picks); })}>{pick({ en: 'Allow', fr: 'Autoriser' })}</Button></>
                     : <>{p ? <span className="inline-flex items-center gap-1"><CheckCircle2 size={16} className="text-ok" />{(p.own || d.cfg?.[examId]?.pick === 'chosen') && <span className={cx('text-xs', !a && !p.own && picks?.[examId]?.q.length && !samePick(p, picks[examId]!) ? 'font-semibold text-bad' : 'text-muted')} data-paper-kind={m.id}>{p.own ? pick({ en: 'own', fr: 'perso' }) : picks?.[examId]?.q.length && samePick(p, picks[examId]!) ? pick({ en: 'chosen', fr: 'choisie' }) : a ? pick({ en: 'earlier paper', fr: 'copie antérieure' }) : pick({ en: 'not your choice', fr: 'pas votre choix' })}</span>}</span> : <span className="text-muted">—</span>}
@@ -416,7 +417,7 @@ export function AdminCertificates() {
         <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{pick({ en: 'Participant', fr: 'Participant' })}</th><th className="px-4 py-2">{pick({ en: 'Activities', fr: 'Activités' })}</th><th className="px-4 py-2">{pick({ en: 'Final exam', fr: 'Examen final' })}</th><th className="px-4 py-2">{pick({ en: 'Attendance', fr: 'Assiduité' })}</th><th className="px-4 py-2">{pick({ en: 'Requirements', fr: 'Conditions' })}</th><th className="px-4 py-2">{pick({ en: 'Certificate', fr: 'Certificat' })}</th><th className="px-4 py-2" /></tr></thead>
         <tbody>{rows.map(({ m, done, open, r, cert, attendance, reqs, eligible: ok }) => (
           <tr key={m.id} className="border-t border-line">
-            <td className="px-4 py-2 font-medium">{m.name}</td>
+            <td className="px-4 py-2 font-medium"><PersonName uid={m.id} name={m.name} /></td>
             <td className={cx('px-4 py-2 tabular-nums', open > 0 && done === open ? 'text-ok' : 'text-muted')}>{done} / {open}</td>
             <td className={cx('px-4 py-2 tabular-nums', r?.passed ? 'text-ok' : 'text-muted')}>{r ? `${finalMark(r)}/20${r.comp ? ` (${pick({ en: 'exam', fr: 'examen' })} ${r.score})` : ''}` : '—'}</td>
             <td className="px-4 py-2 tabular-nums text-muted">{attendance === null ? '—' : `${attendance}%`}</td>

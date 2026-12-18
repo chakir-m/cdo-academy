@@ -12,6 +12,7 @@ import { checkImport, runImport, useBank, useExercises, useOne } from '../../lib
 import { useExamData } from './Exams';
 import { CohortExports } from './Analytics';
 import { MarksSummary } from './MarksSummary';
+import { PersonName } from './PersonPanel';
 import { AttemptsPanel } from './Attempts';
 import { MemberEditor } from './Registrations';
 import type { Activity } from '../../data/types';
@@ -355,7 +356,7 @@ export function AdminGrading() {
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
             <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'grade released', fr: 'note publiée' }) : pick({ en: 'grade not released', fr: 'note non publiée' })}{g.correction && pick({ en: ' · correction released', fr: ' · correction publiée' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">
-          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.nameOf(item.uid)}</span><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
+          <div className="flex flex-wrap items-center gap-2"><PersonName uid={item.uid} name={c.nameOf(item.uid)} /><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
           <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
           <GradeForm key={item.id + (item.attempt ?? 1) + (item.submittedAt?.toMillis() ?? '')} proposal={proposal} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
           <details className="mt-6 rounded-xl border border-line" open>
@@ -566,7 +567,7 @@ export function AdminParticipants() {
           const done = mine.filter((a) => DONE.includes(c.st(m, a.id))).length;
           return ([
             <tr key={m.id} className="border-t border-line">
-              <td className="px-4 py-2 font-medium">{m.name}</td><td className="px-4 py-2 text-muted">{m.organisation}</td><td className="px-4 py-2 text-muted">{m.email}</td>
+              <td className="px-4 py-2 font-medium"><PersonName uid={m.id} name={m.name} /></td><td className="px-4 py-2 text-muted">{m.organisation}</td><td className="px-4 py-2 text-muted">{m.email}</td>
               <td className="px-4 py-2 tabular-nums">{done} / {mine.length}</td>
               <td className="w-48 px-4 py-2"><ProgressBar value={pct(done, mine.length)} /></td>
               <td className="px-4 py-2"><div className="flex flex-wrap gap-1">{enrolledCourses(m.courses).map((x) => <span key={x.id} className="whitespace-nowrap rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{x.code}</span>)}</div></td>

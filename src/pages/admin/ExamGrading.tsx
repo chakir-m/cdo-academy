@@ -8,6 +8,7 @@ import { Button, Card, cx } from '../../components/ui';
 import { compensate, finalMark, type Result, computeResult, deadlineOf, markAll, paperOf, passMarkOf, releaseResults, useBank, useExercises, writtenKey, type Attempt, type ExamId } from '../../lib/exam';
 import type { L10n } from '../../data/types';
 import { ReviewCard, useExamData } from './Exams';
+import { PersonName } from './PersonPanel';
 
 const NAMES: Record<ExamId, L10n> = { diagnostic: { en: 'Diagnostic test', fr: 'Test diagnostique' }, final: { en: 'Final exam', fr: 'Examen final' } };
 const L = (k: number) => (k >= 0 ? String.fromCharCode(65 + k) : '—');
@@ -89,7 +90,7 @@ export function ExamMarking() {
           </ul></Card>
           {a && <div id="exam-detail" className="min-w-0 space-y-4" data-exam-detail={a.id}>
             <Card className="p-5">
-              <div className="flex flex-wrap items-baseline gap-2"><h2 className="text-lg font-semibold">{name(a.uid)}</h2><span className="text-sm text-muted">· {pick(NAMES[a.examId])}{used !== null ? ` · ${pick({ en: `${used} of ${p?.minutes ?? '?'} min used`, fr: `${used} sur ${p?.minutes ?? '?'} min utilisées` })}` : ''}{p?.extra ? ` (${p.extra > 0 ? '+' : ''}${p.extra} min)` : ''}</span></div>
+              <div className="flex flex-wrap items-baseline gap-2"><h2 className="text-lg font-semibold"><PersonName uid={a.uid} name={name(a.uid)} /></h2><span className="text-sm text-muted">· {pick(NAMES[a.examId])}{used !== null ? ` · ${pick({ en: `${used} of ${p?.minutes ?? '?'} min used`, fr: `${used} sur ${p?.minutes ?? '?'} min utilisées` })}` : ''}{p?.extra ? ` (${p.extra > 0 ? '+' : ''}${p.extra} min)` : ''}</span></div>
               {!p ? <p className="mt-2 text-sm text-bad">{pick({ en: 'Paper not found.', fr: 'Copie introuvable.' })}</p> : (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <div className="rounded-lg border border-line p-3" data-exam-proposed>

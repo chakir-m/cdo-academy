@@ -8,6 +8,7 @@ import { finalMark, passMarkOf } from '../../lib/exam';
 import { downloadXlsx, type Cell } from '../../lib/xlsx';
 import { useCohort } from './Admin';
 import { useExamData } from './Exams';
+import { PersonName } from './PersonPanel';
 
 /** Marks summary: every activity mark and the exam marks of each participant on one screen, to evaluate them
  *  (and decide, if needed, to compensate a low exam mark with the activities). Read only: nothing is saved here. */
@@ -42,7 +43,7 @@ export function MarksSummary() {
   const SortBtn = ({ k, l }: { k: typeof sort; l: string }) => <button type="button" onClick={() => setSort(k)} aria-pressed={sort === k} className={cx('rounded-full border px-2.5 py-0.5 text-xs', sort === k ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-raised')}>{l}</button>;
   return (
     <div data-marks-summary>
-      <p className="mb-3 max-w-read text-sm text-muted">{pick({ en: `Every activity mark and the final exam of each participant. Green: ${pass}/20 or more, red: below. Click a name to open their exam in Exams → Mark, where you can compensate a low exam mark with the activities (optional).`, fr: `Toutes les notes d’activités et l’examen final de chaque participant. Vert : ${pass}/20 ou plus, rouge : en dessous. Cliquez sur un nom pour ouvrir son examen dans Examens → Corriger, où vous pouvez compenser une note d’examen faible avec les activités (facultatif).` })}</p>
+      <p className="mb-3 max-w-read text-sm text-muted">{pick({ en: `Every activity mark and the final exam of each participant. Green: ${pass}/20 or more, red: below. Click a name to see everything about the participant; their final mark opens the exam in Exams → Mark, where you can compensate a low exam mark with the activities (optional).`, fr: `Toutes les notes d’activités et l’examen final de chaque participant. Vert : ${pass}/20 ou plus, rouge : en dessous. Cliquez sur un nom pour tout voir sur le participant ; sa note finale ouvre l’examen dans Examens → Corriger, où vous pouvez compenser une note d’examen faible avec les activités (facultatif).` })}</p>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         <span className="text-xs text-muted">{pick({ en: 'Sort:', fr: 'Trier :' })}</span>
         <SortBtn k="name" l={pick({ en: 'Name', fr: 'Nom' })} /><SortBtn k="act" l={pick({ en: 'Activities', fr: 'Activités' })} /><SortBtn k="exam" l={pick({ en: 'Exam', fr: 'Examen' })} /><SortBtn k="final" l={pick({ en: 'Final mark', fr: 'Note finale' })} />
@@ -60,12 +61,12 @@ export function MarksSummary() {
           </tr></thead>
           <tbody className="divide-y divide-line">{shown.map((x) => (
             <tr key={x.m.id} className="hover:bg-raised/50" data-summary-row={x.m.id}>
-              <td className="sticky left-0 z-10 bg-surface px-3 py-1.5"><Link to={`/admin/exams?tab=mark&a=${encodeURIComponent(`${x.m.id}__final`)}`} className="font-semibold hover:text-accent">{x.m.name}</Link>{x.m.organisation && <div className="text-xs text-muted">{x.m.organisation}</div>}</td>
+              <td className="sticky left-0 z-10 bg-surface px-3 py-1.5"><PersonName uid={x.m.id} name={x.m.name} />{x.m.organisation && <div className="text-xs text-muted">{x.m.organisation}</div>}</td>
               {x.marks.map((y) => <td key={y.a.id} className={cx('px-1.5 py-1.5 text-center tabular-nums', y.g !== undefined ? tone(y.g) : 'text-muted')}>
                 {y.g !== undefined ? <Link to={`/admin/grading?s=${encodeURIComponent(`${x.m.id}__${y.a.id}`)}`} className="font-semibold hover:underline">{y.g}</Link> : y.sub ? <Link to={`/admin/grading?s=${encodeURIComponent(`${x.m.id}__${y.a.id}`)}`} title={pick({ en: 'Submitted, to grade', fr: 'Rendu, à noter' })} className="text-warn">●</Link> : y.draft ? <span title={pick({ en: 'In progress', fr: 'En cours' })}>…</span> : '·'}</td>)}
               <td className={cx('border-l border-line px-2 py-1.5 text-center font-semibold tabular-nums', tone(x.avg))}>{x.avg ?? '—'}<div className="text-[10px] font-normal text-muted">{x.n}/{acts.length}</div></td>
               <td className={cx('px-2 py-1.5 text-center tabular-nums', tone(x.exam))}>{x.exam ?? '—'}</td>
-              <td className={cx('px-2 py-1.5 text-center font-bold tabular-nums', tone(x.fin))}>{x.fin ?? '—'}{x.r?.comp && <Scale size={11} className="ml-0.5 inline text-accent" aria-label={pick({ en: 'compensated', fr: 'compensée' })} />}</td>
+              <td className={cx('px-2 py-1.5 text-center font-bold tabular-nums', tone(x.fin))}>{x.r ? <Link to={`/admin/exams?tab=mark&a=${encodeURIComponent(`${x.m.id}__final`)}`} className="hover:underline">{x.fin}</Link> : '—'}{x.r?.comp && <Scale size={11} className="ml-0.5 inline text-accent" aria-label={pick({ en: 'compensated', fr: 'compensée' })} />}</td>
             </tr>))}
           </tbody>
         </table>

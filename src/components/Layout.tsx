@@ -13,6 +13,7 @@ import type { MenuId } from '../lib/data';
 import { useSurveyOpen } from '../pages/Survey';
 import { NotificationBell } from './Notifications';
 import { ChatDock, useUnreadChats } from '../pages/Messages';
+import { PersonPanelHost } from '../pages/admin/PersonPanel';
 import { PulseCount, useAnnouncementState } from '../pages/Community';
 import { saveDirectory } from '../lib/chat';
 import { useAuth } from '../lib/auth';
@@ -171,6 +172,7 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10"><div key={loc.pathname} className="mx-auto max-w-5xl animate-fade-up">{children}</div><CreatorFooter className="mx-auto mt-12 max-w-5xl" /></main>
         <ChatDock />
+        {role === 'professor' && <PersonPanelHost />}
       </div>
     </div>
   );
