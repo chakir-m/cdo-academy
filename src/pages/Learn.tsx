@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen, CalendarDays, FlaskConical, Layers, Presentation,
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { AnnouncementsBanner, BadgesCard } from './Community';
-import { canStart, useOne, type ExamCfg } from '../lib/exam';
+import { canStart, useOne, type Attempt, type ExamCfg } from '../lib/exam';
 import { courseActivityIds, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
@@ -67,7 +67,7 @@ function SurveyBanner() {
 
 export function Dashboard() {
   const { t, pick } = useI18n();
-  const { userName, statuses, hiddenMenus, myCourses, myActIds } = useSession();
+  const { userName, statuses, hiddenMenus, myCourses, myActIds, uid, role } = useSession();
   const myActs = activities.filter((a) => myActIds.has(a.id));
   const overall = overallProgress(statuses, myActIds);
   const next = myActs.find((a) => statuses[a.id] === 'in-progress') ?? myActs.find((a) => statuses[a.id] === 'available');
@@ -75,6 +75,10 @@ export function Dashboard() {
   const released = myActs.filter((a) => statuses[a.id] === 'corrected');
   const examCfg = useOne<ExamCfg & { id: string }>(DEMO ? null : 'config/exam');
   const examOpenNow = canStart(examCfg?.final) || canStart(examCfg?.diagnostic);
+  // "Your next step": an open exam not started yet comes first, then the activity to continue, then the next one to start.
+  const finalAtt = useOne<Attempt>(!DEMO && uid && role === 'participant' && !hiddenMenus.exam && canStart(examCfg?.final) ? `attempts/${uid}__final` : null);
+  const examStep = !hiddenMenus.exam && canStart(examCfg?.final) && finalAtt === null;
+  const toDo = myActs.filter((a) => ['in-progress', 'available'].includes(statuses[a.id])).length;
   const upcoming = myActs.filter((a) => statuses[a.id] === 'locked').slice(0, 3);
   const myMods = modules.filter((m) => myActs.some((a) => a.moduleId === m.id));
   const doneMods = myMods.filter((m) => moduleProgress(m.id, statuses, myActIds) === 100).length;
@@ -95,13 +99,30 @@ export function Dashboard() {
       </Hero>
       <AnnouncementsBanner />
       <SurveyBanner />
-      {next && (
-        <Card className="card-hover relative mb-4 overflow-hidden p-5">
+      {examStep && (
+        <Card className="card-hover relative mb-4 overflow-hidden p-5" data-next-step="exam">
+          <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-orange-500 to-amber-500" />
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={26} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-sm font-semibold text-accent"><Sparkles size={15} /> {pick({ en: 'Your next step', fr: 'Votre prochaine étape' })}</div>
+              <div className="mt-1 text-xl font-semibold">{pick({ en: 'The final exam is open', fr: 'L’examen final est ouvert' })}</div>
+              <p className="mt-1 text-sm text-muted">{pick({ en: 'Start it when you are ready: the timer starts at once.', fr: 'Commencez quand vous êtes prêt : le chronomètre démarre aussitôt.' })}</p>
+            </div>
+            <ButtonLink to="/exam">{pick({ en: 'Go to the exam', fr: 'Aller à l’examen' })} <ArrowRight size={16} /></ButtonLink>
+          </div>
+        </Card>
+      )}
+      {!examStep && !next && role === 'participant' && myActs.length > 0 && myActs.some((a) => statuses[a.id] !== 'locked') && (
+        <Card className="mb-4 flex items-center gap-3 p-5" data-next-step="done"><CheckCheck size={22} className="text-ok" /><div><div className="font-semibold">{pick({ en: 'You are up to date', fr: 'Vous êtes à jour' })}</div><div className="text-sm text-muted">{pick({ en: 'Every open activity is submitted. New ones appear here when the professor opens them.', fr: 'Toutes les activités ouvertes sont rendues. Les nouvelles apparaîtront ici quand le professeur les ouvrira.' })}</div></div></Card>
+      )}
+      {next && !examStep && (
+        <Card className="card-hover relative mb-4 overflow-hidden p-5" data-next-step="activity">
           <div className={cx('absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b', toneOf(next.moduleId).grad)} />
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <PartTile id={next.moduleId} size="lg" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-sm font-semibold text-accent"><Sparkles size={15} /> {t('continueTitle')}</div>
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-accent"><Sparkles size={15} /> {pick({ en: 'Your next step', fr: 'Votre prochaine étape' })}{toDo > 1 && <span className="font-normal text-muted">· {pick({ en: `${toDo - 1} more to do after this one`, fr: `encore ${toDo - 1} à faire après celle-ci` })}</span>}</div>
               <div className="mt-1 text-xl font-semibold">{pick(next.title)}</div>
               <p className="mt-1 text-sm text-muted">{pick(next.summary)}</p>
             </div>

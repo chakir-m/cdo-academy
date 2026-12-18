@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, CheckCheck, Hourglass, ListTodo, Lock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CalendarClock, CheckCheck, Columns3, Hourglass, LayoutList, ListTodo, Lock, Table2 } from 'lucide-react';
+import { useViewPref } from '../lib/viewPref';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { modules } from '../data/courses';
 import { activities as allActivities, activityById } from '../data/activities';
 import type { ActivityKind, ActivityStatus, L10n } from '../data/types';
-import { Card, PageHeader, PartTile, ProgressBar, cx } from '../components/ui';
+import { Card, PageHeader, PartTile, ProgressBar, StatusChip, ViewSwitch, cx } from '../components/ui';
+import type { Activity } from '../data/types';
 import { ActivityRow } from './Learn';
 
 // One page with every activity of the course: what to do now, status, type and day, with filters.
@@ -23,7 +26,8 @@ const GROUPS: { id: Group | 'all'; label: L10n }[] = [
 
 export default function ActivitiesPage() {
   const { t, pick } = useI18n();
-  const { statuses, myCourses, myActIds } = useSession();
+  const { statuses, myCourses, myActIds, grades, role } = useSession();
+  const [view, setView] = useViewPref('activities', ['list', 'table', 'board'] as const, 'list');
   const course = myCourses[0];
   const activities = useMemo(() => allActivities.filter((a) => myActIds.has(a.id)), [myActIds]);
   const dayOf = useMemo(() => {
@@ -94,20 +98,78 @@ export default function ActivitiesPage() {
           <option value="all">{pick({ en: 'All types', fr: 'Tous les types' })}</option>
           {kinds.map((k) => <option key={k} value={k}>{t(`k_${k}` as never)}</option>)}
         </select>
-        <div className="ml-auto flex rounded-lg border border-line bg-surface p-0.5 text-sm" role="group" aria-label={pick({ en: 'Group by', fr: 'Regrouper par' })}>
+        <ViewSwitch value={view} onChange={setView} label={pick({ en: 'View', fr: 'Affichage' })} options={[
+          { id: 'list', label: pick({ en: 'Cards', fr: 'Cartes' }), Icon: LayoutList },
+          { id: 'table', label: pick({ en: 'Table', fr: 'Tableau' }), Icon: Table2 },
+          { id: 'board', label: pick({ en: 'Board', fr: 'Colonnes' }), Icon: Columns3 }]} />
+        {view !== 'board' && <div className="ml-auto flex rounded-lg border border-line bg-surface p-0.5 text-sm" role="group" aria-label={pick({ en: 'Group by', fr: 'Regrouper par' })}>
           {(['part', 'day'] as const).map((v) => (
             <button key={v} onClick={() => setBy(v)} aria-pressed={by === v} className={cx('rounded-md px-3 py-1.5', by === v ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>
               {v === 'part' ? pick({ en: 'By Part', fr: 'Par partie' }) : pick({ en: 'By day', fr: 'Par jour' })}
             </button>))}
-        </div>
+        </div>}
       </div>
 
       {shown.length === 0 && <Card className="p-6 text-center text-muted">{pick({ en: 'No activity matches these filters.', fr: 'Aucune activité ne correspond à ces filtres.' })}</Card>}
-      <div className="space-y-6">{sections.filter((s) => s.items.length).map((s) => (
+      {view === 'table' && shown.length > 0 && <ActTable sections={sections.filter((s) => s.items.length)} dayOf={dayOf} by={by} gradeOf={(id) => grades.find((g) => g.activityId === id && (role !== 'participant' || g.released))?.grade} />}
+      {view === 'board' && shown.length > 0 && <ActBoard items={shown} dayOf={dayOf} />}
+      {view === 'list' && <div className="space-y-6">{sections.filter((s) => s.items.length).map((s) => (
         <section key={s.key}>
           <h2 className="mb-2 flex items-center gap-2 font-semibold">{s.head}</h2>
           <div className="grid gap-2">{s.items.map((a) => <ActivityRow key={a.id} a={a} day={by === 'part' ? dayOf[a.id] : undefined} />)}</div>
-        </section>))}</div>
+        </section>))}</div>}
     </>
+  );
+}
+
+/** Table view: one line per activity, grouped like the cards (by Part or by day). */
+function ActTable({ sections, dayOf, by, gradeOf }: { sections: { key: string; head: React.ReactNode; items: Activity[] }[]; dayOf: Record<string, L10n>; by: 'part' | 'day'; gradeOf: (id: string) => number | undefined }) {
+  const { t, pick } = useI18n();
+  const { statuses, role } = useSession();
+  return (
+    <Card className="overflow-hidden" data-act-table><div className="overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
+        <thead><tr className="bg-raised text-left text-xs text-muted">
+          <th className="px-3 py-2 font-semibold">ID</th><th className="px-3 py-2 font-semibold">{pick({ en: 'Activity', fr: 'Activité' })}</th>
+          <th className="hidden px-3 py-2 font-semibold md:table-cell">{by === 'part' ? pick({ en: 'Day', fr: 'Jour' }) : t('part')}</th>
+          <th className="hidden px-3 py-2 font-semibold sm:table-cell">{pick({ en: 'Type · time', fr: 'Type · durée' })}</th>
+          <th className="px-3 py-2 font-semibold">{pick({ en: 'Status', fr: 'Statut' })}</th>
+          <th className="px-3 py-2 text-right font-semibold">{pick({ en: 'Grade', fr: 'Note' })}</th></tr></thead>
+        {sections.map((sec) => <tbody key={sec.key} className="divide-y divide-line border-t border-line">
+          <tr><td colSpan={6} className="bg-raised/40 px-3 py-1.5 text-xs font-semibold"><span className="flex items-center gap-2">{sec.head}</span></td></tr>
+          {sec.items.map((a) => { const st = statuses[a.id] ?? 'locked'; const locked = role === 'participant' && st === 'locked'; const g = gradeOf(a.id); return (
+            <tr key={a.id} className={cx(locked ? 'opacity-60' : 'hover:bg-raised/50')} data-act-row={a.id}>
+              <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold">{a.id}</td>
+              <td className="px-3 py-2">{locked ? <span className="font-medium">{pick(a.title)}</span> : <Link to={`/course/cdo-5day/activity/${a.id}`} className="font-medium hover:text-accent">{pick(a.title)}</Link>}</td>
+              <td className="hidden whitespace-nowrap px-3 py-2 text-muted md:table-cell">{by === 'part' ? (dayOf[a.id] ? pick(dayOf[a.id]) : '') : a.moduleId}</td>
+              <td className="hidden whitespace-nowrap px-3 py-2 text-muted sm:table-cell">{t(`k_${a.kind}` as never)} · {pick(a.time)}</td>
+              <td className="px-3 py-2"><StatusChip status={st} /></td>
+              <td className={cx('px-3 py-2 text-right font-semibold tabular-nums', g === undefined ? 'text-muted' : g >= 10 ? 'text-ok' : 'text-bad')}>{g === undefined ? '—' : `${g}/20`}</td>
+            </tr>); })}
+        </tbody>)}
+      </table>
+    </div></Card>
+  );
+}
+
+/** Board view: four columns by status, like sticky notes on a wall. */
+function ActBoard({ items, dayOf }: { items: Activity[]; dayOf: Record<string, L10n> }) {
+  const { pick } = useI18n();
+  const { statuses, role } = useSession();
+  const cols: { g: Group; tone: string }[] = [{ g: 'todo', tone: 'border-t-accent' }, { g: 'waiting', tone: 'border-t-warn' }, { g: 'done', tone: 'border-t-ok' }, { g: 'locked', tone: 'border-t-line' }];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-act-board>
+      {cols.map(({ g, tone }) => { const list = items.filter((a) => groupOf(statuses[a.id]) === g); return (
+        <section key={g} className={cx('rounded-2xl border border-line border-t-4 bg-raised/40 p-2', tone)} data-board-col={g}>
+          <h2 className="flex items-center justify-between px-1.5 py-1 text-sm font-semibold">{pick(GROUPS.find((x) => x.id === g)!.label)} <span className="rounded-full bg-surface px-2 text-xs tabular-nums text-muted">{list.length}</span></h2>
+          <div className="mt-1 space-y-2">{list.map((a) => { const st = statuses[a.id] ?? 'locked'; const locked = role === 'participant' && st === 'locked';
+            const inner = <><div className="flex items-center gap-2 text-xs text-muted"><span className="font-mono font-semibold text-ink">{a.id}</span>{dayOf[a.id] && <span>· {pick(dayOf[a.id])}</span>}</div>
+              <div className="mt-0.5 text-sm font-medium leading-snug">{pick(a.title)}</div>
+              {st === 'in-progress' && <div className="mt-1"><StatusChip status={st} /></div>}</>;
+            return locked ? <div key={a.id} className="rounded-xl border border-dashed border-line bg-surface/60 p-2.5 opacity-60">{inner}</div>
+              : <Link key={a.id} to={`/course/cdo-5day/activity/${a.id}`} className="block rounded-xl border border-line bg-surface p-2.5 shadow-soft hover:border-accent/50">{inner}</Link>; })}
+            {list.length === 0 && <p className="px-1.5 py-3 text-center text-xs text-muted">{pick({ en: 'Nothing here', fr: 'Rien ici' })}</p>}</div>
+        </section>); })}
+    </div>
   );
 }

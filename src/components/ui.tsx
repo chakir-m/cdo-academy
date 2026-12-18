@@ -187,3 +187,15 @@ export function RichText({ text }: { text: string }) {
     return <span key={i}>{p}</span>;
   })}</>;
 }
+
+/** View switcher: a row of small icon buttons (with a label from sm up). The current view stays the first and default. */
+export function ViewSwitch<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; Icon: typeof Lock }[]; label: string }) {
+  return (
+    <div className="flex rounded-lg border border-line bg-surface p-0.5 text-sm" role="group" aria-label={label} data-view-switch>
+      {options.map(({ id, label: l, Icon }) => (
+        <button key={id} type="button" onClick={() => onChange(id)} aria-pressed={value === id} title={l} data-view={id}
+          className={cx('flex items-center gap-1.5 rounded-md px-2.5 py-1.5', value === id ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>
+          <Icon size={15} /><span className="hidden sm:inline">{l}</span></button>))}
+    </div>
+  );
+}
