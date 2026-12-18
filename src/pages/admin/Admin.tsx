@@ -12,6 +12,7 @@ import { checkImport, runImport, useBank, useExercises, useOne } from '../../lib
 import { useExamData } from './Exams';
 import { CohortExports } from './Analytics';
 import { MarksSummary } from './MarksSummary';
+import { CompareAnswers } from './CompareAnswers';
 import { PersonName } from './PersonPanel';
 import { AttemptsPanel } from './Attempts';
 import { MemberEditor } from './Registrations';
@@ -61,10 +62,10 @@ export function AdminOverview() {
         <Stat label={t('toGrade')} value={c.queue.length} icon={<ClipboardList size={16} />} />
         <Stat label={t('averageScore')} value={finals.length ? `${avg(finals.map((r) => r.score))}/20` : '—'} hint={finals.length ? pick({ en: `final exam · ${finals.length} marked`, fr: `examen final · ${finals.length} corrigés` }) : t('notYetOpen')} icon={<Gauge size={16} />} />
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between font-semibold">{t('toGrade')}<Link to="/admin/grading" className="text-sm text-accent">{t('viewAll')} →</Link></div>
-          {c.queue.length === 0 ? <div className="text-sm text-muted">{t('noneYet')}</div> : <ul className="divide-y divide-line text-sm">{c.queue.slice(0, 8).map((q) => <li key={q.id} className="flex items-center gap-3 py-2"><span className="font-mono font-semibold text-muted">{q.activityId}</span><span className="flex-1 truncate">{c.nameOf(q.uid)}</span><span className="text-xs text-muted">{when(q)}</span></li>)}</ul>}
+          {c.queue.length === 0 ? <div className="text-sm text-muted">{t('noneYet')}</div> : <ul className="divide-y divide-line text-sm">{c.queue.slice(0, 8).map((q) => <li key={q.id} className="flex items-center gap-3 py-2"><span className="font-mono font-semibold text-muted">{q.activityId}</span><span className="min-w-0 flex-1 truncate">{c.nameOf(q.uid)}</span><span className="text-xs text-muted">{when(q)}</span></li>)}</ul>}
         </Card>
         <Card className="p-5">
           <div className="mb-3 font-semibold">{t('hardest')}</div>
@@ -304,7 +305,7 @@ export function AdminGrading() {
   const { t, pick } = useI18n();
   const c = useCohort();
   const { grades } = useSession();
-  const [tab, setTab] = useState<'todo' | 'done' | 'sum'>(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') === 'summary' ? 'sum' : 'todo');
+  const [tab, setTab] = useState<'todo' | 'done' | 'sum' | 'cmp'>(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') === 'summary' ? 'sum' : 'todo');
   const subOf = (id: string) => c.submissions.find((x) => x.id === id);
   const [selId, setSelId] = useState('');
   const [msg, setMsg] = useState('');
@@ -327,6 +328,21 @@ export function AdminGrading() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, !!subOf(wanted)]);
   const item = list.find((x) => x.id === selId) ?? list[0];
+  // Keyboard: J / K (or the down / up arrows with Alt) go to the next / previous submission of the list.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (tab === 'sum' || tab === 'cmp' || e.ctrlKey || e.metaKey || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) return;
+      const k = e.key.toLowerCase(); const dir = k === 'j' || (e.altKey && k === 'arrowdown') ? 1 : k === 'k' || (e.altKey && k === 'arrowup') ? -1 : 0;
+      if (!dir || !list.length) return;
+      e.preventDefault();
+      const i = Math.max(0, list.findIndex((x) => x.id === item?.id));
+      const nx = list[Math.min(list.length - 1, Math.max(0, i + dir))];
+      setSelId(nx.id); setMsg('');
+      document.querySelector(`[data-grade-item="${nx.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    };
+    window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
+  });
   const a = item ? activityById(item.activityId) : undefined;
   const key = useKey(a?.id ?? '-', !!a?.hasKey, null);
   const keyItems = key?.items && Object.keys(key.items).length ? (key.items as Record<string, KeyItem>) : undefined;
@@ -337,12 +353,13 @@ export function AdminGrading() {
   return (
     <>
       <PageHeader title={t('navAdminGrading')}>{pick({ en: 'Grade each submission with the rubric, add a comment, then release it. Participants see nothing until you release.', fr: 'Notez chaque rendu avec la grille, ajoutez un commentaire, puis publiez. Les participants ne voient rien avant la publication.' })}</PageHeader>
-      <div className="mb-4 flex rounded-lg border border-line bg-surface p-0.5 text-sm w-fit" role="tablist">
+      <div className="mb-4 flex max-w-full overflow-x-auto rounded-lg border border-line bg-surface p-0.5 text-sm w-fit [&>button]:shrink-0" role="tablist">
         {([['todo', { en: 'To grade', fr: 'À noter' }, c.queue.filter((x) => !gradeOf(x.id)).length], ['done', { en: 'Graded', fr: 'Notés' }, graded.length]] as const).map(([id, l, n]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === id ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick(l)} <span className={cx('rounded-full px-1.5 text-xs tabular-nums', tab === id ? 'bg-white/25' : 'bg-raised')}>{n}</span></button>))}
         <button role="tab" aria-selected={tab === 'sum'} data-grade-summary onClick={() => { setTab('sum'); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === 'sum' ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick({ en: 'Marks summary', fr: 'Synthèse des notes' })}</button>
+        <button role="tab" aria-selected={tab === 'cmp'} data-grade-compare onClick={() => { setTab('cmp'); setMsg(''); }} className={cx('flex items-center gap-2 rounded-md px-3 py-1.5', tab === 'cmp' ? 'bg-brand font-semibold text-white' : 'text-muted hover:text-ink')}>{pick({ en: 'Compare answers', fr: 'Comparer les réponses' })}</button>
       </div>
-      {tab === 'sum' ? <MarksSummary /> : <>
+      {tab === 'sum' ? <MarksSummary /> : tab === 'cmp' ? <CompareAnswers /> : <>
       {parts.length > 1 && <div className="mb-4 flex flex-wrap gap-1.5 text-sm" data-grade-parts>
         {['', ...parts].map((pp) => <button key={pp || 'all'} onClick={() => setPartF(pp)} aria-pressed={partF === pp} className={cx('rounded-full border px-3 py-1', partF === pp ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-raised')}>{pp || pick({ en: 'All Parts', fr: 'Toutes les Parties' })}</button>)}</div>}
       {msg && <div className="mb-4 rounded-lg bg-ok-soft px-4 py-2 text-sm text-ok" role="status">{msg}</div>}
@@ -352,7 +369,7 @@ export function AdminGrading() {
           <li key={q.id}>
             {(!prev || prev.activityId.split('-')[0] !== pa) && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted" data-grade-part={pa}>{pa}{mod ? ` · ${pick(mod.title)}` : ''}</div>}
             {(!prev || prev.activityId !== q.activityId) && <div className="border-b border-line bg-raised/40 px-4 py-1.5 text-xs font-semibold"><span className="font-mono">{q.activityId}</span>{act ? ` · ${pick(act.title)}` : ''} <span className="font-normal text-muted">({list.filter((y) => y.activityId === q.activityId).length})</span></div>}
-            <button onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
+            <button data-grade-item={q.id} onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
             <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'grade released', fr: 'note publiée' }) : pick({ en: 'grade not released', fr: 'note non publiée' })}{g.correction && pick({ en: ' · correction released', fr: ' · correction publiée' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">

@@ -51,6 +51,21 @@ export function ExamMarking() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, found]);
   const a = list.find((x) => x.id === sel) ?? list[0];
+  // Keyboard: J / K go to the next / previous paper.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) return;
+      const dir = e.key.toLowerCase() === 'j' ? 1 : e.key.toLowerCase() === 'k' ? -1 : 0;
+      if (!dir || !list.length) return;
+      e.preventDefault();
+      const i = Math.max(0, list.findIndex((x) => x.id === a?.id));
+      const nx = list[Math.min(list.length - 1, Math.max(0, i + dir))];
+      setSel(nx.id); setMsg('');
+      document.querySelector(`[data-exam-item="${nx.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    };
+    window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
+  });
   const p = a ? paperOf(d.papers, a.id, a.n ?? 1) : undefined;
   const r = a ? resOf(a) : undefined;
   const pass = passMarkOf(d.course, a ? d.cfg?.[a.examId] : undefined);

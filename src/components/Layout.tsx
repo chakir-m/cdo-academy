@@ -14,6 +14,8 @@ import { useSurveyOpen } from '../pages/Survey';
 import { NotificationBell } from './Notifications';
 import { ChatDock, useUnreadChats } from '../pages/Messages';
 import { PersonPanelHost } from '../pages/admin/PersonPanel';
+import { QuickSearch, initDense } from './QuickSearch';
+initDense();
 import { PulseCount, useAnnouncementState } from '../pages/Community';
 import { saveDirectory } from '../lib/chat';
 import { useAuth } from '../lib/auth';
@@ -136,9 +138,10 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 export function Layout({ children }: { children: ReactNode }) {
   const { t, pick } = useI18n();
-  const { signOut, userName, role, uid } = useSession();
+  const { signOut, userName, role, uid, hiddenMenus } = useSession();
   const [open, setOpen] = useState(false);
   const me = useAuth().profile;
+  const nav = role === 'professor' ? adminNav : participantNav.filter((n) => !n.survey && (!n.menu || !hiddenMenus[n.menu]));
   // Keep my entry in the Messages directory current, so others can find me before I open Messages.
   useEffect(() => { if (!DEMO && uid && role && me?.name) void saveDirectory(uid, { name: me.name, organisation: me.organisation, role }); }, [uid, role, me?.name, me?.organisation]);
   const loc = useLocation();
@@ -151,7 +154,8 @@ export function Layout({ children }: { children: ReactNode }) {
           <button className="rounded-lg p-2 hover:bg-raised lg:hidden" onClick={() => setOpen(true)} aria-label={t('menu')}><Menu size={20} /></button>
           <Logo compact />
           {role === 'professor' && <span className="hidden rounded-full bg-accent2/10 px-2.5 py-0.5 text-xs font-semibold text-accent2 sm:inline">{t('adminTitle')}</span>}
-          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex items-center gap-0 sm:gap-2">
+            <QuickSearch pages={nav.map((n) => ({ to: n.to, label: t(n.key) }))} />
             <TopControls />
             <NotificationBell />
             <Link to="/profile" title={pick({ en: 'My account', fr: 'Mon compte' })} aria-label={pick({ en: 'My account', fr: 'Mon compte' })} className="flex items-center gap-2 rounded-lg p-1 text-sm hover:bg-raised"><span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-pink-500 text-xs font-bold text-white">{userName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><span className="hidden md:inline">{userName}</span></Link>
