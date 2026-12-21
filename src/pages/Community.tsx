@@ -1,7 +1,7 @@
-import { bare, cfgPath, courseNow, examKind, examsOf, ownSpace, tag, xid } from '../lib/space';
+import { bare, cfgPath, courseNow, examKind, examsOf, ownSpace, space, xid } from '../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, Timestamp, addDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, Timestamp, addDoc, where } from 'firebase/firestore';
 import { Award, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Eye, EyeOff, Flag, Megaphone, MessageSquareHeart, Pin, Rocket, Star, Trash2, Trophy, X } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
@@ -19,14 +19,24 @@ import type { L10n } from '../data/types';
 // participant's own work and are never stored.
 
 export interface Announcement { space?: string; id: string; title: string; body: string; pinned?: boolean; hidden?: boolean; by: string; at?: Timestamp }
-export interface CalEvent { id: string; title: string; date: Timestamp; kind: 'deadline' | 'session' | 'event'; note?: string }
+export interface CalEvent { space?: string; id: string; title: string; date: Timestamp; kind: 'deadline' | 'session' | 'event'; note?: string }
 
+// Announcements and calendar entries belong to one course (field space). A participant may only read those of a
+// course they follow (database rules), so they ask for the selected course only; the professor reads them all.
+// Older CDO items had no course label: the professor's page adds space 'cdo' to them once (nothing else changes).
 function useColl<T>(name: string, enabled: boolean) {
+  const { role } = useSession();
   const [v, setV] = useState<T[]>([]);
+  const sp = space();
   useEffect(() => {
-    if (!enabled || DEMO) { setV([]); return; }
-    return onSnapshot(collection(db, name), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T).filter((x) => ownSpace(x as { space?: string }))), () => setV([]));
-  }, [name, enabled]);
+    if (!enabled || DEMO || !role) { setV([]); return; }
+    const prof = role === 'professor';
+    const q = prof ? collection(db, name) : query(collection(db, name), where('space', '==', sp));
+    return onSnapshot(q, (s) => {
+      if (prof) s.docs.filter((d) => !d.get('space')).forEach((d) => { void setDoc(doc(db, name, d.id), { space: 'cdo' }, { merge: true }).catch(() => undefined); });
+      setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T).filter((x) => ownSpace(x as { space?: string })));
+    }, () => setV([]));
+  }, [name, enabled, role, sp]);
   return v;
 }
 export const useAnnouncements = (enabled: boolean) => useColl<Announcement>('announcements', enabled)
@@ -135,7 +145,7 @@ export function AdminAnnouncements() {
   const post = () => {
     if (!title.trim() || !body.trim()) return;
     const data = { title: title.trim().slice(0, 200), body: body.trim().slice(0, 5000), pinned, by: userName };
-    const p: Promise<unknown> = edit ? setDoc(doc(db, 'announcements', edit), { ...data, updatedAt: serverTimestamp() }, { merge: true }) : addDoc(collection(db, 'announcements'), { ...data, ...tag(), at: serverTimestamp() });
+    const p: Promise<unknown> = edit ? setDoc(doc(db, 'announcements', edit), { ...data, updatedAt: serverTimestamp() }, { merge: true }) : addDoc(collection(db, 'announcements'), { ...data, space: space(), at: serverTimestamp() });
     run(logged(p, edit ? 'edit announcement' : 'post announcement', { details: data.title }).then(() => { setTitle(''); setBody(''); setPinned(false); setEdit(null); }), edit ? { en: 'Announcement updated', fr: 'Annonce mise à jour' } : { en: 'Announcement posted', fr: 'Annonce publiée' });
   };
   const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm';
@@ -172,6 +182,8 @@ const KIND: Record<Item['kind'], { l: L10n; c: string }> = {
   deadline: { l: { en: 'Deadline', fr: 'Échéance' }, c: 'bg-red-500' }, opens: { l: { en: 'Opens', fr: 'Ouverture' }, c: 'bg-emerald-500' },
   exam: { l: { en: 'Exam', fr: 'Examen' }, c: 'bg-orange-500' }, session: { l: { en: 'Session', fr: 'Séance' }, c: 'bg-sky-500' }, event: { l: { en: 'Event', fr: 'Événement' }, c: 'bg-violet-500' },
 };
+/** Style of a calendar kind; an unknown kind (an older or imported entry) shows as an event instead of breaking the page. */
+const kindOf = (k: string) => KIND[k as Item['kind']] ?? KIND.event;
 
 /** Everything dated: activity opening and closing dates, exam dates and the professor's own events. */
 export function useCalendarItems(): Item[] {
@@ -222,7 +234,7 @@ function MonthGrid({ items, month, setMonth }: { items: Item[]; month: Date; set
       <div className="grid grid-cols-7 gap-1">{days.map((d) => { const its = by.get(key(d)) ?? []; const out = d.getMonth() !== month.getMonth(); return (
         <div key={key(d)} title={its.map((x) => x.title).join('\n')} className={cx('min-h-[3.25rem] rounded-lg border border-line p-1 text-left text-xs', out && 'opacity-40', key(d) === today && 'border-accent ring-1 ring-accent')}>
           <div className="font-semibold tabular-nums">{d.getDate()}</div>
-          <div className="mt-0.5 flex flex-wrap gap-0.5">{its.slice(0, 4).map((x, i) => <span key={i} className={cx('h-1.5 w-1.5 rounded-full', KIND[x.kind].c)} />)}</div>
+          <div className="mt-0.5 flex flex-wrap gap-0.5">{its.slice(0, 4).map((x, i) => <span key={i} className={cx('h-1.5 w-1.5 rounded-full', kindOf(x.kind).c)} />)}</div>
         </div>); })}</div>
       <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">{Object.entries(KIND).map(([k, v]) => <span key={k} className="inline-flex items-center gap-1"><span className={cx('h-2 w-2 rounded-full', v.c)} />{pick(v.l)}</span>)}</div>
     </Card>
@@ -240,7 +252,7 @@ function Agenda({ items }: { items: Item[] }) {
       {shown.length === 0 ? <p className="text-sm text-muted">{pick({ en: 'Nothing scheduled.', fr: 'Rien de programmé.' })}</p> : (
         <ul className="divide-y divide-line text-sm">{(past ? [...shown].reverse() : shown).map((x, i) => {
           const soon = !past && x.kind === 'deadline' && x.ms - now < 48 * 3600e3;
-          const body = <><span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', KIND[x.kind].c)} /><span className="min-w-0 flex-1"><span className="font-medium">{x.title}</span>{x.note && <span className="block text-xs text-muted">{x.note}</span>}</span><span className="shrink-0 text-right text-xs"><span className={cx('block font-semibold', soon ? 'text-red-600' : 'text-muted')}>{pick(KIND[x.kind].l)}</span><span className="text-muted">{fmtDate(x.ms, lang)}</span></span></>;
+          const body = <><span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', kindOf(x.kind).c)} /><span className="min-w-0 flex-1"><span className="font-medium">{x.title}</span>{x.note && <span className="block text-xs text-muted">{x.note}</span>}</span><span className="shrink-0 text-right text-xs"><span className={cx('block font-semibold', soon ? 'text-red-600' : 'text-muted')}>{pick(kindOf(x.kind).l)}</span><span className="text-muted">{fmtDate(x.ms, lang)}</span></span></>;
           return <li key={i}>{x.to ? <Link to={x.to} className="flex gap-3 py-2 hover:bg-raised/50">{body}</Link> : <div className="flex gap-3 py-2">{body}</div>}</li>; })}</ul>)}
     </Card>
   );
@@ -267,7 +279,7 @@ export function AdminCalendar() {
   const [msg, setMsg] = useState('');
   const run = (p: Promise<unknown>, ok: L10n) => { setMsg('…'); p.then(() => setMsg(pick(ok)), (e) => setMsg(String(e.code ?? e))); };
   const add = () => { if (!title.trim() || !date) return;
-    run(logged(addDoc(collection(db, 'events'), { ...tag(), title: title.trim().slice(0, 200), date: Timestamp.fromDate(new Date(date)), kind, note: note.trim().slice(0, 500), updatedAt: serverTimestamp() }), 'add calendar event', { details: `${title} · ${date}` }).then(() => { setTitle(''); setNote(''); }), { en: 'Event added', fr: 'Événement ajouté' }); };
+    run(logged(addDoc(collection(db, 'events'), { space: space(), title: title.trim().slice(0, 200), date: Timestamp.fromDate(new Date(date)), kind, note: note.trim().slice(0, 500), updatedAt: serverTimestamp() }), 'add calendar event', { details: `${title} · ${date}` }).then(() => { setTitle(''); setNote(''); }), { en: 'Event added', fr: 'Événement ajouté' }); };
   const field = 'rounded-lg border border-line bg-bg px-3 py-2 text-sm';
   return (
     <>
@@ -284,7 +296,7 @@ export function AdminCalendar() {
         </div>
         {msg && <p className="mt-2 text-sm text-muted" role="status">{msg}</p>}
         {events.length > 0 && <ul className="mt-4 divide-y divide-line rounded-lg border border-line text-sm">{events.map((e) => (
-          <li key={e.id} className="flex items-center gap-3 px-3 py-2"><span className={cx('h-2 w-2 rounded-full', KIND[e.kind].c)} /><span className="flex-1"><b>{e.title}</b>{e.note && <span className="text-muted"> · {e.note}</span>}</span><span className="text-xs text-muted">{fmtDate(e.date.toMillis(), lang)}</span>
+          <li key={e.id} className="flex items-center gap-3 px-3 py-2"><span className={cx('h-2 w-2 rounded-full', kindOf(e.kind).c)} /><span className="flex-1"><b>{e.title}</b>{e.note && <span className="text-muted"> · {e.note}</span>}</span><span className="text-xs text-muted">{fmtDate(e.date.toMillis(), lang)}</span>
             <Button variant="ghost" className="py-1 text-xs text-red-600" aria-label="delete event" onClick={() => { if (window.confirm(pick({ en: 'Delete this event?', fr: 'Supprimer cet événement ?' }))) run(logged(deleteDoc(doc(db, 'events', e.id)), 'delete calendar event', { details: e.title }), { en: 'Deleted', fr: 'Supprimé' }); }}><Trash2 size={13} /></Button></li>))}</ul>}
       </Card>
     </>

@@ -140,11 +140,13 @@ service cloud.firestore {
     }
 
     // announcements/{id}: messages from the professor to every approved participant.
+    // Each announcement and calendar entry belongs to one course (space); participants read only those of their courses.
     match /announcements/{id} {
-      allow read: if isProfessor() || isApproved();
+      allow read: if isProfessor() || (isApproved() && enrolled(resource.data.get('space', '')));
       allow delete: if isProfessor();
       allow create, update: if isProfessor()
         && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'hidden', 'by', 'at', 'updatedAt', 'space'])
+        && request.resource.data.space is string && request.resource.data.space.matches('[a-z0-9-]{2,30}')
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 5000;
     }
@@ -169,10 +171,11 @@ service cloud.firestore {
 
     // events/{id}: the professor's calendar entries (sessions, deadlines, events).
     match /events/{id} {
-      allow read: if isProfessor() || isApproved();
+      allow read: if isProfessor() || (isApproved() && enrolled(resource.data.get('space', '')));
       allow delete: if isProfessor();
       allow create, update: if isProfessor()
         && request.resource.data.keys().hasOnly(['title', 'date', 'kind', 'note', 'updatedAt', 'space'])
+        && request.resource.data.space is string && request.resource.data.space.matches('[a-z0-9-]{2,30}')
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.date is timestamp
         && request.resource.data.kind in ['deadline', 'session', 'event'];
@@ -502,7 +505,8 @@ service cloud.firestore {
         && d.text is map && d.text.keys().hasOnly(['en', 'fr'])
         && d.text.en is string && d.text.en.size() <= 300 && d.text.fr is string && d.text.fr.size() <= 300
         && (!('aid' in d) || (d.aid is string && d.aid.size() <= 40))
-        && (!('to' in d) || (d.to is string && d.to.size() <= 200 && d.to.matches('/.*')))
+        // an in-app page only (/admin/grading?s=…): no other site, no backslash or control characters
+        && (!('to' in d) || (d.to is string && d.to.size() <= 200 && d.to.matches('/[A-Za-z0-9][A-Za-z0-9/_.?=&%#-]*')))
         && d.at == request.time;
     }
     match /notices/{id} {

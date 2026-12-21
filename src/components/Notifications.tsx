@@ -111,7 +111,7 @@ function useParticipantNotices(live: boolean): Notice[] {
   const mySpaces = useMemo(() => new Set(enrolledCourses(auth.profile?.courses).map((c) => spaceOf(c.id))), [JSON.stringify(auth.profile?.courses)]); // eslint-disable-line react-hooks/exhaustive-deps
   const storedAll = useNotices(live ? uid : null, live ? 'participant' : null, true);
   const stored = useMemo(() => storedAll.filter((n) => mySpaces.has(n.space ?? 'cdo')), [storedAll, mySpaces]);
-  const annAll = useAll<Announcement>('announcements', live && !h.announcements);
+  const annAll = useAll<Announcement>('announcements', live && !h.announcements && mySpaces.size > 0, [...mySpaces].sort().slice(0, 10));
   const ann = useMemo(() => annAll.filter((a) => mySpaces.has(a.space ?? 'cdo')), [annAll, mySpaces]);
   const soon = useSoon(live && !h.calendar);
   const exam = useOne<ExamCfg>(live ? cfgPath('exam') : null);
@@ -185,12 +185,15 @@ function useParticipantNotices(live: boolean): Notice[] {
 const short = (id: string) => (id.includes('.') ? id.slice(id.indexOf('.') + 1) : id);
 
 /** Every document of a collection, unfiltered (the professor's bell covers all courses). */
-function useAll<T,>(coll: string, enabled: boolean): T[] {
+/** A whole collection (professor), or only the items of the given course spaces (participant: announcements). */
+function useAll<T,>(coll: string, enabled: boolean, spaces?: string[]): T[] {
   const [v, setV] = useState<T[]>([]);
+  const key = spaces?.join() ?? '';
   useEffect(() => {
     if (!enabled) { setV([]); return; }
-    return onSnapshot(collection(db, coll), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T)), () => setV([]));
-  }, [coll, enabled]);
+    const q = spaces ? query(collection(db, coll), where('space', 'in', spaces)) : collection(db, coll);
+    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T)), () => setV([]));
+  }, [coll, enabled, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return v;
 }
 
