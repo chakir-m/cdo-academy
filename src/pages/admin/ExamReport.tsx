@@ -1,3 +1,4 @@
+import { bare, isFinal, xid } from '../../lib/space';
 import { useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { FileSpreadsheet, FileText, Printer, SlidersHorizontal } from 'lucide-react';
@@ -20,7 +21,7 @@ const fmt = (ms?: number) => ms ? new Date(ms).toLocaleString('en-GB', { day: '2
 const level = (s: number) => s >= 16 ? 'Advanced' : s >= 12 ? 'Intermediate' : s >= 8 ? 'Basic' : 'Beginner';
 
 export function ExamReportPage() {
-  const { examId = 'final', uid } = useParams();
+  const { examId = xid('final'), uid } = useParams();
   const { pick } = useI18n();
   const d = useExamData();
   const cohort = useCohortName();
@@ -37,7 +38,7 @@ export function ExamReportPage() {
     .filter((x): x is { r: Result; m: Member; p: Paper; a: Attempt | undefined } => !!x.m && !!x.p)
     .sort((x, y) => x.m.name.localeCompare(y.m.name));
   const stamp = new Date().toISOString().slice(0, 10);
-  const base = `cdo-${examId === 'final' ? 'final-exam' : 'diagnostic'}${uid && list[0] ? `-${list[0].m.name.replace(/[^\w]+/g, '-')}` : ''}`;
+  const base = `cdo-${isFinal(examId) ? 'final-exam' : 'diagnostic'}${uid && list[0] ? `-${list[0].m.name.replace(/[^\w]+/g, '-')}` : ''}`;
   const btn = 'inline-flex items-center gap-2 rounded-lg border border-stone-400 bg-white px-3 py-2 font-semibold text-stone-900 hover:bg-stone-100 disabled:opacity-40';
   return (
     <div className="min-h-screen bg-stone-200 py-6 print:bg-white print:py-0">
@@ -82,7 +83,7 @@ function marksSheet(list: Row4[], o: ExportOpts, actsOf: (uid: string) => Acts):
 function actHead(o: ExportOpts, actsOf: (uid: string) => Acts): string[] {
   if (!o.act.on) return [];
   const rows = actsOf('').rows;
-  return [...(o.act.show !== 'avg' ? rows.map((a) => `${a.id} /20`) : []), ...(o.act.show !== 'each' ? ['Activities average /20'] : [])];
+  return [...(o.act.show !== 'avg' ? rows.map((a) => `${bare(a.id)} /20`) : []), ...(o.act.show !== 'each' ? ['Activities average /20'] : [])];
 }
 function actCells(o: ExportOpts, a: Acts): Cell[] {
   if (!o.act.on) return [];
@@ -135,7 +136,7 @@ function downloadWord(name: string, root: HTMLElement) {
 }
 
 function Report({ r, m, p, a, cohort, course, o, acts }: { r: Result; m: Member; p: Paper; a?: Attempt; cohort: string; course: string; o: ExportOpts; acts?: Acts }) {
-  const final = r.examId === 'final';
+  const final = isFinal(r.examId);
   const c = courseById(course);
   const q = new Map(p.questions.map((x) => [x.id, x]));
   const parts = modules.map((mod, i) => {
@@ -268,7 +269,7 @@ const Td = ({ children, right, center }: { children: React.ReactNode; right?: bo
  *  the box the candidate ticked, a green tick or red cross with the mark, the written answer with the examiner's
  *  marks, the total and the examiner's signature. No explanations. */
 function PaperSheet({ r, m, p, a, cohort, course, o, acts }: { r: Result; m: Member; p: Paper; a?: Attempt; cohort: string; course: string; o: ExportOpts; acts?: Acts }) {
-  const final = r.examId === 'final';
+  const final = isFinal(r.examId);
   const c = courseById(course);
   const xs = p.exercises ?? [];
   const qcm = r.details.filter((dd) => !dd.ex);

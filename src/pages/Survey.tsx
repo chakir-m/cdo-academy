@@ -1,3 +1,4 @@
+import { bare, cfgId, cfgPath, inSpace, rid } from '../lib/space';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, type Timestamp } from 'firebase/firestore';
@@ -37,7 +38,7 @@ const SCALE: L[] = [
   { en: 'Agree', fr: 'D’accord' }, { en: 'Strongly agree', fr: 'Tout à fait d’accord' },
 ];
 export interface SurveyAnswer { id: string; ratings: Record<string, number>; nps: number; text: Record<string, string>; submittedAt?: Timestamp }
-export const useSurveyOpen = (live: boolean) => !!useDoc<{ open?: boolean }>('config/survey', live)?.open;
+export const useSurveyOpen = (live: boolean) => !!useDoc<{ open?: boolean }>(cfgPath('survey'), live)?.open;
 
 /** Participant: the survey form, answered once. */
 export function SurveyPage() {
@@ -45,7 +46,7 @@ export function SurveyPage() {
   const { uid, role } = useSession();
   const live = role === 'participant' && !!uid;
   const open = useSurveyOpen(live);
-  const mine = useDoc<Partial<SurveyAnswer>>(`surveys/${uid ?? '_'}`, live);
+  const mine = useDoc<Partial<SurveyAnswer>>(`surveys/${rid(uid ?? '_')}`, live);
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [nps, setNps] = useState<number | null>(null);
   const [text, setText] = useState<Record<string, string>>({});
@@ -56,7 +57,7 @@ export function SurveyPage() {
   const submit = async () => {
     if (!uid || missing) return;
     setBusy(true); setErr('');
-    try { await setDoc(doc(db, 'surveys', uid), { ratings, nps, text: Object.fromEntries(TEXTS.map((t) => [t.id, (text[t.id] ?? '').slice(0, 2000)])), submittedAt: serverTimestamp() }); }
+    try { await setDoc(doc(db, 'surveys', rid(uid)), { ratings, nps, text: Object.fromEntries(TEXTS.map((t) => [t.id, (text[t.id] ?? '').slice(0, 2000)])), submittedAt: serverTimestamp() }); }
     catch (e) { setErr(String((e as { code?: string }).code ?? e)); }
     setBusy(false);
   };
@@ -91,7 +92,7 @@ export function useAnswers(enabled: boolean) {
   const [v, setV] = useState<SurveyAnswer[]>([]);
   useEffect(() => {
     if (!enabled) { setV([]); return; }
-    return onSnapshot(collection(db, 'surveys'), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SurveyAnswer, 'id'>) }))), () => setV([]));
+    return onSnapshot(collection(db, 'surveys'), (s) => setV(s.docs.filter((d) => inSpace(d.id)).map((d) => ({ id: bare(d.id), ...(d.data() as Omit<SurveyAnswer, 'id'>) }))), () => setV([]));
   }, [enabled]);
   return v;
 }
@@ -108,7 +109,7 @@ export function AdminSurvey() {
   const ans = all.filter((a) => members.some((m) => m.id === a.id));
   const [err, setErr] = useState('');
   const npsScore = ans.length ? Math.round(((ans.filter((a) => a.nps >= 9).length - ans.filter((a) => a.nps <= 6).length) / ans.length) * 100) : 0;
-  const toggle = () => { setErr(''); setDoc(doc(db, 'config', 'survey'), { open: !open, ...(open ? {} : { openedAt: serverTimestamp() }) }, { merge: true }).catch((e) => setErr(String(e.code ?? e))); };
+  const toggle = () => { setErr(''); setDoc(doc(db, 'config', cfgId('survey')), { open: !open, ...(open ? {} : { openedAt: serverTimestamp() }) }, { merge: true }).catch((e) => setErr(String(e.code ?? e))); };
   const exportCsv = () => downloadCsv('cdo-survey-anonymous.csv', [
     ['#', ...RATINGS.map((r) => r.q.en), 'Recommend (0-10)', ...TEXTS.map((t) => t.q.en)],
     ...shuffle(ans.map((a) => a.id)).map((id, i) => { const a = ans.find((x) => x.id === id)!; return [i + 1, ...RATINGS.map((r) => a.ratings?.[r.id] ?? ''), a.nps, ...TEXTS.map((t) => a.text?.[t.id] ?? '')]; }),

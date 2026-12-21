@@ -1,3 +1,4 @@
+import { bare, isFinal, xid } from '../../lib/space';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Eye, EyeOff, FileText, RotateCcw, Scale, XCircle } from 'lucide-react';
@@ -36,7 +37,7 @@ export function ExamMarking() {
   const todo = finished.filter((a) => { const r = resOf(a); return !r || r.pending; });
   const done = finished.filter((a) => { const r = resOf(a); return r && !r.pending; });
   const list = tab === 'todo' ? todo : done;
-  const bulk = (['final', 'diagnostic'] as ExamId[]).map((e) => ({ e,
+  const bulk = [xid('final'), xid('diagnostic')].map((e) => ({ e,
     toMark: finished.filter((x) => x.examId === e && !resOf(x)),
     toRelease: d.results.filter((y) => y.examId === e && !y.released && !y.pending && d.members.some((m) => m.id === y.uid)).map((y) => y.id) }))
     .filter((x) => finished.some((y) => y.examId === x.e));
@@ -132,7 +133,7 @@ export function ExamMarking() {
               </div>
               <p className="mt-2 text-xs text-muted">{pick({ en: 'Releasing is optional: it shows this participant their mark and the correction. You can review or mark again at any time, even after release; the participant then sees the new mark and is notified.', fr: 'La publication est facultative : elle montre à ce participant sa note et la correction. Vous pouvez relire ou corriger à nouveau à tout moment, même après publication ; le participant voit alors la nouvelle note et est prévenu.' })}{r?.pending ? ` ${pick({ en: 'Confirm the written mark first.', fr: 'Confirmez d’abord la note rédigée.' })}` : ''}</p>
             </Card>
-            {r && !r.pending && a.examId === 'final' && <CompCard key={`${r.id}-${r.comp?.score ?? ''}`} r={r} name={name(a.uid)} pass={pass} onDone={setMsg} />}
+            {r && !r.pending && isFinal(a.examId) && <CompCard key={`${r.id}-${r.comp?.score ?? ''}`} r={r} name={name(a.uid)} pass={pass} onDone={setMsg} />}
             {r && (r.parts ?? []).filter((x) => x.written).map((x) => <ReviewCard key={`${r.id}-${x.id}-${(x.marks ?? []).join('')}-${x.pending}`} r={r} part={x} name={name(a.uid)} title={exs.find((e) => e.id === x.id)?.title ?? x.id} onDone={setMsg} />)}
             {!r && p?.exercises?.filter((x) => x.pool === 'W').map((x) => (
               <Card key={x.id} className="p-4 text-sm"><b>{x.id} · {fr && x.fr ? x.fr.title : x.title}</b>
@@ -205,7 +206,7 @@ function CompCard({ r, name, pass, onDone }: { r: Result; name: string; pass: nu
       {open && <div className="mt-3 space-y-3 text-sm">
         <div className="flex flex-wrap gap-1.5" data-comp-acts>{rows.map(({ a, g }) => (
           <Link key={a.id} to={`/admin/grading?s=${encodeURIComponent(`${r.uid}__${a.id}`)}`} title={a.title.en} className={cx('rounded-lg border px-2 py-1 text-xs tabular-nums hover:bg-raised', !g ? 'border-line text-muted' : g.grade >= 10 ? 'border-ok/40 text-ok' : 'border-bad/40 text-bad')}>
-            <b>{a.id}</b> {g ? `${g.grade}/20` : pick({ en: 'no mark', fr: 'pas de note' })}</Link>))}</div>
+            <b>{bare(a.id)}</b> {g ? `${g.grade}/20` : pick({ en: 'no mark', fr: 'pas de note' })}</Link>))}</div>
         <div className="grid gap-2 sm:grid-cols-3">
           <div className="rounded-lg border border-line p-2"><div className="text-xs text-muted">{pick({ en: 'Exam mark', fr: 'Note d’examen' })}</div><div className="text-lg font-bold tabular-nums">{r.score}/20</div></div>
           <div className="rounded-lg border border-line p-2"><div className="text-xs text-muted">{pick({ en: `Activities average (${n})`, fr: `Moyenne des activités (${n})` })}</div><div className="text-lg font-bold tabular-nums" data-comp-avg>{avg ?? '—'}/20</div></div>

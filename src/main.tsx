@@ -5,6 +5,7 @@ import '@fontsource-variable/geist-mono';
 import './styles.css';
 import { I18nProvider } from './lib/i18n';
 import { SessionProvider } from './lib/session';
+import { CourseProvider } from './lib/course';
 import { AuthProvider } from './lib/auth';
 import App from './App';
 
@@ -12,9 +13,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <I18nProvider>
       <AuthProvider>
-      <SessionProvider>
-        <App />
-      </SessionProvider>
+      <CourseProvider>{(course) => (
+      <SessionProvider key={course}>
+        <App key={course} />
+      </SessionProvider>)}
+      </CourseProvider>
       </AuthProvider>
     </I18nProvider>
   </React.StrictMode>,

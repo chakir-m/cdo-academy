@@ -1,3 +1,4 @@
+import { bare, isFinal, xid } from '../../lib/space';
 import { Link, useParams } from 'react-router-dom';
 import { Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
@@ -43,7 +44,7 @@ export function AdminAnalytics() {
   const { c, d } = x;
   const ids = new Set(c.members.map((m) => m.id));
   const gs = x.grades.filter((g) => ids.has(g.uid));
-  const finals = d.results.filter((r) => r.examId === 'final' && ids.has(r.uid));
+  const finals = d.results.filter((r) => isFinal(r.examId) && ids.has(r.uid));
   const rates = c.members.map((m) => x.attendance(m.id).rate).filter((v): v is number => v !== null);
 
   // Hardest activities: lowest average grade first, with the share below 10/20.
@@ -102,7 +103,7 @@ export function AdminAnalytics() {
       </Card>
 
       <Card className="mt-4 p-5"><div className="mb-4 font-semibold">{t('submissionRate')}</div>
-        <div className="space-y-3">{c.kept.map((a) => <div key={a.id} className="grid grid-cols-[3.5rem_1fr] items-center gap-3 sm:grid-cols-[3.5rem_16rem_1fr]"><span className="font-mono text-sm font-semibold text-muted">{a.id}</span><span className="hidden truncate text-sm sm:block">{pick(a.title)}</span><ProgressBar value={c.rate(a)} /></div>)}</div>
+        <div className="space-y-3">{c.kept.map((a) => <div key={a.id} className="grid grid-cols-[3.5rem_1fr] items-center gap-3 sm:grid-cols-[3.5rem_16rem_1fr]"><span className="font-mono text-sm font-semibold text-muted">{bare(a.id)}</span><span className="hidden truncate text-sm sm:block">{pick(a.title)}</span><ProgressBar value={c.rate(a)} /></div>)}</div>
       </Card>
       <Exports x={x} />
     </>
@@ -120,8 +121,8 @@ function workbook(x: Records, cohort: string) {
   const ms = [...c.members].sort((a, b) => a.name.localeCompare(b.name));
   const actAvg = (uid: string) => avg(x.mine(uid).filter((g) => activities.some((a) => a.id === g.activityId)).map((g) => g.grade));
   const summary: Cell[][] = [['Name', 'Organisation', 'Email', 'Activities submitted', 'Activities graded', 'Activities average /20', 'Attendance %', 'Diagnostic /20', 'Final exam /20', 'Final passed', 'Final attempts', 'Certificate'],
-    ...ms.map((m) => { const f = x.result(m.id, 'final'); const at = x.attendance(m.id);
-      return [m.name, m.organisation, m.email, activities.filter((a) => x.subOf(m.id, a.id)?.status === 'submitted').length, x.mine(m.id).length, actAvg(m.id), at.rate, x.result(m.id, 'diagnostic')?.score, finalMark(f), f ? (f.passed ? 'yes' : 'no') : '', x.tries(m.id, 'final') || '', x.cert(m.id)?.id]; })];
+    ...ms.map((m) => { const f = x.result(m.id, xid('final')); const at = x.attendance(m.id);
+      return [m.name, m.organisation, m.email, activities.filter((a) => x.subOf(m.id, a.id)?.status === 'submitted').length, x.mine(m.id).length, actAvg(m.id), at.rate, x.result(m.id, xid('diagnostic'))?.score, finalMark(f), f ? (f.passed ? 'yes' : 'no') : '', x.tries(m.id, xid('final')) || '', x.cert(m.id)?.id]; })];
   const grid: Cell[][] = [['Name', 'Email', ...activities.map((a) => a.id)], ...ms.map((m) => [m.name, m.email, ...activities.map((a) => x.gradeOf(m.id, a.id)?.grade ?? (x.subOf(m.id, a.id)?.status === 'submitted' ? 'submitted' : c.st(m, a.id) === 'locked' ? '' : c.st(m, a.id)))])];
   const detail: Cell[][] = [['Name', 'Email', 'Activity', 'Title', 'Status', 'Attempt', 'Submitted', 'Grade /20', 'Grade released', 'Feedback'],
     ...ms.flatMap((m) => activities.map((a) => { const s = x.subOf(m.id, a.id); const g = x.gradeOf(m.id, a.id);
@@ -131,7 +132,7 @@ function workbook(x: Records, cohort: string) {
     const nw = Math.max(0, ...d.results.filter((r) => r.examId === e).map((r) => (r.parts ?? []).filter((y) => y.written).length));
     return [['Name', 'Email', 'Score /20', 'Final mark /20', 'Correct', 'Questions', 'Passed', 'Released', 'Started', 'Submitted', ...Array.from({ length: n }, (_, i) => `Q${i + 1}`), ...Array.from({ length: nw }, (_, i) => `Written answer ${i + 1}`), ...Array.from({ length: nw }, (_, i) => `Written mark ${i + 1}`)],
       ...ms.map((m) => { const r = x.result(m.id, e); const a = d.attempts.find((y) => y.id === `${m.id}__${e}`);
-        return [m.name, m.email, r?.score, finalMark(r), r?.correct, r?.total, r && e === 'final' ? (r.passed ? 'yes' : 'no') : '', r ? (r.released ? 'yes' : 'no') : '', day(a?.startedAt?.toMillis()), day(a?.submittedAt?.toMillis()),
+        return [m.name, m.email, r?.score, finalMark(r), r?.correct, r?.total, r && isFinal(e) ? (r.passed ? 'yes' : 'no') : '', r ? (r.released ? 'yes' : 'no') : '', day(a?.startedAt?.toMillis()), day(a?.submittedAt?.toMillis()),
           ...(r?.details ?? []).map((q): Cell => ({ v: `${q.id} ${q.mine >= 0 ? L[q.mine] : '-'}${q.mine === q.correct ? ' ✓' : ` ✗ (${L[q.correct]})`}`, s: q.mine === q.correct ? 'ok' : 'bad' })),
           ...Array.from({ length: n - (r?.details.length ?? 0) }, () => ''),
           ...Array.from({ length: nw }, (_, i): Cell => { const w = (r?.parts ?? []).filter((y) => y.written)[i]; return w ? { v: `${w.id}: ${w.text || 'No answer'}`, s: 'wrap' } : ''; }),
@@ -143,8 +144,8 @@ function workbook(x: Records, cohort: string) {
     { name: 'Summary', rows: [...summary, [], [`${cohort} · exported ${day(Date.now())} (Casablanca)`]] },
     { name: 'Activity grades', rows: grid },
     { name: 'Activity details', rows: detail, widths: [22, 26, 9, 40, 12, 8, 18, 10, 10, 60] },
-    { name: 'Final exam', rows: exam('final') },
-    { name: 'Diagnostic', rows: exam('diagnostic') },
+    { name: 'Final exam', rows: exam(xid('final')) },
+    { name: 'Diagnostic', rows: exam(xid('diagnostic')) },
     { name: 'Attendance', rows: att },
   ];
 }
@@ -195,7 +196,7 @@ function Record({ m, x, cohort }: { m: Member; x: Records; cohort: string }) {
   const graded = gs.filter((y): y is typeof y & { g: Grade } => !!y.g);
   const at = x.attendance(m.id);
   const exam = (e: ExamId) => { const r: Result | undefined = x.result(m.id, e); const p: Paper | undefined = paperOf(x.d.papers, `${m.id}__${e}`, r?.n ?? 1); return { r, p, tries: x.tries(m.id, e) }; };
-  const fe = exam('final'), dg = exam('diagnostic');
+  const fe = exam(xid('final')), dg = exam(xid('diagnostic'));
   const cert = x.cert(m.id);
   const ref = `PR-${m.id.slice(0, 6).toUpperCase()}`;
   return (
@@ -224,7 +225,7 @@ function Record({ m, x, cohort }: { m: Member; x: Records; cohort: string }) {
       <table className="mt-2 w-full border-collapse text-[9pt]">
         <thead><tr className="bg-stone-100"><Th>ID</Th><Th>Activity</Th><Th>Status</Th><Th>Submitted</Th><Th right>Grade</Th></tr></thead>
         <tbody>{gs.map(({ a, s, g, st }) => (
-          <tr key={a.id} className="break-inside-avoid align-top"><Td>{a.id}</Td><Td><div>{a.title.en}</div>{g?.feedback && <div className="mt-0.5 text-stone-600"><i>{g.feedback}</i></div>}</Td>
+          <tr key={a.id} className="break-inside-avoid align-top"><Td>{bare(a.id)}</Td><Td><div>{a.title.en}</div>{g?.feedback && <div className="mt-0.5 text-stone-600"><i>{g.feedback}</i></div>}</Td>
             <Td>{g ? 'graded' : st === 'locked' ? 'not opened' : st.replace('-', ' ')}{s && attemptOf(s) > 1 ? ` · attempt ${attemptOf(s)}` : ''}</Td><Td>{day(s?.submittedAt?.toMillis()) || '—'}</Td><Td right>{g ? `${g.grade}/20` : '—'}</Td></tr>))}
           <tr className="break-inside-avoid bg-stone-100 font-semibold"><Td>{''}</Td><Td>{`${gs.filter((y) => y.s?.status === 'submitted').length} of ${gs.length} submitted · ${graded.length} graded`}</Td><Td>{''}</Td><Td>{''}</Td><Td right>{graded.length ? `${avg(graded.map((y) => y.g.grade))}/20` : '—'}</Td></tr></tbody>
       </table>

@@ -1,3 +1,4 @@
+import { bare, cfgPath, courseNow, examKind, examsOf, isFinal, xid } from '../lib/space';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -7,7 +8,7 @@ import { useSession } from '../lib/session';
 import { activityById } from '../data/activities';
 import { Button, ButtonLink, Card, PageHeader, cx } from '../components/ui';
 import { authMessage } from '../lib/auth';
-import { finalMark, EXAMS, diagEnabled, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result } from '../lib/exam';
+import { finalMark, diagEnabled, exKey, writtenKey, canStart, maxAttemptsOf, minutesOf, paperId, perPartOf, selfRetake, saveAnswer, startAttempt, submitAttempt, useOne, type Attempt, type ExamCfg, type ExamId, type Paper, type PaperQ, type PaperX, type Result, finalOf } from '../lib/exam';
 import type { L10n } from '../data/types';
 
 // Exams for participants. The paper (without answers) is prepared by the professor; answers are saved in
@@ -24,7 +25,7 @@ const ABOUT: Record<ExamId, L10n> = {
 
 function useExamState(examId: ExamId) {
   const { uid } = useSession();
-  const cfg = useOne<ExamCfg & { id: string }>('config/exam');
+  const cfg = useOne<ExamCfg & { id: string }>(cfgPath('exam'));
   const id = uid ? `${uid}__${examId}` : null;
   const attempt = useOne<Attempt>(id && `attempts/${id}`);
   // The paper is readable only once the attempt has started: ask again when it starts or moves to the next attempt.
@@ -44,12 +45,12 @@ const deadlineOf = (a?: Attempt | null, p?: Paper | null) => a?.startedAt && p ?
 export function Exam() {
   const { t, pick } = useI18n();
   const [run, setRun] = useState<ExamId | null>(null);
-  const cfg = useOne<ExamCfg & { id: string }>('config/exam');
-  const shown = EXAMS.filter((e) => e === 'final' || diagEnabled(cfg));
+  const cfg = useOne<ExamCfg & { id: string }>(cfgPath('exam'));
+  const shown = examsOf().filter((e) => isFinal(e) || diagEnabled(cfg));
   if (run) return <ExamRun examId={run} onExit={() => setRun(null)} />;
   return (
     <>
-      <PageHeader title={t('examTitle')}>{cfg !== undefined && <>{diagEnabled(cfg) ? `${t('examIntroDiag')} ` : ''}{cfg?.final?.pick === 'chosen' ? t('examIntroChosen') : t('examIntro')}</>}</PageHeader>
+      <PageHeader title={t('examTitle')}>{cfg !== undefined && <>{diagEnabled(cfg) ? `${t('examIntroDiag')} ` : ''}{finalOf(cfg)?.pick === 'chosen' ? t('examIntroChosen') : t('examIntro')}</>}</PageHeader>
       <div className="grid max-w-4xl gap-4 md:grid-cols-2">{shown.map((e) => <ExamCard key={e} examId={e} onRun={() => setRun(e)} />)}</div>
       <p className="mt-6 max-w-read text-sm text-muted">{pick({ en: 'Once you start, the timer keeps running even if you close the page. When time is up, the answers you saved are the ones marked.', fr: 'Une fois commencé, le chronomètre continue même si vous fermez la page. À la fin du temps, ce sont les réponses enregistrées qui sont corrigées.' })}</p>
     </>
@@ -63,7 +64,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const st = s.cfg?.[examId] ?? undefined;
-  const minutes = s.paper?.minutes ?? minutesOf(examId, s.cfg?.final?.course, st);
+  const minutes = s.paper?.minutes ?? minutesOf(examId, finalOf(s.cfg)?.course, st);
   const when = (t?: { toDate(): Date }) => t ? t.toDate().toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const future = (t?: { toMillis(): number }) => !!t && t.toMillis() > Date.now();
   const ended = s.attempt?.status === 'submitted' || (!!deadlineOf(s.attempt, s.paper) && Date.now() > deadlineOf(s.attempt, s.paper));
@@ -76,7 +77,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
     } finally { setBusy(false); }
   };
   const n = s.attempt?.n ?? 1;
-  const canRetake = examId === 'final' && !!st?.selfRetake && !!s.result?.released && !s.result.passed && n < maxAttemptsOf(st) && s.open;
+  const canRetake = isFinal(examId) && !!st?.selfRetake && !!s.result?.released && !s.result.passed && n < maxAttemptsOf(st) && s.open;
   const retake = async () => {
     if (!s.attempt || !s.result) return;
     if (!window.confirm(pick({ en: `Start attempt ${n + 1} of ${maxAttemptsOf(st)} now? A new paper opens and the timer starts at once. Your previous result stays on record.`, fr: `Commencer maintenant la tentative ${n + 1} sur ${maxAttemptsOf(st)} ? Une nouvelle copie s’ouvre et le chronomètre démarre aussitôt. Votre résultat précédent reste enregistré.` }))) return;
@@ -89,7 +90,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   let body: React.ReactNode;
   if (s.cfg === undefined || s.paper === undefined || s.attempt === undefined) body = <p className="text-sm text-muted">…</p>;
   else if (s.result?.released) body = <><ScoreLine r={s.result} examId={examId} />
-    {examId === 'final' && maxAttemptsOf(st) > 1 && <p className="mt-2 text-xs text-muted">{pick({ en: `Attempt ${n} of ${maxAttemptsOf(st)}.`, fr: `Tentative ${n} sur ${maxAttemptsOf(st)}.` })}{!s.result.passed && n < maxAttemptsOf(st) && !st?.selfRetake ? ` ${pick({ en: 'Ask the professor for your next attempt.', fr: 'Demandez votre prochaine tentative au professeur.' })}` : ''}</p>}
+    {isFinal(examId) && maxAttemptsOf(st) > 1 && <p className="mt-2 text-xs text-muted">{pick({ en: `Attempt ${n} of ${maxAttemptsOf(st)}.`, fr: `Tentative ${n} sur ${maxAttemptsOf(st)}.` })}{!s.result.passed && n < maxAttemptsOf(st) && !st?.selfRetake ? ` ${pick({ en: 'Ask the professor for your next attempt.', fr: 'Demandez votre prochaine tentative au professeur.' })}` : ''}</p>}
     <div className="mt-4 flex flex-wrap gap-2">{!(role === 'participant' && hiddenMenus.results) && <ButtonLink to="/results" variant="secondary">{t('examSeeResults')}</ButtonLink>}{canRetake && <Button onClick={() => void retake()} disabled={busy}>{pick({ en: `Start attempt ${n + 1}`, fr: `Commencer la tentative ${n + 1}` })}</Button>}</div></>;
   else if (ended) body = <p className="flex items-center gap-2 text-sm"><CheckCircle2 size={18} className="text-ok" /> {pick({ en: 'Submitted. Your score appears when the professor releases the results.', fr: 'Soumis. Votre note apparaîtra quand le professeur publiera les résultats.' })}</p>;
   else if (s.attempt) body = <Button onClick={onRun}>{pick({ en: 'Continue', fr: 'Continuer' })}</Button>;
@@ -101,7 +102,7 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
       <p className="mt-2 text-sm text-muted">{st?.pick === 'chosen' ? pick({ en: 'A paper prepared for you by the professor from the question bank.', fr: 'Une copie préparée pour vous par le professeur dans la banque de questions.' }) : pick(ABOUT[examId])}</p>
       {s.open && future(st?.closesAt) && !s.attempt && <p className="mt-1 text-xs text-muted">{pick({ en: `Start before ${when(st?.closesAt)}.`, fr: `À commencer avant ${when(st?.closesAt)}.` })}</p>}
       {future(st?.resultsAt) && <p className="mt-1 text-xs text-muted">{pick({ en: `Results: ${when(st?.resultsAt)}.`, fr: `Résultats : ${when(st?.resultsAt)}.` })}</p>}
-      {s.cfg !== undefined && s.paper !== undefined && s.attempt !== undefined && <div className="mt-3 flex flex-wrap gap-6 text-sm" data-exam-stats>{(s.paper || st?.pick !== 'chosen' || !!st?.pickN) && <span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examId === 'diagnostic' ? 10 : st?.pick === 'chosen' ? st.pickN : perPartOf(s.cfg?.final?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span>}{(s.paper ? !!s.paper.exercises?.length : examId === 'final' && !!st?.exercises) && <span><b className="text-xl tabular-nums">{s.paper?.exercises?.length ?? 2}</b> {pick({ en: 'exercises', fr: 'exercices' })}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>}
+      {s.cfg !== undefined && s.paper !== undefined && s.attempt !== undefined && <div className="mt-3 flex flex-wrap gap-6 text-sm" data-exam-stats>{(s.paper || st?.pick !== 'chosen' || !!st?.pickN) && <span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examKind(examId) === 'diagnostic' ? 10 : st?.pick === 'chosen' ? st.pickN : perPartOf(finalOf(s.cfg)?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span>}{(s.paper ? !!s.paper.exercises?.length : isFinal(examId) && !!st?.exercises) && <span><b className="text-xl tabular-nums">{s.paper?.exercises?.length ?? 2}</b> {pick({ en: 'exercises', fr: 'exercices' })}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>}
       <div className="mt-4">{body}</div>
       {err && <p className="mt-2 text-sm text-red-600" role="alert">{err}</p>}
     </Card>
@@ -115,7 +116,7 @@ function ScoreLine({ r, examId }: { r: Result; examId: ExamId }) {
       <div className="flex flex-wrap items-baseline gap-4">
         <span className="text-3xl font-semibold tabular-nums" data-final-mark>{finalMark(r)}<span className="text-base text-muted"> {t('outOf20')}</span></span>
         <span className="text-sm">{t('correctCount', { n: r.correct, total: r.total })}</span>
-        {examId === 'final' && <span className={cx('text-sm font-semibold', r.passed ? 'text-ok' : 'text-bad')}>{r.passed ? t('passed') : t('failed')}</span>}
+        {isFinal(examId) && <span className={cx('text-sm font-semibold', r.passed ? 'text-ok' : 'text-bad')}>{r.passed ? t('passed') : t('failed')}</span>}
       </div>
       {r.comp && <p className="mt-1 text-sm text-muted" data-comp-line>{pick({ en: `Final mark, compensated by the professor with your activities (exam mark: ${r.score}/20).`, fr: `Note finale, compensée par le professeur avec vos activités (note d’examen : ${r.score}/20).` })}</p>}
       {r.parts && <div className="mt-3 flex flex-wrap gap-2 text-sm" data-result-parts>{r.parts.map((x, k) => (
@@ -268,7 +269,7 @@ function ActivityGrades() {
       <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{pick({ en: 'Activity grades', fr: 'Notes des activités' })}</span>{avg !== null && <span className="text-sm text-muted">{pick({ en: 'Average', fr: 'Moyenne' })}: <b className="text-ink tabular-nums">{avg} / 20</b></span>}</div>
       {mine.length === 0 ? <p className="mt-2 text-sm text-muted">{pick({ en: 'No grade released yet.', fr: 'Aucune note publiée pour le moment.' })}</p> : (
         <ul className="mt-3 divide-y divide-line text-sm">{mine.map((g) => { const a = activityById(g.activityId); return (
-          <li key={g.id} className="py-2"><Link to={`/course/cdo-5day/activity/${g.activityId}`} className="flex items-center gap-3 hover:text-accent"><span className="font-mono font-semibold text-muted">{g.activityId}</span><span className="min-w-0 flex-1 truncate">{a ? pick(a.title) : ''}</span><b className="tabular-nums">{g.grade}/20</b></Link>
+          <li key={g.id} className="py-2"><Link to={`/course/${courseNow()}/activity/${g.activityId}`} className="flex items-center gap-3 hover:text-accent"><span className="font-mono font-semibold text-muted">{bare(g.activityId)}</span><span className="min-w-0 flex-1 truncate">{a ? pick(a.title) : ''}</span><b className="tabular-nums">{g.grade}/20</b></Link>
             {g.feedback && <p className="mt-1 whitespace-pre-line pl-14 text-muted">{g.feedback}</p>}</li>); })}</ul>)}
     </Card>
   );
@@ -334,7 +335,7 @@ export function Results() {
     <>
       <PageHeader title={t('resultsTitle')} />
       <ActivityGrades />
-      {role === 'participant' && <>{(['final', 'diagnostic'] as ExamId[]).map((e) => <ExamResult key={e} examId={e} />)}</>}
+      {role === 'participant' && <>{[xid('final'), xid('diagnostic')].map((e) => <ExamResult key={e} examId={e} />)}</>}
       <p className="mt-6 max-w-read text-xs text-muted"><Link to="/exam" className="underline">{t('examTitle')}</Link></p>
     </>
   );

@@ -1,3 +1,4 @@
+import { bare } from '../../lib/space';
 import { useEffect, useState } from 'react';
 import { activities } from '../../data/activities';
 import { useI18n } from '../../lib/i18n';
@@ -99,7 +100,7 @@ export function ExportOptionsPanel({ o, set, onReset }: { o: ExportOpts; set: (o
           <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             {parts.map((p) => <div key={p} className="min-w-0">
               <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">{p}</div>
-              {acts.filter((a) => a.moduleId === p).map((a) => <label key={a.id} className="flex min-h-[32px] items-center gap-2"><input type="checkbox" data-act={a.id} checked={chosen(a.id)} onChange={() => toggleAct(a.id)} /><span className="min-w-0 truncate">{a.id} · {a.title.en}</span></label>)}
+              {acts.filter((a) => a.moduleId === p).map((a) => <label key={a.id} className="flex min-h-[32px] items-center gap-2"><input type="checkbox" data-act={a.id} checked={chosen(a.id)} onChange={() => toggleAct(a.id)} /><span className="min-w-0 truncate">{bare(a.id)} · {a.title.en}</span></label>)}
             </div>)}
           </div>
           <p className="text-xs text-stone-600">{pick({ en: 'An activity not graded yet shows “not graded” and is left out of the average.', fr: 'Une activité pas encore notée affiche « non notée » et n’entre pas dans la moyenne.' })}</p>

@@ -1,3 +1,4 @@
+import { ownSpace, tag } from './space';
 import { useEffect, useMemo, useState } from 'react';
 import {
   arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp,
@@ -15,7 +16,7 @@ import { notifyProf } from './data';
 // The professor reads only the chats they belong to and the public groups.
 
 export type ChatKind = 'direct' | 'public' | 'private';
-export interface Chat { id: string; kind: ChatKind; name?: string; aid?: string; members: string[]; invited?: string[]; declined?: string[]; seen?: Record<string, Timestamp>; createdBy: string; createdAt?: Timestamp; lastAt?: Timestamp; lastText?: string; lastFrom?: string; closed?: boolean }
+export interface Chat { space?: string; id: string; kind: ChatKind; name?: string; aid?: string; members: string[]; invited?: string[]; declined?: string[]; seen?: Record<string, Timestamp>; createdBy: string; createdAt?: Timestamp; lastAt?: Timestamp; lastText?: string; lastFrom?: string; closed?: boolean }
 export interface ChatMessage { id: string; from: string; text: string; at?: Timestamp; file?: { id: string; name: string; type: string; size: number }; reply?: { id: string; from: string; text: string }; reactions?: Record<string, string>; deleted?: boolean }
 export interface Person { id: string; name: string; organisation?: string; role: 'professor' | 'participant' }
 export interface ChatCfg { profUid?: string; muted?: Record<string, boolean> }
@@ -45,7 +46,8 @@ export function useMyChats(uid: string | null): Chat[] {
   const inv = useLive(() => (uid ? query(collection(db, 'chats'), where('invited', 'array-contains', uid)) : null), [uid], asChat);
   return useMemo(() => {
     const m = new Map<string, Chat>();
-    [...inv, ...pub, ...mine].forEach((c) => m.set(c.id, c));
+    // Direct conversations follow the person in every course; groups belong to one course.
+    [...inv, ...pub, ...mine].filter((c) => c.kind === 'direct' || ownSpace(c)).forEach((c) => m.set(c.id, c));
     return [...m.values()].sort((a, b) => (b.lastAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0) - (a.lastAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0));
   }, [mine, pub, inv]);
 }
@@ -103,7 +105,7 @@ export async function openDirect(me: string, other: string): Promise<string> {
 export async function createGroup(me: string, g: { kind: 'public' | 'private'; name: string; aid?: string; members: string[] }): Promise<string> {
   const ref = doc(collection(db, 'chats'));
   const invited = [...new Set(g.members)].filter((x) => x !== me);
-  await setDoc(ref, { kind: g.kind, name: g.name.trim().slice(0, 80), ...(g.aid ? { aid: g.aid } : {}), members: [me], ...(invited.length ? { invited } : {}), createdBy: me, createdAt: serverTimestamp() });
+  await setDoc(ref, { kind: g.kind, ...tag(), name: g.name.trim().slice(0, 80), ...(g.aid ? { aid: g.aid } : {}), members: [me], ...(invited.length ? { invited } : {}), createdBy: me, createdAt: serverTimestamp() });
   return ref.id;
 }
 export const inviteToGroup = (cid: string, ids: string[]) => updateDoc(doc(db, 'chats', cid), { invited: arrayUnion(...ids), declined: arrayRemove(...ids) });

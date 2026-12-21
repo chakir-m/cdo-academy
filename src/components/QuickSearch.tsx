@@ -1,3 +1,4 @@
+import { bare, courseNow } from '../lib/space';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
@@ -35,8 +36,8 @@ export function QuickSearch({ pages }: { pages: Page[] }) {
     const out: { key: string; group: string; label: string; sub?: string; go: () => void }[] = [];
     const go = (to: string) => () => nav(to);
     pages.forEach((p) => out.push({ key: `p${p.to}`, group: pick({ en: 'Pages', fr: 'Pages' }), label: p.label, go: go(p.to) }));
-    if (role === 'professor' || !hiddenMenus.courses) modules.forEach((m) => out.push({ key: `m${m.id}`, group: pick({ en: 'Parts', fr: 'Parties' }), label: `${m.id} · ${pick(m.title)}`, go: go(`/course/cdo-5day/module/${m.id}`) }));
-    activities.filter((a) => role === 'professor' || myActIds.has(a.id)).forEach((a) => out.push({ key: `a${a.id}`, group: pick({ en: 'Activities', fr: 'Activités' }), label: `${a.id} · ${pick(a.title)}`, go: go(`/course/cdo-5day/activity/${a.id}`) }));
+    if (role === 'professor' || !hiddenMenus.courses) modules.forEach((m) => out.push({ key: `m${m.id}`, group: pick({ en: 'Parts', fr: 'Parties' }), label: `${m.id} · ${pick(m.title)}`, go: go(`/course/${courseNow()}/module/${m.id}`) }));
+    activities.filter((a) => role === 'professor' || myActIds.has(a.id)).forEach((a) => out.push({ key: `a${a.id}`, group: pick({ en: 'Activities', fr: 'Activités' }), label: `${bare(a.id)} · ${pick(a.title)}`, go: go(`/course/${courseNow()}/activity/${a.id}`) }));
     ann.filter((x) => role === 'professor' || !x.hidden).forEach((x) => out.push({ key: `n${x.id}`, group: pick({ en: 'Announcements', fr: 'Annonces' }), label: x.title, go: go(role === 'professor' ? '/admin/announcements' : '/announcements') }));
     if (role === 'professor') members.forEach((m) => out.push({ key: `u${m.id}`, group: pick({ en: 'Participants', fr: 'Participants' }), label: m.name, sub: m.organisation, go: () => openPerson(m.id) }));
     return out;

@@ -33,6 +33,8 @@ export interface Course {
   /** Day-by-day schedule: each day lists module ids and its hands-on activities. */
   schedule: { day: L10n; title: L10n; moduleIds: string[]; activityIds: string[] }[];
   exam: { questions: number; minutes: number; passMark: number };
+  /** Number of days when the schedule is split in half-days. */
+  days?: number;
 }
 
 export interface Module {
@@ -62,6 +64,8 @@ export interface Activity {
   files: { name: string; path: string; size: string }[];
   hasKey: boolean;
   content?: Block[];
+  /** Interactive game lab (public/labs/<lab>/), played in the page. */
+  lab?: string;
 }
 
 /** Content blocks rendered by ContentRenderer. Answers are never part of these blocks. */

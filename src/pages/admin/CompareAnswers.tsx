@@ -1,3 +1,4 @@
+import { bare } from '../../lib/space';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../../lib/i18n';
@@ -30,7 +31,7 @@ export function CompareAnswers() {
       <p className="mb-3 max-w-read text-sm text-muted">{pick({ en: 'Pick an activity and a question: every participant’s answer appears one under the other, so you can compare them and grade fairly. Click a name for the participant panel, or Grade to open their submission.', fr: 'Choisissez une activité et une question : la réponse de chaque participant apparaît l’une sous l’autre, pour comparer et noter équitablement. Cliquez sur un nom pour la fiche du participant, ou Noter pour ouvrir son rendu.' })}</p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <select className={cx(sel, "w-full sm:w-auto")} value={act.id} onChange={(e) => { setAid(e.target.value); setQi(0); }} aria-label={pick({ en: 'Activity', fr: 'Activité' })} data-compare-act>
-          {withSubs.map((a) => <option key={a.id} value={a.id}>{a.id} · {pick(a.title)}</option>)}</select>
+          {withSubs.map((a) => <option key={a.id} value={a.id}>{bare(a.id)} · {pick(a.title)}</option>)}</select>
         <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlySub} onChange={(e) => setOnlySub(e.target.checked)} /> {pick({ en: 'Submitted only', fr: 'Rendus seulement' })}</label>
       </div>
       {qs.length > 0 && <div className="mb-3 flex flex-wrap gap-1.5" data-compare-qs>{qs.map((x, i) => (

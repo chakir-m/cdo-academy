@@ -8,4 +8,5 @@ export const partTone: Record<string, { grad: string; soft: string; text: string
   P6: { grad: 'from-rose-500 to-red-700', soft: 'bg-rose-500/10', text: 'text-rose-600 dark:text-rose-300', ring: 'ring-rose-500/30' },
   P7: { grad: 'from-stone-700 to-orange-600', soft: 'bg-stone-500/10', text: 'text-stone-600 dark:text-stone-300', ring: 'ring-stone-500/30' },
 };
-export const toneOf = (moduleId: string) => partTone[moduleId] ?? partTone.P1;
+/** Modules named M1, M2… (other courses) reuse the seven Part colours in turn. */
+export const toneOf = (moduleId: string) => partTone[moduleId] ?? (/^M\d+$/.test(moduleId) ? partTone[`P${((Number(moduleId.slice(1)) - 1) % 7) + 1}`] : partTone.P1);

@@ -1,9 +1,10 @@
+import { bare, cfgPath, courseNow, isFinal, space } from '../../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, AlertTriangle, EyeOff, Eye, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
-import { courseActivityIds, courses, enrolledCourses, modules } from '../../data/courses';
+import { courseActivityIds, courseById, courses, enrolledCourses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
 import { archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
@@ -31,7 +32,8 @@ export function useCohort() {
   const byKey = new Map(submissions.map((x) => [`${x.uid}__${x.activityId}`, x]));
   const st = (m: Member, aId: string) => statusOf(effectiveOpen(opened, access[m.id], aId), byKey.get(`${m.id}__${aId}`));
   const rate = (a: Activity) => pct(members.filter((m) => DONE.includes(st(m, a.id))).length, members.length);
-  const queue = submissions.filter((x) => x.status === 'submitted' && members.some((m) => m.id === x.uid))
+  // Self-scored game labs (a.lab) are not graded: their results show in the lab's own dashboard.
+  const queue = submissions.filter((x) => x.status === 'submitted' && !activityById(x.activityId)?.lab && members.some((m) => m.id === x.uid))
     .sort((x, y) => (x.submittedAt?.toMillis() ?? 0) - (y.submittedAt?.toMillis() ?? 0));
   const nameOf = (uid: string) => members.find((m) => m.id === uid)?.name ?? uid;
   /** Activities still in the course (the ones the professor did not take out). */
@@ -49,7 +51,7 @@ export function AdminOverview() {
   const hardest = [...open].sort((a, b) => c.rate(a) - c.rate(b)).slice(0, 4);
   const cohortName = useCohortName();
   const d = useExamData();
-  const finals = d.results.filter((r) => r.examId === 'final' && c.members.some((m) => m.id === r.uid));
+  const finals = d.results.filter((r) => isFinal(r.examId) && c.members.some((m) => m.id === r.uid));
   return (
     <>
       <Hero className="bg-gradient-to-br from-stone-800 via-red-800 to-orange-600">
@@ -66,11 +68,11 @@ export function AdminOverview() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between font-semibold">{t('toGrade')}<Link to="/admin/grading" className="text-sm text-accent">{t('viewAll')} →</Link></div>
-          {c.queue.length === 0 ? <div className="text-sm text-muted">{t('noneYet')}</div> : <ul className="divide-y divide-line text-sm">{c.queue.slice(0, 8).map((q) => <li key={q.id} className="flex items-center gap-3 py-2"><span className="font-mono font-semibold text-muted">{q.activityId}</span><span className="min-w-0 flex-1 truncate">{c.nameOf(q.uid)}</span><span className="text-xs text-muted">{when(q)}</span></li>)}</ul>}
+          {c.queue.length === 0 ? <div className="text-sm text-muted">{t('noneYet')}</div> : <ul className="divide-y divide-line text-sm">{c.queue.slice(0, 8).map((q) => <li key={q.id} className="flex items-center gap-3 py-2"><span className="font-mono font-semibold text-muted">{bare(q.activityId)}</span><span className="min-w-0 flex-1 truncate">{c.nameOf(q.uid)}</span><span className="text-xs text-muted">{when(q)}</span></li>)}</ul>}
         </Card>
         <Card className="p-5">
           <div className="mb-3 font-semibold">{t('hardest')}</div>
-          <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex items-center gap-2 text-sm"><PartTile id={a.moduleId} size="sm" /><span className="font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={c.rate(a)} /></div>)}</div>
+          <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex items-center gap-2 text-sm"><PartTile id={a.moduleId} size="sm" /><span className="font-mono font-semibold text-muted">{bare(a.id)}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={c.rate(a)} /></div>)}</div>
         </Card>
       </div>
     </>
@@ -85,7 +87,7 @@ export function AdminCourses() {
       <div className="space-y-4">{courses.map((c) => (
         <Card key={c.id} className="p-5">
           <div className="flex flex-wrap items-center gap-2"><Chip className="font-mono">{c.code}</Chip><span className="font-semibold">{pick(c.title)}</span></div>
-          <div className="mt-3 text-sm text-muted">{c.schedule.length} {t('statSessions')} · {c.moduleIds.length} {t('statModules')} · {c.exam.questions} {t('questions')} / {c.exam.minutes} min</div>
+          <div className="mt-3 text-sm text-muted">{c.days ?? c.schedule.length} {t('statSessions')} · {c.moduleIds.length} {t('statModules')} · {c.exam.questions} {t('questions')} / {c.exam.minutes} min</div>
         </Card>))}
         <Card className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
           <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('slidesCol')}</th><th className="px-4 py-2">{t('moduleActivities')}</th></tr></thead>
@@ -226,11 +228,11 @@ export function AdminActivities() {
                   <input type="checkbox" className="peer sr-only" checked={!!opened[a.id]} onChange={(e) => setOpened([a.id], e.target.checked)} aria-label={`${a.id} ${opened[a.id] ? t('open') : t('closed')}`} />
                   <span className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-accent" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
                 </label>
-                <span className="font-mono text-sm font-semibold text-muted">{a.id}</span>
+                <span className="font-mono text-sm font-semibold text-muted">{bare(a.id)}</span>
                 <span className={cx('min-w-[12rem] flex-1 text-sm', out && 'text-muted line-through')}>{pick(a.title)}</span>
                 {out && <span className="rounded-full bg-line px-2 py-0.5 text-xs font-semibold text-muted">{pick({ en: 'Not in course', fr: 'Hors du cours' })}</span>}
                 <button onClick={() => setRemoved([a.id], !out)} data-remove={a.id} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-sm text-muted hover:bg-raised hover:text-ink">{out ? <><Eye size={14} /> {pick({ en: 'Add back', fr: 'Remettre' })}</> : <><EyeOff size={14} /> {pick({ en: 'Remove from course', fr: 'Retirer du cours' })}</>}</button>
-                {a.hasKey && <Link to={`/course/cdo-5day/activity/${a.id}`} className="text-sm font-semibold text-accent hover:underline">{pick({ en: 'View with answers', fr: 'Voir avec les réponses' })}</Link>}
+                {a.hasKey && <Link to={`/course/${courseNow()}/activity/${a.id}`} className="text-sm font-semibold text-accent hover:underline">{pick({ en: 'View with answers', fr: 'Voir avec les réponses' })}</Link>}
                 <ActivityCounts a={a} />
                 <ReleaseControls a={a} />
                 <ScheduleEditor ids={[a.id]} />
@@ -296,7 +298,7 @@ export function AdminLive() {
             {stale({ m, st, sub: x }) && <div className="mt-1 font-semibold text-red-600">{pick({ en: 'No progress for 10 min: maybe stuck?', fr: 'Aucun progrès depuis 10 min : bloqué ?' })}</div>}
           </div>
         </li>))}</ul>
-      <p className="mt-4 text-xs text-muted">{pick({ en: `${a.id}: answers are saved automatically every few seconds while participants type.`, fr: `${a.id} : les réponses s’enregistrent automatiquement toutes les quelques secondes pendant la saisie.` })}</p>
+      <p className="mt-4 text-xs text-muted">{pick({ en: `${bare(a.id)}: answers are saved automatically every few seconds while participants type.`, fr: `${a.id} : les réponses s’enregistrent automatiquement toutes les quelques secondes pendant la saisie.` })}</p>
       </>}
     </>
   );
@@ -369,13 +371,13 @@ export function AdminGrading() {
         <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line" data-grade-list>{list.map((q, i) => { const g = gradeOf(q.id); const prev = list[i - 1]; const pa = q.activityId.split('-')[0]; const act = activityById(q.activityId); const mod = modules.find((m) => m.id === pa); return (
           <li key={q.id}>
             {(!prev || prev.activityId.split('-')[0] !== pa) && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted" data-grade-part={pa}>{pa}{mod ? ` · ${pick(mod.title)}` : ''}</div>}
-            {(!prev || prev.activityId !== q.activityId) && <div className="border-b border-line bg-raised/40 px-4 py-1.5 text-xs font-semibold"><span className="font-mono">{q.activityId}</span>{act ? ` · ${pick(act.title)}` : ''} <span className="font-normal text-muted">({list.filter((y) => y.activityId === q.activityId).length})</span></div>}
+            {(!prev || prev.activityId !== q.activityId) && <div className="border-b border-line bg-raised/40 px-4 py-1.5 text-xs font-semibold"><span className="font-mono">{bare(q.activityId)}</span>{act ? ` · ${pick(act.title)}` : ''} <span className="font-normal text-muted">({list.filter((y) => y.activityId === q.activityId).length})</span></div>}
             <button data-grade-item={q.id} onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>
-            <div className="text-xs text-muted"><span className="font-mono">{q.activityId}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'grade released', fr: 'note publiée' }) : pick({ en: 'grade not released', fr: 'note non publiée' })}{g.correction && pick({ en: ' · correction released', fr: ' · correction publiée' })}</>}</div></button></li>); })}</ul></Card>
+            <div className="text-xs text-muted"><span className="font-mono">{bare(q.activityId)}</span> · {when(q)}{g && <> · {g.released ? pick({ en: 'grade released', fr: 'note publiée' }) : pick({ en: 'grade not released', fr: 'note non publiée' })}{g.correction && pick({ en: ' · correction released', fr: ' · correction publiée' })}</>}</div></button></li>); })}</ul></Card>
         <Card className="min-w-0 scroll-mt-20 p-5" id="grade-detail">
           <div className="flex flex-wrap items-center gap-2"><PersonName uid={item.uid} name={c.nameOf(item.uid)} /><StatusChip status={gradeOf(item.id)?.released ? 'corrected' : 'submitted'} /></div>
-          <div className="mt-1 text-sm text-muted">{a.id} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
+          <div className="mt-1 text-sm text-muted">{bare(a.id)} · {pick(a.title)} · {when(item)}{(item.attempt ?? 1) > 1 && <> · {pick({ en: `attempt ${item.attempt}`, fr: `tentative ${item.attempt}` })}</>}</div>
           <GradeForm key={item.id + (item.attempt ?? 1) + (item.submittedAt?.toMillis() ?? '')} proposal={proposal} sub={item} existing={gradeOf(item.id)} previous={grades.find((g) => g.id === item.id)} setMsg={setMsg} onSaved={() => { setTab('done'); setSelId(item.id); }} />
           <details className="mt-6 rounded-xl border border-line" open>
             <summary className="cursor-pointer px-4 py-3 font-semibold">{pick({ en: 'Participant’s answers', fr: 'Réponses du participant' })}</summary>
@@ -556,7 +558,7 @@ function MemberAccess({ m }: { m: Member }) {
   return (
     <div className="py-2">
       <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{activities.map((a) => (
-        <div key={a.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate"><span className="font-mono text-xs font-semibold text-muted">{a.id}</span> {pick(a.title)}</span>
+        <div key={a.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate"><span className="font-mono text-xs font-semibold text-muted">{bare(a.id)}</span> {pick(a.title)}</span>
           <span className="flex shrink-0 items-center gap-1"><button onClick={() => setAtt(att === a.id ? null : a.id)} aria-expanded={att === a.id} className="rounded-md px-1.5 py-1 text-xs text-muted hover:bg-raised hover:text-ink">{pick({ en: 'Attempts', fr: 'Tentatives' })}</button><AccessSelect uid={m.id} aid={a.id} label={`${a.id} ${m.name}`} /></span></div>))}
       </div>
       {att && <AttemptsPanel uid={m.id} activityId={att} sub={submissions.find((x) => x.id === `${m.id}__${att}`)} grade={grades.find((g) => g.id === `${m.id}__${att}`)} />}
@@ -661,7 +663,7 @@ export function downloadCsv(name: string, rows: (string | number)[][]) {
 
 /** The current cohort's name (config/cohort), editable on the Cohorts page. */
 export function useCohortName() {
-  return useOne<{ id: string; name?: string }>('config/cohort')?.name || COHORT;
+  return useOne<{ id: string; name?: string }>(cfgPath('cohort'))?.name || (space() === 'cdo' ? COHORT : courseById(courseNow())?.title.en ?? COHORT);
 }
 
 export function AdminCohorts() {

@@ -1,3 +1,4 @@
+import { ownSpace } from '../../lib/space';
 import { useState } from 'react';
 import { History, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
@@ -68,7 +69,7 @@ export function AttemptsPanel({ uid, activityId, sub, grade, onDone }: { uid: st
 export function AdminLog() {
   const { pick } = useI18n();
   const { members, role } = useSession();
-  const log = useCol<LogEntry>('log', role === 'professor').sort((a, b) => (b.at?.toMillis() ?? 0) - (a.at?.toMillis() ?? 0));
+  const log = useCol<LogEntry & { space?: string }>('log', role === 'professor').filter(ownSpace).sort((a, b) => (b.at?.toMillis() ?? 0) - (a.at?.toMillis() ?? 0));
   const [q, setQ] = useState('');
   const name = (u?: string) => (u ? members.find((m) => m.id === u)?.name ?? u : '');
   const rows = log.filter((l) => `${l.action} ${l.activityId ?? ''} ${name(l.uid)} ${l.details ?? ''}`.toLowerCase().includes(q.toLowerCase()));

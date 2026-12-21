@@ -17,7 +17,7 @@ import { p75Content } from './content/p75';
 const f = (path: string, size: string) => ({ name: path.split('/').pop() as string, path: `files/${path}`, size });
 
 // All 14 activities of the CDO package (2_Labs_Exercises_Workshops). P7-2 (alert reference) was merged into P7-1 as its annex on 2026-12-11.
-export const activities: Activity[] = [
+export const cdoActivities: Activity[] = [
   {
     id: 'P1-1', moduleId: 'P1', kind: 'lab', mode: 'guided-lab',
     title: { en: 'ATT&CK Navigator: threat-informed defense' },
@@ -122,6 +122,9 @@ export const activities: Activity[] = [
     files: [f('P7-5/sample_wazuh_alert.json', '2 KB'), f('P7-5/send_test_alert.sh', '1 KB')], hasKey: true, content: p75Content,
   },
 ];
+
+/** The activities of the course space in use (see lib/space.ts). Filled in place when the course changes. */
+export const activities: Activity[] = [...cdoActivities];
 
 export const activityById = (id: string) => activities.find((a) => a.id === id);
 export const activitiesOf = (moduleId: string) => activities.filter((a) => a.moduleId === moduleId);

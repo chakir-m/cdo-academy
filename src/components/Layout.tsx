@@ -1,9 +1,11 @@
+import { courseNow } from '../lib/space';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
-import { modules } from '../data/courses';
+import { COURSE_SHORT, modules } from '../data/courses';
+import { useCourse } from '../lib/course';
 import { activitiesOf } from '../data/activities';
 import { PartTile, cx } from './ui';
 import type { Dict } from '../lib/strings';
@@ -97,6 +99,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const unreadChats = useUnreadChats(!DEMO && !!role && !(role === 'participant' && hiddenMenus.messages)).length;
   return (
     <nav className="flex flex-col gap-6 p-4 text-[15px]" aria-label={t('menu')}>
+      <CourseSwitch />
       <ul className="space-y-0.5">
         {nav.map(({ to, key, Icon }) => (
           <li key={to}>
@@ -118,7 +121,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               const done = acts.filter((a) => ['completed', 'corrected', 'submitted', 'under-evaluation'].includes(statuses[a.id])).length;
               return (
                 <li key={m.id}>
-                  <NavLink to={`/course/cdo-5day/module/${m.id}`} onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-1.5', isActive ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-raised hover:text-ink')}>
+                  <NavLink to={`/course/${courseNow()}/module/${m.id}`} onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-1.5', isActive ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-raised hover:text-ink')}>
                     <PartTile id={m.id} size="sm" />
                     <span className="truncate text-sm">{pick(m.title)}</span>
                     {done === acts.length && acts.length > 0 && <CheckCircle2 size={15} className="ml-auto shrink-0 text-ok" aria-hidden />}
@@ -179,5 +182,22 @@ export function Layout({ children }: { children: ReactNode }) {
         {role === 'professor' && <PersonPanelHost />}
       </div>
     </div>
+  );
+}
+
+/** The course in use, and the switch to another one (only shown with more than one course). Switching opens that course's home page. */
+function CourseSwitch() {
+  const { pick } = useI18n();
+  const { role } = useSession();
+  const { course, available, choose } = useCourse();
+  if (available.length < 2) return null;
+  const go = (id: string) => { choose(id); window.location.hash = role === 'professor' ? '#/admin' : '#/'; };
+  return (
+    <label className="block px-1" data-course-switch>
+      <span className="mb-1 block px-2 text-xs font-semibold uppercase tracking-wide text-muted">{pick({ en: 'Course', fr: 'Cours' })}</span>
+      <select value={course} onChange={(e) => go(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold">
+        {available.map((c) => <option key={c.id} value={c.id}>{pick(COURSE_SHORT[c.id] ?? c.title)}</option>)}
+      </select>
+    </label>
   );
 }

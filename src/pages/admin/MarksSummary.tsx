@@ -1,10 +1,11 @@
+import { bare } from '../../lib/space';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileSpreadsheet, Scale } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { Button, Card, cx } from '../../components/ui';
-import { finalMark, passMarkOf } from '../../lib/exam';
+import { finalMark, passMarkOf, finalOf } from '../../lib/exam';
 import { downloadXlsx, type Cell } from '../../lib/xlsx';
 import { useCohort } from './Admin';
 import { useExamData } from './Exams';
@@ -17,7 +18,7 @@ export function MarksSummary() {
   const c = useCohort();
   const { grades } = useSession();
   const d = useExamData();
-  const pass = passMarkOf(d.course, d.cfg?.final);
+  const pass = passMarkOf(d.course, finalOf(d.cfg));
   const [sort, setSort] = useState<'name' | 'act' | 'exam' | 'final'>('name');
   const [low, setLow] = useState(false);
   const acts = c.kept;
@@ -54,7 +55,7 @@ export function MarksSummary() {
         <table className="w-full border-collapse text-sm" data-summary-table>
           <thead><tr className="bg-raised text-xs text-muted">
             <th className="sticky left-0 z-10 bg-raised px-3 py-2 text-left font-semibold">{pick({ en: 'Participant', fr: 'Participant' })}</th>
-            {acts.map((a) => <th key={a.id} title={pick(a.title)} className="px-1.5 py-2 text-center font-mono font-semibold">{a.id}</th>)}
+            {acts.map((a) => <th key={a.id} title={pick(a.title)} className="px-1.5 py-2 text-center font-mono font-semibold">{bare(a.id)}</th>)}
             <th className="border-l border-line px-2 py-2 text-center font-semibold">{pick({ en: 'Activities', fr: 'Activités' })}</th>
             <th className="px-2 py-2 text-center font-semibold">{pick({ en: 'Exam', fr: 'Examen' })}</th>
             <th className="px-2 py-2 text-center font-semibold">{pick({ en: 'Final', fr: 'Finale' })}</th>

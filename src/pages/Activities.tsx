@@ -1,3 +1,4 @@
+import { bare, courseNow } from '../lib/space';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarClock, CheckCheck, Columns3, Hourglass, LayoutList, ListTodo, Lock, Table2 } from 'lucide-react';
@@ -139,8 +140,8 @@ function ActTable({ sections, dayOf, by, gradeOf }: { sections: { key: string; h
           <tr><td colSpan={6} className="bg-raised/40 px-3 py-1.5 text-xs font-semibold"><span className="flex items-center gap-2">{sec.head}</span></td></tr>
           {sec.items.map((a) => { const st = statuses[a.id] ?? 'locked'; const locked = role === 'participant' && st === 'locked'; const g = gradeOf(a.id); return (
             <tr key={a.id} className={cx(locked ? 'opacity-60' : 'hover:bg-raised/50')} data-act-row={a.id}>
-              <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold">{a.id}</td>
-              <td className="px-3 py-2">{locked ? <span className="font-medium">{pick(a.title)}</span> : <Link to={`/course/cdo-5day/activity/${a.id}`} className="font-medium hover:text-accent">{pick(a.title)}</Link>}</td>
+              <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold">{bare(a.id)}</td>
+              <td className="px-3 py-2">{locked ? <span className="font-medium">{pick(a.title)}</span> : <Link to={`/course/${courseNow()}/activity/${a.id}`} className="font-medium hover:text-accent">{pick(a.title)}</Link>}</td>
               <td className="hidden whitespace-nowrap px-3 py-2 text-muted md:table-cell">{by === 'part' ? (dayOf[a.id] ? pick(dayOf[a.id]) : '') : a.moduleId}</td>
               <td className="hidden whitespace-nowrap px-3 py-2 text-muted sm:table-cell">{t(`k_${a.kind}` as never)} · {pick(a.time)}</td>
               <td className="px-3 py-2"><StatusChip status={st} /></td>
@@ -163,11 +164,11 @@ function ActBoard({ items, dayOf }: { items: Activity[]; dayOf: Record<string, L
         <section key={g} className={cx('rounded-2xl border border-line border-t-4 bg-raised/40 p-2', tone)} data-board-col={g}>
           <h2 className="flex items-center justify-between px-1.5 py-1 text-sm font-semibold">{pick(GROUPS.find((x) => x.id === g)!.label)} <span className="rounded-full bg-surface px-2 text-xs tabular-nums text-muted">{list.length}</span></h2>
           <div className="mt-1 space-y-2">{list.map((a) => { const st = statuses[a.id] ?? 'locked'; const locked = role === 'participant' && st === 'locked';
-            const inner = <><div className="flex items-center gap-2 text-xs text-muted"><span className="font-mono font-semibold text-ink">{a.id}</span>{dayOf[a.id] && <span>· {pick(dayOf[a.id])}</span>}</div>
+            const inner = <><div className="flex items-center gap-2 text-xs text-muted"><span className="font-mono font-semibold text-ink">{bare(a.id)}</span>{dayOf[a.id] && <span>· {pick(dayOf[a.id])}</span>}</div>
               <div className="mt-0.5 text-sm font-medium leading-snug">{pick(a.title)}</div>
               {st === 'in-progress' && <div className="mt-1"><StatusChip status={st} /></div>}</>;
             return locked ? <div key={a.id} className="rounded-xl border border-dashed border-line bg-surface/60 p-2.5 opacity-60">{inner}</div>
-              : <Link key={a.id} to={`/course/cdo-5day/activity/${a.id}`} className="block rounded-xl border border-line bg-surface p-2.5 shadow-soft hover:border-accent/50">{inner}</Link>; })}
+              : <Link key={a.id} to={`/course/${courseNow()}/activity/${a.id}`} className="block rounded-xl border border-line bg-surface p-2.5 shadow-soft hover:border-accent/50">{inner}</Link>; })}
             {list.length === 0 && <p className="px-1.5 py-3 text-center text-xs text-muted">{pick({ en: 'Nothing here', fr: 'Rien ici' })}</p>}</div>
         </section>); })}
     </div>

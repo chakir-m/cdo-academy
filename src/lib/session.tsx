@@ -1,7 +1,8 @@
+import { cfgId, cfgPath, examsOf, inSpace, space } from './space';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EXAMS, autoRelease, useCertCfg, useOne, type ExamCfg } from './exam';
+import { autoRelease, useCertCfg, useOne, type ExamCfg } from './exam';
 import type { ActivityStatus, Course, Role } from '../data/types';
-import { courseActivityIds, enrolledCourses } from '../data/courses';
+import { courseActivityIds, courses, enrolledCourses, spaceOf } from '../data/courses';
 import { demoStatuses } from '../data/demo';
 import { activities } from '../data/activities';
 import { useAuth } from './auth';
@@ -93,23 +94,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [demoOpened, setDemoOpened] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(demoStatuses).map(([k, s]) => [k, s !== 'locked'])));
   const [demoLinks, setDemoLinks] = useState<LinkMaster>({ slides: {}, docs: {} });
 
-  const cfgActs = useDoc<ActivitiesCfg>('config/activities', live);
+  const cfgActs = useDoc<ActivitiesCfg>(cfgPath('activities'), live);
   // Re-check scheduled opening and closing dates every 30 seconds.
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setTick(Date.now()), 30000); return () => clearInterval(t); }, []);
-  const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>('config/links', live);
-  const privLinks = useDoc<LinkMaster>('private/links', live && role === 'professor');
+  const cfgLinks = useDoc<{ slides?: Record<string, string>; docs?: Record<string, string> }>(cfgPath('links'), live);
+  const privLinks = useDoc<LinkMaster>(`private/${cfgId('links')}`, live && role === 'professor');
   // Master copy (professor). Before the first save, it starts from the links already published.
   const master = useMemo<LinkMaster>(() => DEMO ? demoLinks : privLinks?.slides || privLinks?.docs ? privLinks
     : { slides: cfgLinks?.slides ?? {}, docs: cfgLinks?.docs ?? {}, off: privLinks?.off ?? {}, allOff: privLinks?.allOff ?? false }, [demoLinks, privLinks, cfgLinks]);
-  const submissions = useSubmissions(live ? uid : null, role === 'professor');
-  const members = useMembers(live && role === 'professor');
-  const grades = useGrades(live ? uid : null, role === 'professor');
-  const release = useDoc<ReleaseCfg>('config/release', live) ?? {};
+  // Only the records of the course space in use (activity ids carry their space; see lib/space.ts).
+  const allSubs = useSubmissions(live ? uid : null, role === 'professor');
+  const submissions = useMemo(() => allSubs.filter((x) => inSpace(x.activityId)), [allSubs]);
+  const allMembers = useMembers(live && role === 'professor');
+  // Participants enrolled in a course of this space (no list = the CDO courses, as before enrolment existed).
+  const members = useMemo(() => allMembers.filter((m) => enrolledCourses(m.courses).some((c) => spaceOf(c.id) === space())), [allMembers]);
+  const allGrades = useGrades(live ? uid : null, role === 'professor');
+  const grades = useMemo(() => allGrades.filter((x) => inSpace(x.activityId)), [allGrades]);
+  const release = useDoc<ReleaseCfg>(cfgPath('release'), live) ?? {};
   const allAccess = useAllAccess(live && role === 'professor');
   const myAccess = useDoc<{ acts?: AccessMap }>(`access/${uid ?? '_'}`, live && role === 'participant' && !!uid);
   const access = useMemo(() => role === 'professor' ? allAccess : uid ? { [uid]: myAccess?.acts ?? {} } : {}, [role, allAccess, uid, myAccess]);
-  const ui = useDoc<{ hidden?: Partial<Record<MenuId, boolean>> }>('config/ui', live);
+  const ui = useDoc<{ hidden?: Partial<Record<MenuId, boolean>> }>(cfgPath('ui'), live);
 
   const opened = useMemo(() => DEMO ? demoOpened : Object.fromEntries(activities.map((a) => [a.id, openForAll(cfgActs, a.id, tick)])), [cfgActs, tick, demoOpened]);
   const statuses = useMemo<Record<string, ActivityStatus>>(() => {
@@ -134,11 +140,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const certCfg = useCertCfg(!DEMO && live);
   // Exam results date: once it has passed, the professor's console marks the finished papers and releases them, once per date.
-  const examCfg = useOne<ExamCfg>(!DEMO && live && role === 'professor' ? 'config/exam' : null);
+  const examCfg = useOne<ExamCfg>(!DEMO && live && role === 'professor' ? cfgPath('exam') : null);
   const autoBusy = useRef(false);
   useEffect(() => {
     if (!examCfg || autoBusy.current || !members.length) return;
-    const due = EXAMS.find((e) => { const c = examCfg[e]; return c?.resultsAt && tick >= c.resultsAt.toMillis() && c.resultsDone?.toMillis() !== c.resultsAt.toMillis(); });
+    const due = examsOf().find((e) => { const c = examCfg[e]; return c?.resultsAt && tick >= c.resultsAt.toMillis() && c.resultsDone?.toMillis() !== c.resultsAt.toMillis(); });
     if (!due) return;
     autoBusy.current = true;
     void autoRelease(due, examCfg[due]!, members.map((m) => m.id)).catch(() => undefined).finally(() => { autoBusy.current = false; });
@@ -168,7 +174,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const shownLinks = useMemo(() => role === 'professor' ? { slides: master.slides ?? {}, docs: master.docs ?? {} } : DEMO ? publicLinks(demoLinks) : { slides: cfgLinks?.slides ?? {}, docs: cfgLinks?.docs ?? {} }, [role, master, demoLinks, cfgLinks]);
 
   const enrolIds = role === 'participant' && !DEMO ? authState.profile?.courses : undefined;
-  const myCourses = useMemo(() => enrolledCourses(enrolIds), [JSON.stringify(enrolIds)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myCourses = useMemo(() => (role === 'professor' ? courses : enrolledCourses(enrolIds)).filter((c) => spaceOf(c.id) === space()), [JSON.stringify(enrolIds), role]); // eslint-disable-line react-hooks/exhaustive-deps
   const [demoRemoved, setDemoRemoved] = useState<Record<string, boolean>>({});
   const removedMap = DEMO ? demoRemoved : cfgActs?.removed;
   const removed = useMemo(() => new Set(Object.entries(removedMap ?? {}).filter(([, v]) => v).map(([k]) => k)), [removedMap]);

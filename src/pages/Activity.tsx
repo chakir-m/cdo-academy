@@ -1,5 +1,7 @@
+import { bare } from '../lib/space';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TeamChats } from './Messages';
+import LabFrame from '../components/LabFrame';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Download, ExternalLink, EyeOff, FileText, FolderLock, Lock, RotateCcw, Save, Send, Wrench } from 'lucide-react';
@@ -98,7 +100,7 @@ export default function ActivityPage() {
       <Link to={`/course/${courseId}/module/${m.id}`} className="mb-3 inline-block text-sm text-muted hover:text-accent">← {m.id} · {pick(m.title)}</Link>
       <Hero tone={m.id}>
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-          <span className="rounded-full bg-white/20 px-3 py-1 font-mono backdrop-blur">{a.id}</span>
+          <span className="rounded-full bg-white/20 px-3 py-1 font-mono backdrop-blur">{bare(a.id)}</span>
           <span className="rounded-full bg-white/20 px-3 py-1 backdrop-blur">{t(`k_${a.kind}` as never)} · {t(`m_${a.mode}` as never)}</span>
         </div>
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{pick(a.title)}</h1>
@@ -156,7 +158,7 @@ export default function ActivityPage() {
                 <div className="min-w-0 flex-1 text-sm"><div className="font-semibold">{pick({ en: `Attempt ${attemptNo}`, fr: `Tentative ${attemptNo}` })}{allow ? (allow.max === 0 ? pick({ en: ' · unlimited attempts', fr: ' · tentatives illimitées' }) : pick({ en: ` of ${allow.max}`, fr: ` sur ${allow.max}` })) : ''}</div>
                   {myHistory.length > 0 && <div className="text-muted">{pick({ en: 'Earlier attempts are kept by the professor.', fr: 'Les tentatives précédentes sont conservées par le professeur.' })} ({myHistory.length})</div>}
                   {retryErr && <div role="alert" className="text-red-600">{retryErr}</div>}</div>
-                {canRetry && mine && <Button onClick={() => { setRetryErr(''); startNewAttempt(mine).catch((e) => setRetryErr(String(e.code ?? e))); }}><RotateCcw size={16} /> {pick({ en: `Start attempt ${attemptNo + 1}`, fr: `Commencer la tentative ${attemptNo + 1}` })}</Button>}
+                {canRetry && mine && !a.lab && <Button onClick={() => { setRetryErr(''); startNewAttempt(mine).catch((e) => setRetryErr(String(e.code ?? e))); }}><RotateCcw size={16} /> {pick({ en: `Start attempt ${attemptNo + 1}`, fr: `Commencer la tentative ${attemptNo + 1}` })}</Button>}
               </Card>)}
             {role === 'participant' && mine?.status === 'submitted' && !canRetry && uid && (
               <div className="mb-4 flex max-w-read flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm">
@@ -164,7 +166,8 @@ export default function ActivityPage() {
                 <Button variant="secondary" className="py-1" disabled={asked} onClick={() => { setAsked(true); void notifyProf(uid, 'request', { en: `asks for another attempt at ${a.id}`, fr: `demande une nouvelle tentative pour ${a.id}` }, `/admin/grading?s=${encodeURIComponent(mine.id)}`, a.id); }}>
                   {asked ? pick({ en: 'Request sent', fr: 'Demande envoyée' }) : pick({ en: 'Ask for another attempt', fr: 'Demander une nouvelle tentative' })}</Button>
               </div>)}
-            {a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} verdicts={myVerdicts} />
+            {a.lab ? <LabFrame a={a} courseId={courseId} locked={locked} />
+              : a.content ? <ContentRenderer blocks={a.content} answers={answers} onAnswer={onAnswer} readOnly={readOnly} corrections={corrections} verdicts={myVerdicts} />
               : <div className="max-w-read"><EmptyState><FileText className="mx-auto mb-2" />{t('onlineSoon', { n: 3 })}</EmptyState></div>}
             {hasQuestions && !readOnly && (
               <div className="sticky bottom-0 z-10 mt-8 flex max-w-read flex-wrap items-center gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">

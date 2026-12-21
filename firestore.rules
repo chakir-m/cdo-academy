@@ -23,11 +23,25 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
     }
 
+    // Course spaces. The CDO courses (cdo-5day, cdo-exec) share the space 'cdo' and keep their original ids
+    // (config/activities, exam ids 'final' and 'diagnostic', activity ids 'P1-1'). Every other course is its own
+    // space: its ids start with '<space>.' (activity 'fund.M1-1', exam 'fund.final') and its settings live in
+    // config/<name>.<space>.
+    function spaceOf(id) { return id.matches('[a-z0-9-]+[.].+') ? id.split('[.]')[0] : 'cdo'; }
+    function cfgDoc(name, sp) { return /databases/$(database)/documents/config/$(sp == 'cdo' ? name : name + '.' + sp); }
+    // The signed-in participant is enrolled in a course of this space (no course list = the CDO courses).
+    function enrolled(sp) {
+      let cs = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('courses', []);
+      return sp == 'cdo' ? (cs.size() == 0 || cs.hasAny(['cdo-5day', 'cdo-exec'])) : cs.hasAny([sp]);
+    }
+    function cfgName(id) { return id.split('[.]')[0]; }
+    function cfgSpaceOk(id) { return id.split('[.]').size() == 1 || (id.split('[.]').size() == 2 && id.split('[.]')[1].matches('[a-z0-9-]{2,30}')); }
+
     // The activity is open for me: my own exception (access/{uid}.acts[id]) wins, otherwise the
     // setting for everyone (config/activities.open[id] == true).
     // Switched on (or past its planned opening date) and not past its planned closing date.
     function isOpenForAll(activityId) {
-      let cfg = get(/databases/$(database)/documents/config/activities).data;
+      let cfg = get(cfgDoc('activities', spaceOf(activityId))).data;
       let sch = cfg.get('schedule', {}).get(activityId, {});
       let started = cfg.get('open', {}).get(activityId, false) == true
         || ('from' in sch && sch.from is timestamp && request.time >= sch.from);
@@ -37,7 +51,7 @@ service cloud.firestore {
     function isOpen(activityId) {
       let path = /databases/$(database)/documents/access/$(request.auth.uid);
       let acts = exists(path) ? get(path).data.get('acts', {}) : {};
-      return (activityId in acts) ? acts[activityId] == true : isOpenForAll(activityId);
+      return enrolled(spaceOf(activityId)) && ((activityId in acts) ? acts[activityId] == true : isOpenForAll(activityId));
     }
 
     function validName(v) { return v is string && v.size() >= 2 && v.size() <= 100; }
@@ -65,8 +79,8 @@ service cloud.firestore {
           && validName(request.resource.data.name)
           && validOrg(request.resource.data.organisation)
           && (!('courses' in request.resource.data) || (request.resource.data.courses is list
-              && request.resource.data.courses.size() <= 2
-              && request.resource.data.courses.hasOnly(['cdo-5day', 'cdo-exec']))))
+              && request.resource.data.courses.size() <= 10
+              && request.resource.data.courses.hasOnly(['cdo-5day', 'cdo-exec', 'fund']))))
         || (signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation'])
           && validName(request.resource.data.name)
@@ -78,13 +92,13 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && id in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat'];
+      allow write: if isProfessor() && cfgSpaceOk(id) && cfgName(id) in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat'];
     }
 
     // private/{id}: the professor's own settings that participants must not read (private/links: every document link,
     // shared or not; only the shared ones are copied to config/links).
     match /private/{id} {
-      allow read, write: if isProfessor() && id in ['links'];
+      allow read, write: if isProfessor() && cfgSpaceOk(id) && cfgName(id) in ['links'];
     }
 
     // announcements/{id}: messages from the professor to every approved participant.
@@ -92,7 +106,7 @@ service cloud.firestore {
       allow read: if isProfessor() || isApproved();
       allow delete: if isProfessor();
       allow create, update: if isProfessor()
-        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'hidden', 'by', 'at', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'body', 'pinned', 'hidden', 'by', 'at', 'updatedAt', 'space'])
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 5000;
     }
@@ -120,17 +134,19 @@ service cloud.firestore {
       allow read: if isProfessor() || isApproved();
       allow delete: if isProfessor();
       allow create, update: if isProfessor()
-        && request.resource.data.keys().hasOnly(['title', 'date', 'kind', 'note', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'date', 'kind', 'note', 'updatedAt', 'space'])
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.date is timestamp
         && request.resource.data.kind in ['deadline', 'session', 'event'];
     }
 
-    // surveys/{uid}: end-of-course feedback, written once by the participant while config/survey.open is true.
+    // surveys/{uid} (CDO) or surveys/{space}.{uid}: end-of-course feedback, written once by the participant while
+    // the survey of that course space is open.
+    function surveyOwner(id) { return spaceOf(id) == 'cdo' ? id : id.split('[.]')[1]; }
     match /surveys/{uid} {
-      allow read: if isProfessor() || (signedIn() && request.auth.uid == uid);
-      allow create: if isApproved() && request.auth.uid == uid
-        && get(/databases/$(database)/documents/config/survey).data.get('open', false) == true
+      allow read: if isProfessor() || (signedIn() && request.auth.uid == surveyOwner(uid));
+      allow create: if isApproved() && request.auth.uid == surveyOwner(uid) && enrolled(spaceOf(uid))
+        && get(cfgDoc('survey', spaceOf(uid))).data.get('open', false) == true
         && request.resource.data.keys().hasOnly(['ratings', 'nps', 'text', 'submittedAt'])
         && request.resource.data.ratings is map && request.resource.data.ratings.size() <= 20
         && request.resource.data.nps is int && request.resource.data.nps >= 0 && request.resource.data.nps <= 10
@@ -166,7 +182,7 @@ service cloud.firestore {
     match /log/{id} {
       allow read: if isProfessor();
       allow create: if isProfessor() && request.resource.data.at == request.time
-        && request.resource.data.keys().hasOnly(['at', 'by', 'action', 'uid', 'activityId', 'details']);
+        && request.resource.data.keys().hasOnly(['at', 'by', 'action', 'uid', 'activityId', 'details', 'space']);
     }
 
     // attendance/{date}_{am|pm}: professor only.
@@ -175,7 +191,8 @@ service cloud.firestore {
       allow write: if isProfessor()
         && request.resource.data.keys().hasOnly(['date', 'slot', 'marks', 'notes', 'updatedAt'])
         && request.resource.data.date is string && request.resource.data.slot in ['am', 'pm']
-        && id == request.resource.data.date + '_' + request.resource.data.slot;
+        && (id == request.resource.data.date + '_' + request.resource.data.slot
+            || (spaceOf(id) != 'cdo' && id == spaceOf(id) + '.' + request.resource.data.date + '_' + request.resource.data.slot));
     }
 
     // access/{uid}: the professor's per-participant exceptions { acts: { activityId: true | false } }.
@@ -193,7 +210,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['uid', 'activityId', 'answersJson', 'status', 'updatedAt', 'submittedAt', 'attempt'])
         && d.keys().hasAll(['uid', 'activityId', 'answersJson', 'status', 'updatedAt'])
         && d.uid == request.auth.uid
-        && d.activityId is string && d.activityId.size() <= 10
+        && d.activityId is string && d.activityId.size() <= 40
         && d.answersJson is string && d.answersJson.size() <= 300000
         && d.status in ['draft', 'submitted']
         && d.updatedAt == request.time
@@ -262,7 +279,7 @@ service cloud.firestore {
     // The answer key of an activity is released to participants when config/release says so:
     // manually (released[id] == true), right after the participant submitted (rule immediate), or after a date (rule date).
     function keyReleased(aid) {
-      let r = get(/databases/$(database)/documents/config/release).data;
+      let r = get(cfgDoc('release', spaceOf(aid))).data;
       let rule = ('rule' in r && aid in r.rule) ? r.rule[aid] : 'manual';
       // 'all' (when everyone has submitted) is released by the professor's console, like 'manual'.
       return (rule in ['manual', 'all'] && 'released' in r && aid in r.released && r.released[aid] == true)
@@ -312,14 +329,14 @@ service cloud.firestore {
     function canSeeChat(c) { return inChat(c) || request.auth.uid in c.get('invited', []); }
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function validChat(d) {
-      return d.keys().hasOnly(['kind', 'name', 'aid', 'members', 'invited', 'declined', 'seen', 'createdBy', 'createdAt', 'lastAt', 'lastText', 'lastFrom', 'closed'])
+      return d.keys().hasOnly(['kind', 'name', 'aid', 'members', 'invited', 'declined', 'seen', 'createdBy', 'createdAt', 'lastAt', 'lastText', 'lastFrom', 'closed', 'space'])
         && d.kind in ['direct', 'public', 'private']
         && d.members is list && d.members.size() <= 80
         && (!('invited' in d) || (d.invited is list && d.invited.size() <= 80))
         && (!('declined' in d) || (d.declined is list && d.declined.size() <= 80))
         && (!('seen' in d) || d.seen is map)
         && (!('name' in d) || (d.name is string && d.name.size() <= 80))
-        && (!('aid' in d) || (d.aid is string && d.aid.size() <= 10))
+        && (!('aid' in d) || (d.aid is string && d.aid.size() <= 40))
         && (!('lastText' in d) || (d.lastText is string && d.lastText.size() <= 140))
         && (!('closed' in d) || d.closed is bool);
     }
@@ -437,12 +454,12 @@ service cloud.firestore {
     // notices/{id}: events shown in the notification bell. The professor writes them for one participant (uid),
     // for everyone ('*') or receives them ('prof'); a participant only writes 'prof' notices about themselves.
     function validNotice(d) {
-      return d.keys().hasOnly(['uid', 'kind', 'text', 'aid', 'to', 'from', 'at'])
+      return d.keys().hasOnly(['uid', 'kind', 'text', 'aid', 'to', 'from', 'at', 'space'])
         && d.keys().hasAll(['uid', 'kind', 'text', 'at'])
         && d.uid is string && d.uid.size() <= 128
         && d.text is map && d.text.keys().hasOnly(['en', 'fr'])
         && d.text.en is string && d.text.en.size() <= 300 && d.text.fr is string && d.text.fr.size() <= 300
-        && (!('aid' in d) || (d.aid is string && d.aid.size() <= 10))
+        && (!('aid' in d) || (d.aid is string && d.aid.size() <= 40))
         && (!('to' in d) || (d.to is string && d.to.size() <= 200 && d.to.matches('/.*')))
         && d.at == request.time;
     }
@@ -477,13 +494,13 @@ service cloud.firestore {
     // An exam runs when the professor opened it, or its opening date has passed. New attempts can start only
     // before its closing date; attempts already started continue until their own time limit.
     function examRunning(examId) {
-      let cfg = get(/databases/$(database)/documents/config/exam).data;
+      let cfg = get(cfgDoc('exam', spaceOf(examId))).data;
       let c = (examId in cfg) ? cfg[examId] : {};
       return (('open' in c) && c.open == true)
         || (('opensAt' in c) && c.opensAt is timestamp && request.time >= c.opensAt);
     }
     function examOpen(examId) {
-      let cfg = get(/databases/$(database)/documents/config/exam).data;
+      let cfg = get(cfgDoc('exam', spaceOf(examId))).data;
       let c = (examId in cfg) ? cfg[examId] : {};
       return examRunning(examId)
         && !(('closesAt' in c) && c.closesAt is timestamp && request.time >= c.closesAt);
@@ -513,7 +530,8 @@ service cloud.firestore {
         && aid == request.auth.uid + '__' + request.resource.data.examId
         && request.resource.data.keys().hasOnly(['uid', 'examId', 'answers', 'status', 'startedAt', 'updatedAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.examId in ['diagnostic', 'final']
+        && request.resource.data.examId.matches('([a-z0-9-]+[.])?(diagnostic|final)')
+        && enrolled(spaceOf(request.resource.data.examId))
         && request.resource.data.status == 'started'
         && request.resource.data.answers is map && request.resource.data.answers.size() == 0
         && request.resource.data.startedAt == request.time
@@ -538,11 +556,12 @@ service cloud.firestore {
       // examHistory and the result removed in the same batch. The new attempt starts now, empty.
       allow update: if isApproved()
         && resource.data.uid == request.auth.uid
-        && aid == request.auth.uid + '__final'
-        && retakeAllowed(aid, resource.data.get('n', 1))
+        && resource.data.examId.matches('([a-z0-9-]+[.])?final')
+        && aid == request.auth.uid + '__' + resource.data.examId
+        && retakeAllowed(aid, resource.data.get('n', 1), resource.data.examId)
         && request.resource.data.keys().hasOnly(['uid', 'examId', 'answers', 'status', 'startedAt', 'updatedAt', 'n'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.examId == 'final'
+        && request.resource.data.examId == resource.data.examId
         && request.resource.data.status == 'started'
         && request.resource.data.answers is map && request.resource.data.answers.size() == 0
         && request.resource.data.startedAt == request.time
@@ -555,12 +574,12 @@ service cloud.firestore {
       allow delete: if isProfessor();
     }
 
-    function retakeAllowed(aid, n) {
-      let c = get(/databases/$(database)/documents/config/exam).data.get('final', {});
+    function retakeAllowed(aid, n, examId) {
+      let c = get(cfgDoc('exam', spaceOf(examId))).data.get(examId, {});
       let r = /databases/$(database)/documents/results/$(aid);
       return c.get('selfRetake', false) == true
         && n + 1 <= c.get('maxAttempts', 1)
-        && examOpen('final')
+        && examOpen(examId)
         && exists(r) && get(r).data.released == true && get(r).data.passed == false;
     }
     // True when this batch starts the next self-retake of this final exam attempt.
@@ -570,21 +589,27 @@ service cloud.firestore {
         && getAfter(a).data.get('n', 1) == get(a).data.get('n', 1) + 1;
     }
 
+    // The participant's copy of their own final exam attempt and result, made in the batch that starts a self-retake.
+    function selfHistory(hid, aid) {
+      let a = /databases/$(database)/documents/attempts/$(aid);
+      return retaking(aid)
+        && hid == aid + '__a' + string(get(a).data.get('n', 1))
+        && request.resource.data.attempt == get(a).data
+        && request.resource.data.result == get(/databases/$(database)/documents/results/$(aid)).data;
+    }
     // examHistory/{uid}__{examId}__{ms}: earlier exam attempts and results, kept when the professor gives a new attempt.
     match /examHistory/{hid} {
       allow read: if isProfessor();
       allow create: if isProfessor();
       // Participant, during a self-retake: an exact copy of their current attempt and result.
       allow create: if isApproved()
-        && retaking(request.auth.uid + '__final')
-        && hid == request.auth.uid + '__final__a' + string(get(/databases/$(database)/documents/attempts/$(request.auth.uid + '__final')).data.get('n', 1))
+        && request.resource.data.examId is string
+        && request.resource.data.examId.matches('([a-z0-9-]+[.])?final')
+        && selfHistory(hid, request.auth.uid + '__' + request.resource.data.examId)
         && request.resource.data.keys().hasOnly(['uid', 'examId', 'by', 'at', 'attempt', 'result'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.examId == 'final'
         && request.resource.data.by == 'participant'
-        && request.resource.data.at == request.time
-        && request.resource.data.attempt == get(/databases/$(database)/documents/attempts/$(request.auth.uid + '__final')).data
-        && request.resource.data.result == get(/databases/$(database)/documents/results/$(request.auth.uid + '__final')).data;
+        && request.resource.data.at == request.time;
     }
 
     // results/{uid}__{examId}: score and per-question explanation. Written by the professor; the participant reads

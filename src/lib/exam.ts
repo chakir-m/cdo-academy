@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { logged, notify, notifyProf } from './data';
-import { courseById } from '../data/courses';
+import { courseById, spaceOf } from '../data/courses';
+import { bankDoc, cfgId, cfgPath, examKind, inSpace, isFinal, space, spaceOfId, xid } from './space';
 import type { L10n } from '../data/types';
 
 // Exams, question bank, corrections and certificates (rules in firestore.rules).
@@ -13,8 +14,8 @@ import type { L10n } from '../data/types';
 // - results/{uid}__{examId}    score and per-question explanation, written when the professor marks; readable once released
 // - certificates/{number}      issued by the professor; anyone can check one number (public verification)
 
-export type ExamId = 'diagnostic' | 'final';
-export const EXAMS: ExamId[] = ['diagnostic', 'final'];
+/** 'final' / 'diagnostic' in the CDO space, '<space>.final' / '<space>.diagnostic' in other courses (lib/space.ts). */
+export type ExamId = string;
 
 /** fr: French text, when the question has been translated (the bank is in English). */
 export interface BankQ { id: string; part: number; tag: 'core' | 'deep'; stem: string; options: string[]; correct: number; why: string; source: string; fr?: { stem: string; options: string[]; why: string } }
@@ -72,10 +73,14 @@ export interface ExamSettings {
   pickN?: number;
 }
 /** enabled: the diagnostic test is optional; off unless the professor switches it on (older settings: on when it was opened or scheduled). */
-export const diagEnabled = (c?: ExamCfg | null) => c?.diagnostic?.enabled ?? (!!c?.diagnostic?.open || !!c?.diagnostic?.opensAt);
+export const diagEnabled = (c?: ExamCfg | null) => diagOf(c)?.enabled ?? (!!diagOf(c)?.open || !!diagOf(c)?.opensAt);
 /** paused: the professor paused the exam at pausedAt; nobody can save and the time is given back on resume. */
 export interface ExamState extends ExamSettings { enabled?: boolean; open?: boolean; paused?: boolean; pausedAt?: Timestamp; openedAt?: Timestamp; releasedAt?: Timestamp; course?: string }
-export interface ExamCfg { diagnostic?: ExamState; final?: ExamState }
+/** config/exam (CDO) or config/exam.<space>: settings per exam id of that space. */
+export type ExamCfg = Partial<Record<string, ExamState>>;
+/** Final exam and diagnostic settings of the space in use. */
+export const finalOf = (c?: ExamCfg | null) => c?.[xid('final')];
+export const diagOf = (c?: ExamCfg | null) => c?.[xid('diagnostic')];
 export interface ExamHistory { id: string; uid: string; examId: ExamId; attempt?: Attempt; result?: Result; by: string; at?: Timestamp }
 export interface Certificate { id: string; uid: string; name: string; course: string; date: string; issuedAt?: Timestamp }
 export interface ActivityKey { url?: string; items?: Record<string, L10n>; notes?: L10n }
@@ -86,7 +91,7 @@ export const DIAGNOSTIC_MINUTES = 15;
 /** Questions per Part in a final paper (instructor blueprint). The executive paper uses Core questions only. */
 export const BLUEPRINT: Record<string, number[]> = { 'cdo-5day': [7, 4, 6, 4, 6, 9, 4], 'cdo-exec': [4, 2, 2, 2, 3, 5, 2] };
 
-export const minutesOf = (examId: ExamId, course = 'cdo-5day', s?: ExamSettings) => s?.minutes ?? (examId === 'diagnostic' ? DIAGNOSTIC_MINUTES : courseById(course)?.exam.minutes ?? 60);
+export const minutesOf = (examId: ExamId, course = 'cdo-5day', s?: ExamSettings) => s?.minutes ?? (examKind(examId) === 'diagnostic' ? DIAGNOSTIC_MINUTES : courseById(course)?.exam.minutes ?? 60);
 export const passMarkOf = (course = 'cdo-5day', s?: ExamSettings) => s?.passMark ?? courseById(course)?.exam.passMark ?? 10;
 export const perPartOf = (course = 'cdo-5day', s?: ExamSettings) => s?.perPart?.length === 7 ? s.perPart : BLUEPRINT[course] ?? BLUEPRINT['cdo-5day'];
 export const maxAttemptsOf = (s?: ExamSettings) => s?.maxAttempts ?? 1;
@@ -141,25 +146,29 @@ export function useOne<T>(path: string | null, retrigger?: unknown): T | null | 
 }
 
 /** Participant: my own documents in a collection. Professor (all = true): every document. */
-export const useMine = <T,>(coll: string, uid: string | null, all: boolean, extra?: [string, unknown]) =>
-  useLive<T>(() => !uid ? null : all ? query(collection(db, coll)) : extra ? query(collection(db, coll), where('uid', '==', uid), where(extra[0], '==', extra[1])) : query(collection(db, coll), where('uid', '==', uid)), [coll, uid, all, extra?.[0], extra?.[1]]);
+export function useMine<T,>(coll: string, uid: string | null, all: boolean, extra?: [string, unknown]): T[] {
+  const v = useLive<T>(() => !uid ? null : all ? query(collection(db, coll)) : extra ? query(collection(db, coll), where('uid', '==', uid), where(extra[0], '==', extra[1])) : query(collection(db, coll), where('uid', '==', uid)), [coll, uid, all, extra?.[0], extra?.[1]]);
+  // Only the records of the course space in use: exams by their exam id, certificates by their course.
+  return useMemo(() => v.filter((x) => { const o = x as { examId?: string; course?: string };
+    return o.examId !== undefined ? spaceOfId(o.examId) === space() : o.course !== undefined ? spaceOf(o.course) === space() : true; }), [v]);
+}
 
 const isEx = (x: { kind?: string }) => x.kind === 'exercise';
 /** bank/ holds the QCM questions and the exercises (kind 'exercise'); both are professor only. */
 function useBankAll(enabled: boolean) {
   const all = useLive<BankQ & ExBank>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
-  return useMemo(() => ({ qcm: all.filter((x) => !(x as { kind?: string }).kind) as BankQ[], ex: all.filter(isEx) as ExBank[] }), [all]);
+  return useMemo(() => { const mine = all.filter((x) => inSpace(x.id)); return { qcm: mine.filter((x) => !(x as { kind?: string }).kind) as BankQ[], ex: mine.filter(isEx) as ExBank[] }; }, [all]);
 }
 /** Participants the professor blocked from an exam, kept in bank/zz-access (professor only, like the bank: participants cannot read
  *  who is blocked). A blocked participant has no paper, so the rules stop them from starting. */
 export const ACCESS_DOC = 'zz-access';
-export interface ExamAccess { final?: string[]; diagnostic?: string[] }
-export const useExamAccess = (enabled = true) => useOne<ExamAccess & { id: string }>(enabled ? `bank/${ACCESS_DOC}` : null);
+export type ExamAccess = Record<string, string[] | string | undefined>;
+export const useExamAccess = (enabled = true) => useOne<ExamAccess & { id: string }>(enabled ? `bank/${bankDoc(ACCESS_DOC)}` : null);
 /** Block: the participant's papers (attempt 1 and retakes) are removed and they are listed as blocked. Only before they start. */
 export async function blockExam(uid: string, examId: ExamId, blocked: string[]) {
   const batch = writeBatch(db);
   for (let n = 1; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(`${uid}__${examId}`, n)));
-  batch.set(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: [...new Set([...blocked, uid])] }, { merge: true });
+  batch.set(doc(db, 'bank', bankDoc(ACCESS_DOC)), { kind: 'access', [examId]: [...new Set([...blocked, uid])] }, { merge: true });
   await logged(batch.commit(), 'exam block participant', { uid, details: examId });
 }
 /** Block many at once (participants who have not started): their papers are removed and they are listed as blocked. */
@@ -169,25 +178,25 @@ export async function blockMany(uids: string[], examId: ExamId, blocked: string[
     for (const uid of uids.slice(i, i + 80)) for (let n = 1; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(`${uid}__${examId}`, n)));
     await batch.commit();
   }
-  await logged(setDoc(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: [...new Set([...blocked, ...uids])] }, { merge: true }), 'exam block all', { details: `${examId} · ${uids.length}` });
+  await logged(setDoc(doc(db, 'bank', bankDoc(ACCESS_DOC)), { kind: 'access', [examId]: [...new Set([...blocked, ...uids])] }, { merge: true }), 'exam block all', { details: `${examId} · ${uids.length}` });
   return uids.length;
 }
 /** Allow again: removed from the blocked list (the caller prepares their paper). */
 export const allowExam = (uid: string, examId: ExamId, blocked: string[]) =>
-  logged(setDoc(doc(db, 'bank', ACCESS_DOC), { kind: 'access', [examId]: blocked.filter((u) => u !== uid) }, { merge: true }), 'exam allow participant', { uid, details: examId });
+  logged(setDoc(doc(db, 'bank', bankDoc(ACCESS_DOC)), { kind: 'access', [examId]: blocked.filter((u) => u !== uid) }, { merge: true }), 'exam allow participant', { uid, details: examId });
 /** Questions and exercises the professor chose for an exam (bank/zz-pick, professor only). q: question ids, x: exercise ids (one per pool at most). */
 export const PICK_DOC = 'zz-pick';
 export interface ExamPick { q: string[]; x: string[] }
 export type ExamPicks = Partial<Record<ExamId, ExamPick>>;
 export const MAX_PICK = 50;
-export const useExamPicks = (enabled = true) => useOne<ExamPicks & { id: string }>(enabled ? `bank/${PICK_DOC}` : null);
+export const useExamPicks = (enabled = true) => useOne<ExamPicks & { id: string }>(enabled ? `bank/${bankDoc(PICK_DOC)}` : null);
 export const saveExamPick = (examId: ExamId, pick: ExamPick) =>
-  logged(setDoc(doc(db, 'bank', PICK_DOC), { kind: 'pick', [examId]: pick }, { merge: true }), 'exam questions chosen', { details: `${examId} · ${pick.q.length} questions · ${pick.x.join(', ') || 'random exercises'}` });
+  logged(setDoc(doc(db, 'bank', bankDoc(PICK_DOC)), { kind: 'pick', [examId]: pick }, { merge: true }), 'exam questions chosen', { details: `${examId} · ${pick.q.length} questions · ${pick.x.join(', ') || 'random exercises'}` });
 export const pickFor = (examId: ExamId, s?: ExamSettings, picks?: ExamPicks | null) => (s?.pick === 'chosen' && picks?.[examId]?.q.length ? picks[examId] : undefined);
 export const useBank = (enabled: boolean) => useBankAll(enabled).qcm;
 export const useExercises = (enabled: boolean) => useBankAll(enabled).ex;
 
-export const setExamCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', 'exam'), patch, { merge: true }), 'exam settings', { details: JSON.stringify(patch).slice(0, 300) });
+export const setExamCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', cfgId('exam')), patch, { merge: true }), 'exam settings', { details: JSON.stringify(patch).slice(0, 300) });
 
 const shuffle = <T,>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -204,7 +213,7 @@ export function drawPaper(bank: BankQ[], examId: ExamId, course: string, s?: Exa
   };
   let picked: BankQ[];
   if (chosen?.length) picked = bank.filter((q) => chosen.includes(q.id)).sort((a, b) => a.part - b.part || a.id.localeCompare(b.id));
-  else if (examId === 'diagnostic') picked = DIAGNOSTIC_IDS.map((id) => bank.find((q) => q.id === id)).filter((q): q is BankQ => !!q);
+  else if (examKind(examId) === 'diagnostic') picked = DIAGNOSTIC_IDS.map((id) => bank.find((q) => q.id === id)).filter((q): q is BankQ => !!q);
   else {
     const pool = bank.filter((q) => !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true));
     picked = perPartOf(course, s).flatMap((n, i) => shuffle(pool.filter((q) => q.part === i + 1)).slice(0, n).sort((a, b) => a.id.localeCompare(b.id)));
@@ -227,7 +236,7 @@ export function drawExercises(exs: ExBank[], s?: ExamSettings, chosen?: string[]
 }
 /** Exercises and points to add to a final paper, when the settings ask for them. */
 const exPart = (examId: ExamId, exs: ExBank[] | undefined, s?: ExamSettings, chosen?: string[]) =>
-  examId === 'final' && s?.exercises && exs?.length ? { exercises: drawExercises(exs, s, chosen), points: pointsOf(s) } : {};
+  isFinal(examId) && s?.exercises && exs?.length ? { exercises: drawExercises(exs, s, chosen), points: pointsOf(s) } : {};
 /** One paper's content: chosen questions/exercises when given, otherwise a random draw. */
 const paperBody = (bank: BankQ[], examId: ExamId, course: string, s?: ExamSettings, exs?: ExBank[], pick?: ExamPick) =>
   ({ questions: drawPaper(bank, examId, course, s, pick?.q), ...exPart(examId, exs, s, pick?.x), ...(pick ? { chosen: true } : {}) });
@@ -259,14 +268,15 @@ export async function rewritePapers(bank: BankQ[], uids: string[], examId: ExamI
 /** Papers for attempts 2 … maxAttempts of the final exam (drawn now, each different), so participants can retake by themselves. */
 export function missingRetakePapers(uids: string[], existing: Set<string>, s?: ExamSettings) {
   const out: { uid: string; n: number }[] = [];
-  for (const uid of uids) for (let n = 2; n <= maxAttemptsOf(s); n++) if (!existing.has(paperId(`${uid}__final`, n))) out.push({ uid, n });
+  for (const uid of uids) for (let n = 2; n <= maxAttemptsOf(s); n++) if (!existing.has(paperId(`${uid}__${xid('final')}`, n))) out.push({ uid, n });
   return out;
 }
 export async function prepareRetakePapers(bank: BankQ[], todo: { uid: string; n: number }[], course: string, s?: ExamSettings, exs?: ExBank[], picks?: ExamPicks | null) {
-  const pick = pickFor('final', s, picks);
+  const fx = xid('final');
+  const pick = pickFor(fx, s, picks);
   for (let i = 0; i < todo.length; i += 400) {
     const batch = writeBatch(db);
-    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__final`, n)), { uid, examId: 'final', attempt: n, ...paperBody(bank, 'final', course, s, exs, pick), minutes: minutesOf('final', course, s), createdAt: serverTimestamp() });
+    for (const { uid, n } of todo.slice(i, i + 400)) batch.set(doc(db, 'papers', paperId(`${uid}__${fx}`, n)), { uid, examId: fx, attempt: n, ...paperBody(bank, fx, course, s, exs, pick), minutes: minutesOf(fx, course, s), createdAt: serverTimestamp() });
     await batch.commit();
   }
   return todo.length;
@@ -283,7 +293,7 @@ export async function selfRetake(a: Attempt, r: Result) {
   batch.delete(doc(db, 'results', a.id));
   batch.set(doc(db, 'attempts', a.id), { uid: a.uid, examId: a.examId, answers: {}, status: 'started', startedAt: serverTimestamp(), updatedAt: serverTimestamp(), n: n + 1 });
   await batch.commit();
-  void notifyProf(a.uid, 'retake', { en: `started attempt ${n + 1} of the ${a.examId === 'final' ? 'final exam' : 'diagnostic'}`, fr: `a commencé la tentative ${n + 1} ${a.examId === 'final' ? 'de l’examen final' : 'du diagnostic'}` }, '/admin/exams');
+  void notifyProf(a.uid, 'retake', { en: `started attempt ${n + 1} of the ${isFinal(a.examId) ? 'final exam' : 'diagnostic'}`, fr: `a commencé la tentative ${n + 1} ${isFinal(a.examId) ? 'de l’examen final' : 'du diagnostic'}` }, '/admin/exams');
 }
 
 export const startAttempt = (uid: string, examId: ExamId) =>
@@ -306,7 +316,7 @@ export async function resetAttempt(id: string, by: string, attempt?: Attempt, re
   // Retake papers are drawn again too, so a new series never reuses questions already seen.
   for (let n = 2; n <= 5; n++) batch.delete(doc(db, 'papers', paperId(id, n)));
   await logged(batch.commit(), 'exam new attempt', { uid, details: examId });
-  void notify(uid, 'exam-reset', examId === 'final' ? { en: 'You can take the final exam again', fr: 'Vous pouvez repasser l’examen final' } : { en: 'You can take the diagnostic again', fr: 'Vous pouvez repasser le diagnostic' }, { to: '/exam' });
+  void notify(uid, 'exam-reset', isFinal(examId) ? { en: 'You can take the final exam again', fr: 'Vous pouvez repasser l’examen final' } : { en: 'You can take the diagnostic again', fr: 'Vous pouvez repasser le diagnostic' }, { to: '/exam' });
 }
 
 /** Marks every finished attempt (submitted, or time is up) against the bank. Results stay hidden until released. */
@@ -379,12 +389,12 @@ export async function markAll(bank: BankQ[], attempts: Attempt[], papers: Paper[
     if (!ended) continue;
     const { old, parts, ...r } = computeResult(bank, exs, p, a, pass, existing);
     // A result already released stays released when it is marked again; the participant sees the new mark.
-    if (old?.released && old.score !== r.score) void notify(a.uid, 'grade', { en: `Your ${examId === 'final' ? 'final exam' : 'diagnostic'} mark was updated: ${r.score}/20`, fr: `Votre note ${examId === 'final' ? 'de l’examen final' : 'du diagnostic'} a été mise à jour : ${r.score}/20` }, { to: '/results' });
+    if (old?.released && old.score !== r.score) void notify(a.uid, 'grade', { en: `Your ${isFinal(examId) ? 'final exam' : 'diagnostic'} mark was updated: ${r.score}/20`, fr: `Votre note ${isFinal(examId) ? 'de l’examen final' : 'du diagnostic'} a été mise à jour : ${r.score}/20` }, { to: '/results' });
     batch.set(doc(db, 'results', a.id), { ...r, examId, ...(parts ? { parts } : { parts: deleteField() }), released: (!!old?.released || release) && !r.pending, passed: !r.pending && Math.max(r.score, old?.comp?.score ?? 0) >= pass, markedAt: serverTimestamp() }, { merge: true });
     n++;
   }
   // A result with a written part waiting for review is never released automatically.
-  if (release && n) batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
+  if (release && n) batch.set(doc(db, 'config', cfgId('exam')), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
   if (n) await batch.commit();
   return n;
 }
@@ -404,7 +414,7 @@ export async function addTime(a: Attempt, p: Paper, delta: number, now = Date.no
 
 /** Pause: closes the exam (nobody can start or save) and notes the time, so resume can give the time back. */
 export const pauseExam = (examId: ExamId) =>
-  logged(setDoc(doc(db, 'config', 'exam'), { [examId]: { open: false, paused: true, pausedAt: serverTimestamp() } }, { merge: true }), 'exam paused', { details: examId });
+  logged(setDoc(doc(db, 'config', cfgId('exam')), { [examId]: { open: false, paused: true, pausedAt: serverTimestamp() } }, { merge: true }), 'exam paused', { details: examId });
 /** Resume: every attempt still running when the pause began gets the paused minutes back, then the exam opens again. */
 export async function resumeExam(examId: ExamId, st: ExamState | undefined, attempts: Attempt[], papers: Paper[], now = Date.now()) {
   const at = st?.pausedAt?.toMillis() ?? now;
@@ -417,7 +427,7 @@ export async function resumeExam(examId: ExamId, st: ExamState | undefined, atte
     batch.update(doc(db, 'papers', p.id), { minutes: Math.min(600, p.minutes + add), pausedMin: (p.pausedMin ?? 0) + add });
     n++;
   }
-  batch.set(doc(db, 'config', 'exam'), { [examId]: { open: true, paused: deleteField(), pausedAt: deleteField() } }, { merge: true });
+  batch.set(doc(db, 'config', cfgId('exam')), { [examId]: { open: true, paused: deleteField(), pausedAt: deleteField() } }, { merge: true });
   await logged(batch.commit(), 'exam resumed', { details: `${examId} · ${add} min given back to ${n}` });
   return n;
 }
@@ -458,7 +468,7 @@ export async function releaseResults(examId: ExamId, ids: string[], released: bo
   const batch = writeBatch(db);
   ids.forEach((id) => batch.update(doc(db, 'results', id), { released }));
   // Tells open participant pages to look again for their result.
-  batch.set(doc(db, 'config', 'exam'), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
+  batch.set(doc(db, 'config', cfgId('exam')), { [examId]: { releasedAt: serverTimestamp() } }, { merge: true });
   if (ids.length) await logged(batch.commit(), released ? 'release exam results' : 'withdraw exam results', { details: `${examId} · ${ids.length} result(s)` });
 }
 
@@ -513,7 +523,7 @@ export async function autoRelease(examId: ExamId, st: ExamState, memberIds: stri
   const marked = await markAll(bank, toMark, papers, examId, course, st, true, Date.now(), exs);
   const unreleased = results.filter(mine).filter((r) => !r.released && !r.pending).map((r) => r.id);
   if (unreleased.length) await releaseResults(examId, unreleased, true);
-  await setDoc(doc(db, 'config', 'exam'), { [examId]: { resultsDone: st.resultsAt } }, { merge: true });
+  await setDoc(doc(db, 'config', cfgId('exam')), { [examId]: { resultsDone: st.resultsAt } }, { merge: true });
   await logged(Promise.resolve(), 'exam results date', { details: `${examId} · ${marked} marked · ${marked + unreleased.length} released` });
 }
 
@@ -522,10 +532,10 @@ export async function autoRelease(examId: ExamId, st: ExamState, memberIds: stri
 export interface CertCfg { enabled?: boolean; activitiesPct?: number; finalPassed?: boolean; minAttendance?: number | null; minActivityAvg?: number | null }
 export const CERT_DEFAULTS: Required<Pick<CertCfg, 'enabled' | 'activitiesPct' | 'finalPassed'>> = { enabled: true, activitiesPct: 100, finalPassed: true };
 export function useCertCfg(enabled = true) {
-  const c = useOne<CertCfg>(enabled ? 'config/certificate' : null);
+  const c = useOne<CertCfg>(enabled ? cfgPath('certificate') : null);
   return { ...CERT_DEFAULTS, ...(c ?? {}), loaded: c !== undefined };
 }
-export const setCertCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', 'certificate'), patch, { merge: true }), 'certificate settings', { details: JSON.stringify(patch).slice(0, 300) });
+export const setCertCfg = (patch: Record<string, unknown>) => logged(setDoc(doc(db, 'config', cfgId('certificate')), patch, { merge: true }), 'certificate settings', { details: JSON.stringify(patch).slice(0, 300) });
 
 export interface CertFacts { open: number; done: number; final?: Result | null; attendance?: number | null; activityAvg?: number | null }
 export interface CertReq { id: 'activities' | 'final' | 'attendance' | 'average'; ok: boolean | null; need: string; have: string; progress?: number }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, type Timestamp } from 'firebase/firestore';
 import { Archive, Check, KeyRound, Loader2, Pencil, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { courses, COURSE_SHORT } from '../../data/courses';
+import { courses, COURSE_SHORT, enrolledCourses } from '../../data/courses';
 import { deleteForever, updateMember, useDeletions } from '../../lib/data';
 import { auth, db, PROFESSOR_EMAIL } from '../../lib/firebase';
 import { useI18n } from '../../lib/i18n';
@@ -97,7 +97,7 @@ export function AdminRegistrations() {
             <div className="min-w-[12rem] flex-1">
               <div className="font-semibold">{r.name}{r.organisation && <span className="font-normal text-muted"> · {r.organisation}</span>}</div>
               <div className="text-sm text-muted">{r.email} · {pick({ en: 'registered', fr: 'inscrit le' })} {fmt(r.createdAt)}</div>
-              {r.status === 'approved' && <div className="mt-1 flex flex-wrap gap-1">{(r.courses?.length ? r.courses : courses.map((c) => c.id)).map((c) => <span key={c} className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{pick(COURSE_SHORT[c] ?? { en: c })}</span>)}</div>}
+              {r.status === 'approved' && <div className="mt-1 flex flex-wrap gap-1">{enrolledCourses(r.courses).map((c) => c.id).map((c) => <span key={c} className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{pick(COURSE_SHORT[c] ?? { en: c })}</span>)}</div>}
               {r.status === 'pending' && <CoursePicker value={chosen(r)} onChange={(v) => setPick2({ ...pick2, [r.id]: v })} />}
             </div>
             {busy === r.id ? <Loader2 size={18} className="animate-spin text-muted" /> : <div className="flex flex-wrap gap-2">
@@ -136,7 +136,7 @@ export function MemberEditor({ m, onDone }: { m: { id: string; name: string; org
   const { pick, lang } = useI18n();
   const [name, setName] = useState(m.name);
   const [org, setOrg] = useState(m.organisation ?? '');
-  const [cs, setCs] = useState<string[]>(m.courses?.length ? m.courses : courses.map((c) => c.id));
+  const [cs, setCs] = useState<string[]>(enrolledCourses(m.courses).map((c) => c.id));
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const err = (e: unknown) => setMsg({ ok: false, t: authMessage((e as { code?: string }).code ?? String(e), lang) });
   const save = async () => {

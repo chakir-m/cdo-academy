@@ -1,3 +1,4 @@
+import { courseNow } from '../lib/space';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -237,7 +238,7 @@ function Conversation({ c, me, title, people, nameOf, muted, mutedMap, compact, 
         <button onClick={onBack} className={cx('rounded-lg p-1.5 hover:bg-raised', !compact && 'md:hidden')} aria-label={pick({ en: 'Back to chats', fr: 'Retour aux discussions' })}><ArrowLeft size={18} /></button>
         <ChatAvatar c={c} label={title} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 font-semibold"><span className="truncate">{title}</span>{c.aid && <Link to={`/course/cdo-5day/activity/${c.aid}`} className="shrink-0 rounded bg-raised px-1.5 font-mono text-[11px] text-accent">{c.aid}</Link>}</div>
+          <div className="flex items-center gap-1.5 font-semibold"><span className="truncate">{title}</span>{c.aid && <Link to={`/course/${courseNow()}/activity/${c.aid}`} className="shrink-0 rounded bg-raised px-1.5 font-mono text-[11px] text-accent">{c.aid}</Link>}</div>
           {typingLine ? <div className="text-xs font-medium text-ok" data-typing>{typingLine}</div>
             : <div className="flex items-start gap-1 text-xs text-muted" data-visibility><Eye size={12} className="mt-0.5 shrink-0" aria-hidden /><span className={cx(compact && 'line-clamp-1')}>{who}</span></div>}
         </div>

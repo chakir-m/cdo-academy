@@ -6,6 +6,7 @@ import { p4Content } from './content/p4';
 import { p5Content } from './content/p5';
 import { p6Content } from './content/p6';
 import { p7Content } from './content/p7';
+import { fundCourse } from './fund';
 
 // Sources: P0_5Day_Program_Outline, P0_Executive_Certificate_Outline, the P1–P7 decks,
 // and the UM6P syllabus (prerequisites).
@@ -74,9 +75,10 @@ export const courses: Course[] = [
     ],
     exam: { questions: 20, minutes: 30, passMark: 10 },
   },
+  fundCourse,
 ];
 
-export const modules: Module[] = [
+export const cdoModules: Module[] = [
   {
     id: 'P1', number: 1, slides: 61,
     title: { en: 'Cyber Security Foundations & MITRE ATT&CK', fr: 'Fondamentaux de la cybersécurité et MITRE ATT&CK' },
@@ -179,10 +181,15 @@ export const modules: Module[] = [
   },
 ];
 
+/** The Parts (modules) of the course space in use (see lib/space.ts). Filled in place when the course changes. */
+export const modules: Module[] = [...cdoModules];
+
 export const courseById = (id: string) => courses.find((c) => c.id === id);
-/** Courses a participant is enrolled in (users/{uid}.courses). No list means every course (accounts approved before enrolment existed). */
-export const enrolledCourses = (ids?: string[] | null) => (ids && ids.length ? courses.filter((c) => ids.includes(c.id)) : courses);
+/** Course space: CDO 5-day and 3-day executive share the 'cdo' space (same activities, settings and records). Every other course is its own space. */
+export const spaceOf = (courseId: string) => (courseId === 'cdo-5day' || courseId === 'cdo-exec' ? 'cdo' : courseId);
+/** Courses a participant is enrolled in (users/{uid}.courses). No list means the CDO courses (accounts approved before enrolment existed). */
+export const enrolledCourses = (ids?: string[] | null) => (ids && ids.length ? courses.filter((c) => ids.includes(c.id)) : courses.filter((c) => spaceOf(c.id) === 'cdo'));
 /** Activity ids scheduled in the given courses. */
 export const courseActivityIds = (cs: { schedule: { activityIds: string[] }[] }[]) => new Set(cs.flatMap((c) => c.schedule.flatMap((d) => d.activityIds)));
-export const COURSE_SHORT: Record<string, { en: string; fr: string }> = { 'cdo-5day': { en: '5-day program', fr: 'Programme 5 jours' }, 'cdo-exec': { en: '3-day executive certificate', fr: 'Certificat exécutif 3 jours' } };
+export const COURSE_SHORT: Record<string, { en: string; fr: string }> = { 'cdo-5day': { en: '5-day program', fr: 'Programme 5 jours' }, 'cdo-exec': { en: '3-day executive certificate', fr: 'Certificat exécutif 3 jours' }, fund: { en: 'Cybersecurity Fundamentals (2 days)', fr: 'Fondamentaux de la cybersécurité (2 jours)' } };
 export const moduleById = (id: string) => modules.find((m) => m.id === id);

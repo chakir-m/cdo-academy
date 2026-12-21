@@ -1,3 +1,4 @@
+import { bare, cfgPath, courseNow, examKind, examsOf, ownSpace, tag, xid } from '../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, Timestamp, addDoc } from 'firebase/firestore';
@@ -24,7 +25,7 @@ function useColl<T>(name: string, enabled: boolean) {
   const [v, setV] = useState<T[]>([]);
   useEffect(() => {
     if (!enabled || DEMO) { setV([]); return; }
-    return onSnapshot(collection(db, name), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T)), () => setV([]));
+    return onSnapshot(collection(db, name), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T).filter((x) => ownSpace(x as { space?: string }))), () => setV([]));
   }, [name, enabled]);
   return v;
 }
@@ -134,7 +135,7 @@ export function AdminAnnouncements() {
   const post = () => {
     if (!title.trim() || !body.trim()) return;
     const data = { title: title.trim().slice(0, 200), body: body.trim().slice(0, 5000), pinned, by: userName };
-    const p: Promise<unknown> = edit ? setDoc(doc(db, 'announcements', edit), { ...data, updatedAt: serverTimestamp() }, { merge: true }) : addDoc(collection(db, 'announcements'), { ...data, at: serverTimestamp() });
+    const p: Promise<unknown> = edit ? setDoc(doc(db, 'announcements', edit), { ...data, updatedAt: serverTimestamp() }, { merge: true }) : addDoc(collection(db, 'announcements'), { ...data, ...tag(), at: serverTimestamp() });
     run(logged(p, edit ? 'edit announcement' : 'post announcement', { details: data.title }).then(() => { setTitle(''); setBody(''); setPinned(false); setEdit(null); }), edit ? { en: 'Announcement updated', fr: 'Annonce mise à jour' } : { en: 'Announcement posted', fr: 'Annonce publiée' });
   };
   const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm';
@@ -178,22 +179,22 @@ export function useCalendarItems(): Item[] {
   const { role, schedule, statuses, hiddenMenus, myActIds } = useSession();
   const live = role !== null;
   const events = useEvents(live);
-  const exam = useOne<ExamCfg>(live && !DEMO ? 'config/exam' : null);
+  const exam = useOne<ExamCfg>(live && !DEMO ? cfgPath('exam') : null);
   return useMemo(() => {
     const out: Item[] = [];
     for (const a of activities) {
       const s = schedule[a.id];
       if (!s) continue;
       if (role === 'participant' && (!myActIds.has(a.id) || (statuses[a.id] === 'locked' && !s.from))) continue;
-      const to = `/course/cdo-5day/activity/${a.id}`;
-      if (s.from) out.push({ ms: s.from.toMillis(), title: `${a.id} · ${pick(a.title)}`, kind: 'opens', to });
-      if (s.until) out.push({ ms: s.until.toMillis(), title: `${a.id} · ${pick(a.title)}`, kind: 'deadline', to });
+      const to = `/course/${courseNow()}/activity/${a.id}`;
+      if (s.from) out.push({ ms: s.from.toMillis(), title: `${bare(a.id)} · ${pick(a.title)}`, kind: 'opens', to });
+      if (s.until) out.push({ ms: s.until.toMillis(), title: `${bare(a.id)} · ${pick(a.title)}`, kind: 'deadline', to });
     }
     const names: Record<string, L10n> = { diagnostic: { en: 'Diagnostic test', fr: 'Test diagnostique' }, final: { en: 'Final exam', fr: 'Examen final' } };
-    for (const e of ['diagnostic', 'final'] as const) {
+    for (const e of examsOf()) {
       if (role === 'participant' && hiddenMenus.exam) break;
       const c = exam?.[e];
-      if (e === 'diagnostic' && c?.enabled === false) continue;
+      if (examKind(e) === 'diagnostic' && c?.enabled === false) continue;
       if (c?.opensAt) out.push({ ms: c.opensAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'opens', fr: 'ouverture' })}`, kind: 'exam', to: '/exam' });
       if (c?.closesAt) out.push({ ms: c.closesAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'last start', fr: 'dernier départ' })}`, kind: 'deadline', to: '/exam' });
       if (c?.resultsAt) out.push({ ms: c.resultsAt.toMillis(), title: `${pick(names[e])} · ${pick({ en: 'results', fr: 'résultats' })}`, kind: 'exam', to: role === 'participant' && hiddenMenus.results ? undefined : '/results' });
@@ -266,7 +267,7 @@ export function AdminCalendar() {
   const [msg, setMsg] = useState('');
   const run = (p: Promise<unknown>, ok: L10n) => { setMsg('…'); p.then(() => setMsg(pick(ok)), (e) => setMsg(String(e.code ?? e))); };
   const add = () => { if (!title.trim() || !date) return;
-    run(logged(addDoc(collection(db, 'events'), { title: title.trim().slice(0, 200), date: Timestamp.fromDate(new Date(date)), kind, note: note.trim().slice(0, 500), updatedAt: serverTimestamp() }), 'add calendar event', { details: `${title} · ${date}` }).then(() => { setTitle(''); setNote(''); }), { en: 'Event added', fr: 'Événement ajouté' }); };
+    run(logged(addDoc(collection(db, 'events'), { ...tag(), title: title.trim().slice(0, 200), date: Timestamp.fromDate(new Date(date)), kind, note: note.trim().slice(0, 500), updatedAt: serverTimestamp() }), 'add calendar event', { details: `${title} · ${date}` }).then(() => { setTitle(''); setNote(''); }), { en: 'Event added', fr: 'Événement ajouté' }); };
   const field = 'rounded-lg border border-line bg-bg px-3 py-2 text-sm';
   return (
     <>
@@ -300,14 +301,14 @@ export function useBadges(): Badge[] {
   const live = role === 'participant' && !!uid && !DEMO;
   const inCourse = activities.filter((a) => myActIds.has(a.id));
   const attempts = useMine<Attempt>('attempts', live ? uid : null, false);
-  const final = useOne<Result>(live ? `results/${uid}__final` : null);
+  const final = useOne<Result>(live ? `results/${uid}__${xid('final')}` : null);
   const certs = useMine<Certificate>('certificates', live ? uid : null, false);
   const survey = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live);
   const done = (id: string) => DONE.includes(statuses[id]);
   const mine = grades.filter((g) => g.released && g.uid === uid);
   const all: Badge[] = [
     { id: 'first', l: { en: 'First step', fr: 'Premier pas' }, how: { en: 'Submit your first activity', fr: 'Rendre votre première activité' }, Icon: Rocket, tone: 'from-sky-500 to-indigo-500', got: inCourse.some((a) => done(a.id)) },
-    { id: 'diag', l: { en: 'Starting point', fr: 'Point de départ' }, how: { en: 'Take the diagnostic test', fr: 'Passer le test diagnostique' }, Icon: Flag, tone: 'from-teal-500 to-emerald-500', got: attempts.some((a) => a.examId === 'diagnostic') },
+    { id: 'diag', l: { en: 'Starting point', fr: 'Point de départ' }, how: { en: 'Take the diagnostic test', fr: 'Passer le test diagnostique' }, Icon: Flag, tone: 'from-teal-500 to-emerald-500', got: attempts.some((a) => examKind(a.examId) === 'diagnostic') },
     ...modules.flatMap((m, i) => !activitiesOf(m.id).some((a) => myActIds.has(a.id)) ? [] : [{ id: m.id, l: { en: `Part ${i + 1} complete`, fr: `Partie ${i + 1} terminée` }, how: { en: `Submit every activity of ${m.title.en}`, fr: `Rendre toutes les activités de ${m.title.fr ?? m.title.en}` }, Icon: BadgeCheck, tone: 'from-orange-500 to-rose-500', got: activitiesOf(m.id).some((a) => myActIds.has(a.id)) && activitiesOf(m.id).filter((a) => myActIds.has(a.id)).every((a) => done(a.id)) }]),
     { id: 'all', l: { en: 'Full course', fr: 'Parcours complet' }, how: { en: 'Submit every activity of the course', fr: 'Rendre toutes les activités du cours' }, Icon: ClipboardCheck, tone: 'from-violet-500 to-fuchsia-500', got: inCourse.length > 0 && inCourse.every((a) => done(a.id)) },
     { id: 'top', l: { en: 'High flyer', fr: 'Excellence' }, how: { en: 'Get 16/20 or more on an activity', fr: 'Obtenir 16/20 ou plus à une activité' }, Icon: Star, tone: 'from-amber-400 to-orange-500', got: mine.some((g) => g.grade >= 16) },

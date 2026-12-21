@@ -1,10 +1,11 @@
+import { bare, cfgPath, courseNow, xid } from '../lib/space';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ChevronDown, LayoutList, ListCollapse, Rows3, ArrowRight, BookOpen, CalendarCheck, CalendarDays, CalendarRange, FlaskConical, Layers, ListOrdered, Presentation, Wrench } from 'lucide-react';
 import { useViewPref } from '../lib/viewPref';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { AnnouncementsBanner, BadgesCard } from './Community';
-import { canStart, useOne, type Attempt, type ExamCfg } from '../lib/exam';
+import { canStart, useOne, type Attempt, type ExamCfg, finalOf, diagOf } from '../lib/exam';
 import { courseActivityIds, moduleById, modules } from '../data/courses';
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
@@ -19,7 +20,7 @@ import { useSurveyOpen } from './Survey';
 import { useDoc } from '../lib/data';
 import { moduleProgress, overallProgress } from '../lib/progress';
 
-export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; courseId?: string; day?: L10n }) {
+export function ActivityRow({ a, courseId = courseNow(), day }: { a: Activity; courseId?: string; day?: L10n }) {
   const { pick, t } = useI18n();
   const { statuses, role, schedule } = useSession();
   const { lang } = useI18n();
@@ -39,7 +40,7 @@ export function ActivityRow({ a, courseId = 'cdo-5day', day }: { a: Activity; co
       <span className={cx('grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(a.moduleId).grad)}><Icon size={20} aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span className="font-mono font-semibold">{a.id}</span><span>·</span><span>{t(`k_${a.kind}` as never)}</span><span>·</span><span>{pick(a.time)}</span>{day && <><span>·</span><span className="inline-flex items-center gap-1"><CalendarDays size={12} aria-hidden />{pick(day)}</span></>}
+          <span className="font-mono font-semibold">{bare(a.id)}</span><span>·</span><span>{t(`k_${a.kind}` as never)}</span><span>·</span><span>{pick(a.time)}</span>{day && <><span>·</span><span className="inline-flex items-center gap-1"><CalendarDays size={12} aria-hidden />{pick(day)}</span></>}
         </div>
         <div className="mt-0.5 font-semibold leading-snug">{pick(a.title)}</div>
         <div className="mt-1 line-clamp-2 text-sm text-muted">{pick(a.summary)}</div>
@@ -74,11 +75,11 @@ export function Dashboard() {
   const next = myActs.find((a) => statuses[a.id] === 'in-progress') ?? myActs.find((a) => statuses[a.id] === 'available');
   const pending = myActs.filter((a) => ['submitted', 'under-evaluation'].includes(statuses[a.id]));
   const released = myActs.filter((a) => statuses[a.id] === 'corrected');
-  const examCfg = useOne<ExamCfg & { id: string }>(DEMO ? null : 'config/exam');
-  const examOpenNow = canStart(examCfg?.final) || canStart(examCfg?.diagnostic);
+  const examCfg = useOne<ExamCfg & { id: string }>(DEMO ? null : cfgPath('exam'));
+  const examOpenNow = canStart(finalOf(examCfg)) || canStart(diagOf(examCfg));
   // "Your next step": an open exam not started yet comes first, then the activity to continue, then the next one to start.
-  const finalAtt = useOne<Attempt>(!DEMO && uid && role === 'participant' && !hiddenMenus.exam && canStart(examCfg?.final) ? `attempts/${uid}__final` : null);
-  const examStep = !hiddenMenus.exam && canStart(examCfg?.final) && finalAtt === null;
+  const finalAtt = useOne<Attempt>(!DEMO && uid && role === 'participant' && !hiddenMenus.exam && canStart(finalOf(examCfg)) ? `attempts/${uid}__${xid('final')}` : null);
+  const examStep = !hiddenMenus.exam && canStart(finalOf(examCfg)) && finalAtt === null;
   const toDo = myActs.filter((a) => ['in-progress', 'available'].includes(statuses[a.id])).length;
   const upcoming = myActs.filter((a) => statuses[a.id] === 'locked').slice(0, 3);
   const myMods = modules.filter((m) => myActs.some((a) => a.moduleId === m.id));
@@ -127,7 +128,7 @@ export function Dashboard() {
               <div className="mt-1 text-xl font-semibold">{pick(next.title)}</div>
               <p className="mt-1 text-sm text-muted">{pick(next.summary)}</p>
             </div>
-            <div className="flex items-center gap-3"><StatusChip status={statuses[next.id]} /><ButtonLink to={`/course/cdo-5day/activity/${next.id}`}>{t('continueBtn')} <ArrowRight size={16} /></ButtonLink></div>
+            <div className="flex items-center gap-3"><StatusChip status={statuses[next.id]} /><ButtonLink to={`/course/${courseNow()}/activity/${next.id}`}>{t('continueBtn')} <ArrowRight size={16} /></ButtonLink></div>
           </div>
         </Card>
       )}
@@ -140,7 +141,7 @@ export function Dashboard() {
         <Card className="p-5 md:col-span-2">
           <div className="mb-4 font-semibold">{t('progressByModule')}</div>
           <div className="space-y-3">{myMods.map((m) => (
-            <Link key={m.id} to={`/course/cdo-5day/module/${m.id}`} className="grid grid-cols-[2rem_1fr] items-center gap-3 rounded-lg hover:bg-raised/60 sm:grid-cols-[2rem_14rem_1fr]">
+            <Link key={m.id} to={`/course/${courseNow()}/module/${m.id}`} className="grid grid-cols-[2rem_1fr] items-center gap-3 rounded-lg hover:bg-raised/60 sm:grid-cols-[2rem_14rem_1fr]">
               <PartTile id={m.id} size="sm" />
               <span className="hidden truncate text-sm sm:block">{pick(m.title)}</span>
               <ProgressBar value={moduleProgress(m.id, statuses, myActIds)} label={pick(m.title)} />
@@ -164,8 +165,8 @@ function MiniList({ title, items, icon, tone }: { title: string; items: Activity
       <div className="mb-3 flex items-center gap-3"><span className={cx('grid h-8 w-8 place-items-center rounded-lg', tone)}>{icon}</span><span className="flex-1 font-semibold">{title}</span><span className="rounded-full bg-raised px-2.5 text-sm font-semibold tabular-nums">{items.length}</span></div>
       {items.length ? <ul className="space-y-2">{items.map((a) => (
         <li key={a.id}>{statuses[a.id] === 'locked' && role === 'participant'
-          ? <span aria-disabled="true" title={t('locked')} className="flex min-w-0 cursor-not-allowed gap-2 text-sm text-muted opacity-60"><span className="shrink-0 whitespace-nowrap font-mono font-semibold">{a.id}</span><span className="truncate">{pick(a.title)}</span></span>
-          : <Link to={`/course/cdo-5day/activity/${a.id}`} className="flex min-w-0 gap-2 text-sm hover:text-accent"><span className="shrink-0 whitespace-nowrap font-mono font-semibold text-muted">{a.id}</span><span className="truncate">{pick(a.title)}</span></Link>}</li>))}</ul>
+          ? <span aria-disabled="true" title={t('locked')} className="flex min-w-0 cursor-not-allowed gap-2 text-sm text-muted opacity-60"><span className="shrink-0 whitespace-nowrap font-mono font-semibold">{bare(a.id)}</span><span className="truncate">{pick(a.title)}</span></span>
+          : <Link to={`/course/${courseNow()}/activity/${a.id}`} className="flex min-w-0 gap-2 text-sm hover:text-accent"><span className="shrink-0 whitespace-nowrap font-mono font-semibold text-muted">{bare(a.id)}</span><span className="truncate">{pick(a.title)}</span></Link>}</li>))}</ul>
         : <div className="text-sm text-muted">{t('noneYet')}</div>}
     </Card>
   );
@@ -185,14 +186,14 @@ export function Courses() {
             <div className={cx('relative h-32 overflow-hidden bg-gradient-to-br', c.id === 'cdo-5day' ? 'from-orange-500 via-red-600 to-rose-800' : 'from-stone-800 via-stone-700 to-orange-600')}>
               <div className="grid-pattern absolute inset-0" />
               <span className="absolute left-5 top-5 rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold text-white backdrop-blur">{c.code}</span>
-              <span className="absolute -bottom-6 right-4 text-[88px] font-bold leading-none text-white/20">{c.schedule.length}{t('daysShort')}</span>
+              <span className="absolute -bottom-6 right-4 text-[88px] font-bold leading-none text-white/20">{c.days ?? c.schedule.length}{t('daysShort')}</span>
             </div>
             <div className="flex flex-1 flex-col p-5">
             <h2 className="text-xl font-semibold leading-snug">{pick(c.title)}</h2>
             <p className="mt-1 text-sm text-muted">{pick(c.tagline)}</p>
             <div className="mt-4 flex flex-wrap gap-4 text-sm text-muted">
               <span className="flex items-center gap-1.5"><Layers size={16} /> {c.moduleIds.length} {t('statModules')}</span>
-              <span className="flex items-center gap-1.5"><CalendarDays size={16} /> {c.schedule.length} {t('statSessions')}</span>
+              <span className="flex items-center gap-1.5"><CalendarDays size={16} /> {c.days ?? c.schedule.length} {t('statSessions')}</span>
               <span className="flex items-center gap-1.5"><FlaskConical size={16} /> {labs} {t('statLabs')}</span>
             </div>
             <div className="mt-4"><ProgressBar value={overallProgress(statuses, new Set([...courseActivityIds([c])].filter((x) => myActIds.has(x))))} /></div>
@@ -221,7 +222,7 @@ export function CoursePage() {
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{pick(c.title)}</h1>
         <p className="mt-2 max-w-xl text-white/85">{pick(c.tagline)}</p>
         <div className="mt-6 flex flex-wrap gap-2 sm:max-w-xl">
-          {[[c.moduleIds.length, t('statModules')], [c.schedule.length, t('statSessions')], [n(['lab']), t('statLabs')], [n(['exercise', 'usecase', 'workshop']), t('statExercises')]].map(([v, l]) => (
+          {[[c.moduleIds.length, t('statModules')], [c.days ?? c.schedule.length, t('statSessions')], [n(['lab']), t('statLabs')], [n(['exercise', 'usecase', 'workshop']), t('statExercises')]].map(([v, l]) => (
             <div key={String(l)} className="rounded-2xl bg-white/15 px-4 py-2 backdrop-blur"><span className="text-2xl font-semibold tabular-nums">{v}</span> <span className="text-sm text-white/85">{l}</span></div>))}
         </div>
         <div className="mt-6"><ButtonLink to={`/course/${c.id}/programme`} variant="secondary" className="border-white/0 bg-white text-slate-900 hover:bg-white/90"><CalendarDays size={16} /> {t('programme')}</ButtonLink></div>
@@ -332,7 +333,7 @@ export function ModulePage() {
     <>
       <Link to={`/course/${courseId}`} className="mb-3 inline-block text-sm text-muted hover:text-accent">← {t('backToCourse')}</Link>
       <Hero tone={m.id}>
-        <div className="flex items-center gap-3"><span className="rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold backdrop-blur">{t('part')} {m.number}</span><span className="flex items-center gap-1 text-sm text-white/85"><Presentation size={14} />{t('slides', { n: m.slides })}</span></div>
+        <div className="flex items-center gap-3"><span className="rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold backdrop-blur">{/^M\d/.test(m.id) ? 'Module' : t('part')} {m.number}</span><span className="flex items-center gap-1 text-sm text-white/85"><Presentation size={14} />{t('slides', { n: m.slides })}</span></div>
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{pick(m.title)}</h1>
         <p className="mt-2 max-w-xl text-white/90">{pick(m.summary)}</p>
       </Hero>

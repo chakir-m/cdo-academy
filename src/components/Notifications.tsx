@@ -1,3 +1,4 @@
+import { bare, cfgPath, courseNow, examsOf, isFinal } from '../lib/space';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
@@ -7,7 +8,7 @@ import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { canStart, useMine, useOne, type Attempt, type Certificate, type ExamCfg, type Result } from '../lib/exam';
 import { gradeIsCurrent, savePrefs, useDoc, useNotices, usePrefs, type NoticeDoc } from '../lib/data';
-import { activities } from '../data/activities';
+import { activities, activityById } from '../data/activities';
 import type { L10n } from '../data/types';
 import { useAnnouncements, useCalendarItems } from '../pages/Community';
 import { useAnswers } from '../pages/Survey';
@@ -101,8 +102,8 @@ function useParticipantNotices(live: boolean): Notice[] {
   const stored = useNotices(live ? uid : null, live ? 'participant' : null);
   const ann = useAnnouncements(live && !h.announcements);
   const soon = useSoon(live && !h.calendar);
-  const exam = useOne<ExamCfg>(live ? 'config/exam' : null);
-  const survey = useDoc<{ open?: boolean; openedAt?: Timestamp }>('config/survey', live && !h.survey);
+  const exam = useOne<ExamCfg>(live ? cfgPath('exam') : null);
+  const survey = useDoc<{ open?: boolean; openedAt?: Timestamp }>(cfgPath('survey'), live && !h.survey);
   const mySurvey = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live && !h.survey && !!survey?.open);
   const results = useMine<Result>('results', live && !h.exam && !h.results ? uid : null, false);
   const attempts = useMine<Attempt>('attempts', live && !h.exam ? uid : null, false);
@@ -126,12 +127,12 @@ function useParticipantNotices(live: boolean): Notice[] {
     // Corrections released on a date.
     for (const a of activities.filter((x) => x.hasKey && myActIds.has(x.id) && release.rule?.[x.id] === 'date')) {
       const at = ms(release.date?.[a.id]);
-      if (at && at <= now) out.push({ id: `rel-${a.id}-${at}`, ms: at, kind: 'correction', title: { en: `The correction of ${a.id} is available`, fr: `La correction de ${a.id} est disponible` }, body: a.title, to: `/course/cdo-5day/activity/${a.id}` });
+      if (at && at <= now) out.push({ id: `rel-${a.id}-${at}`, ms: at, kind: 'correction', title: { en: `The correction of ${bare(a.id)} is available`, fr: `La correction de ${bare(a.id)} est disponible` }, body: a.title, to: `/course/${courseNow()}/activity/${a.id}` });
     }
-    for (const g of grades.filter((x) => x.released && !((storedGrades.get(x.activityId) ?? 0) >= ms(x.gradedAt)))) out.push({ id: `grade-${g.id}-${ms(g.gradedAt)}`, ms: ms(g.gradedAt), kind: 'grade', title: { en: `Your grade for ${g.activityId} is out`, fr: `Votre note pour ${g.activityId} est disponible` }, body: actTitle(g.activityId), to: `/course/cdo-5day/activity/${g.activityId}` });
+    for (const g of grades.filter((x) => x.released && !((storedGrades.get(x.activityId) ?? 0) >= ms(x.gradedAt)))) out.push({ id: `grade-${g.id}-${ms(g.gradedAt)}`, ms: ms(g.gradedAt), kind: 'grade', title: { en: `Your grade for ${bare(g.activityId)} is out`, fr: `Votre note pour ${bare(g.activityId)} est disponible` }, body: actTitle(g.activityId), to: `/course/${courseNow()}/activity/${g.activityId}` });
     if (!h.activities) for (const a of activities.filter((x) => myActIds.has(x.id))) {
       const from = ms(schedule[a.id]?.from);
-      if (from && from <= now && statuses[a.id] !== 'locked') out.push({ id: `open-${a.id}-${from}`, ms: from, kind: 'opens', title: { en: `${a.id} is open`, fr: `${a.id} est ouverte` }, body: a.title, to: `/course/cdo-5day/activity/${a.id}` });
+      if (from && from <= now && statuses[a.id] !== 'locked') out.push({ id: `open-${a.id}-${from}`, ms: from, kind: 'opens', title: { en: `${bare(a.id)} is open`, fr: `${bare(a.id)} est ouverte` }, body: a.title, to: `/course/${courseNow()}/activity/${a.id}` });
     }
     // Daily reminder: open activities not submitted yet (not started or in progress). A new one each day, so it shows as unread once a day.
     if (!h.activities) {
@@ -145,19 +146,19 @@ function useParticipantNotices(live: boolean): Notice[] {
         out.push({ id: `todo-${day.getTime()}`, ms: day.getTime(), kind: 'reminder', daily: true,
           title: todo.length === 1 ? { en: `Reminder: ${todo[0].id} is not submitted yet`, fr: `Rappel : ${todo[0].id} n’est pas encore rendue` } : { en: `Reminder: ${todo.length} activities are not submitted yet`, fr: `Rappel : ${todo.length} activités ne sont pas encore rendues` },
           body: { en: bits.map((b) => b.en).join(' · '), fr: bits.map((b) => b.fr).join(' · ') },
-          to: todo.length === 1 ? `/course/cdo-5day/activity/${todo[0].id}` : '/activities' });
+          to: todo.length === 1 ? `/course/${courseNow()}/activity/${todo[0].id}` : '/activities' });
       }
     }
-    if (!h.exam) for (const e of ['diagnostic', 'final'] as const) {
+    if (!h.exam) for (const e of examsOf()) {
       const c = exam?.[e];
-      const name: L10n = e === 'final' ? { en: 'The final exam', fr: 'L’examen final' } : { en: 'The diagnostic test', fr: 'Le test diagnostique' };
+      const name: L10n = isFinal(e) ? { en: 'The final exam', fr: 'L’examen final' } : { en: 'The diagnostic test', fr: 'Le test diagnostique' };
       const started = attempts.some((x) => x.examId === e);
       const since = Math.max(ms(c?.opensAt) <= now ? ms(c?.opensAt) : 0, ms(c?.openedAt));
       if (canStart(c, now) && !started) out.push({ id: `exam-${e}-${since}`, ms: since || now, kind: 'exam', title: { en: `${name.en} is open`, fr: `${name.fr} est ouvert` }, to: '/exam' });
     }
     for (const r of results.filter((x) => x.released)) {
       const e = r.examId;
-      out.push({ id: `res-${r.id}-${r.n ?? 1}`, ms: ms(exam?.[e]?.releasedAt), kind: 'results', title: e === 'final' ? { en: 'Your final exam result is out', fr: 'Votre résultat à l’examen final est disponible' } : { en: 'Your diagnostic result is out', fr: 'Votre résultat au diagnostic est disponible' }, to: '/results' });
+      out.push({ id: `res-${r.id}-${r.n ?? 1}`, ms: ms(exam?.[e]?.releasedAt), kind: 'results', title: isFinal(e) ? { en: 'Your final exam result is out', fr: 'Votre résultat à l’examen final est disponible' } : { en: 'Your diagnostic result is out', fr: 'Votre résultat au diagnostic est disponible' }, to: '/results' });
     }
     if (survey?.open && mySurvey && !mySurvey.submittedAt) out.push({ id: `survey-${ms(survey.openedAt)}`, ms: ms(survey.openedAt), kind: 'survey', title: { en: 'The course feedback survey is open', fr: 'Le questionnaire d’évaluation est ouvert' }, body: { en: 'About 3 minutes, anonymous.', fr: 'Environ 3 minutes, anonyme.' }, to: '/survey' });
     for (const c of certs) out.push({ id: `cert-${c.id}`, ms: ms(c.issuedAt), kind: 'certificate', title: { en: 'Your certificate is ready', fr: 'Votre certificat est prêt' }, to: '/certificate' });
@@ -187,14 +188,14 @@ function useProfessorNotices(live: boolean): Notice[] {
     for (const p of pending) out.push({ id: `reg-${p.id}`, ms: ms(p.createdAt), kind: 'registration', title: { en: `New registration: ${p.name}`, fr: `Nouvelle inscription : ${p.name}` }, body: { en: `${p.organisation ? `${p.organisation} · ` : ''}waiting for your approval`, fr: `${p.organisation ? `${p.organisation} · ` : ''}en attente de votre validation` }, to: '/admin/registrations' });
     // Submitted work with no grade yet for that attempt.
     for (const s of submissions.filter((x) => x.status === 'submitted')) {
-      if (!members.some((m) => m.id === s.uid)) continue;
+      if (!members.some((m) => m.id === s.uid) || activityById(s.activityId)?.lab) continue;
       const g = grades.find((x) => x.id === s.id);
       if (gradeIsCurrent(g, s)) continue;
       out.push({ id: `sub-${s.id}-${s.attempt ?? 1}-${ms(s.submittedAt)}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: `/admin/grading?s=${encodeURIComponent(s.id)}` });
     }
     for (const a of attempts.filter((x) => x.status === 'submitted' && !results.some((r) => r.id === x.id))) {
       if (!members.some((m) => m.id === a.uid)) continue;
-      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${a.examId === 'final' ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${a.examId === 'final' ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: `/admin/exams?tab=mark&a=${encodeURIComponent(a.id)}` });
+      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${isFinal(a.examId) ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${isFinal(a.examId) ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: `/admin/exams?tab=mark&a=${encodeURIComponent(a.id)}` });
     }
     for (const r of results.filter((x) => x.pending && members.some((m) => m.id === x.uid))) {
       const at = attempts.find((x) => x.id === r.id);

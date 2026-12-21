@@ -1,3 +1,4 @@
+import { bare, inSpace, rid } from '../../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { collection, deleteField, doc, onSnapshot, serverTimestamp, setDoc, type Timestamp } from 'firebase/firestore';
@@ -34,15 +35,15 @@ export function useAttendance(enabled: boolean): Session[] {
   const [v, setV] = useState<Session[]>([]);
   useEffect(() => {
     if (!enabled) { setV([]); return; }
-    return onSnapshot(collection(db, 'attendance'), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Session, 'id'>) })).sort((a, b) => a.id.localeCompare(b.id))), () => setV([]));
+    return onSnapshot(collection(db, 'attendance'), (s) => setV(s.docs.filter((d) => inSpace(d.id)).map((d) => ({ id: bare(d.id), ...(d.data() as Omit<Session, 'id'>) })).sort((a, b) => a.id.localeCompare(b.id))), () => setV([]));
   }, [enabled]);
   return v;
 }
 
 const saveMarks = (date: string, slot: Slot, marks: Record<string, Mark | null>) =>
-  setDoc(doc(db, 'attendance', `${date}_${slot}`), { date, slot, marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, v ?? deleteField()])), updatedAt: serverTimestamp() }, { merge: true });
+  setDoc(doc(db, 'attendance', rid(`${date}_${slot}`)), { date, slot, marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, v ?? deleteField()])), updatedAt: serverTimestamp() }, { merge: true });
 const saveNote = (date: string, slot: Slot, uid: string, note: string) =>
-  setDoc(doc(db, 'attendance', `${date}_${slot}`), { date, slot, notes: { [uid]: note.slice(0, 200) }, updatedAt: serverTimestamp() }, { merge: true });
+  setDoc(doc(db, 'attendance', rid(`${date}_${slot}`)), { date, slot, notes: { [uid]: note.slice(0, 200) }, updatedAt: serverTimestamp() }, { merge: true });
 
 export function AdminAttendance() {
   const { pick, lang } = useI18n();

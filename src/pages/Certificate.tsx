@@ -1,3 +1,4 @@
+import { xid } from '../lib/space';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BadgeCheck, CheckCircle2, Circle, Download, ShieldX } from 'lucide-react';
@@ -65,7 +66,7 @@ export default function Certificate() {
   const [num, setNum] = useState('');
   const { userName, statuses, uid, role } = useSession();
   const mine = useMine<Cert>('certificates', role === 'participant' ? uid : null, false)[0];
-  const final = useOne<Result>(role === 'participant' && uid ? `results/${uid}__final` : null);
+  const final = useOne<Result>(role === 'participant' && uid ? `results/${uid}__${xid('final')}` : null);
   const { grades } = useSession();
   const cfg = useCertCfg(role !== null);
   const { myActIds } = useSession();

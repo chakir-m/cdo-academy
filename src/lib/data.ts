@@ -1,3 +1,4 @@
+import { cfgId, courseNow, ownSpace, tag, xid } from './space';
 import { useEffect, useState } from 'react';
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
@@ -85,7 +86,7 @@ export type Schedule = Record<string, { from?: Timestamp; until?: Timestamp }>;
 // removed[id] = true takes the activity out of the course for participants: hidden everywhere and left out of progress.
 export interface ActivitiesCfg { open?: Record<string, boolean>; schedule?: Schedule; removed?: Record<string, boolean> }
 export const setRemoved = (ids: string[], removed: boolean) =>
-  logged(setDoc(doc(db, 'config', 'activities'), { removed: Object.fromEntries(ids.map((i) => [i, removed])) }, { merge: true }), removed ? 'removed from course' : 'back in course', { activityId: ids.length === 1 ? ids[0] : undefined, details: ids.length > 1 ? ids.join(', ') : undefined });
+  logged(setDoc(doc(db, 'config', cfgId('activities')), { removed: Object.fromEntries(ids.map((i) => [i, removed])) }, { merge: true }), removed ? 'removed from course' : 'back in course', { activityId: ids.length === 1 ? ids[0] : undefined, details: ids.length > 1 ? ids.join(', ') : undefined });
 export const openForAll = (cfg: ActivitiesCfg | undefined, id: string, now = Date.now()) => {
   const sch = cfg?.schedule?.[id] ?? {};
   const started = !!cfg?.open?.[id] || (!!sch.from && sch.from.toMillis() <= now);
@@ -100,13 +101,13 @@ export const setOpen = (ids: string[], open: boolean, cfg?: ActivitiesCfg) => {
     if (!open) return c?.from ? [[i, { from: deleteField() }]] : [];
     return c?.until && c.until.toMillis() <= now ? [[i, { until: deleteField() }]] : [];
   }));
-  const p = logged(setDoc(doc(db, 'config', 'activities'), { open: Object.fromEntries(ids.map((i) => [i, open])), ...(Object.keys(sch).length ? { schedule: sch } : {}) }, { merge: true }), open ? 'open' : 'close', { activityId: ids.length === 1 ? ids[0] : undefined, details: ids.length > 1 ? ids.join(', ') : undefined });
+  const p = logged(setDoc(doc(db, 'config', cfgId('activities')), { open: Object.fromEntries(ids.map((i) => [i, open])), ...(Object.keys(sch).length ? { schedule: sch } : {}) }, { merge: true }), open ? 'open' : 'close', { activityId: ids.length === 1 ? ids[0] : undefined, details: ids.length > 1 ? ids.join(', ') : undefined });
   if (open) void p.then(() => Promise.all(ids.filter((i) => !cfg?.open?.[i]).map((i) => notifyAct('*', 'opened', i, { en: `${i} is open`, fr: `${i} est ouverte` }))));
   return p;
 };
 
 export const setSchedule = (id: string, from: Date | null, until: Date | null) =>
-  logged(setDoc(doc(db, 'config', 'activities'), { schedule: { [id]: { from: from ?? deleteField(), until: until ?? deleteField() } } }, { merge: true }), 'dates', { activityId: id, details: `opens ${from ? from.toLocaleString() : '-'} · closes ${until ? until.toLocaleString() : '-'}` });
+  logged(setDoc(doc(db, 'config', cfgId('activities')), { schedule: { [id]: { from: from ?? deleteField(), until: until ?? deleteField() } } }, { merge: true }), 'dates', { activityId: id, details: `opens ${from ? from.toLocaleString() : '-'} · closes ${until ? until.toLocaleString() : '-'}` });
 
 // Per-participant access (on top of the opening for everyone):
 // - access/{uid}  { acts: { 'P4-2': true | false } }  written by the professor, read by that participant only.
@@ -138,7 +139,7 @@ export const setAccess = (uids: string[], aid: string, v: boolean | null) => {
 export const MENU_IDS = ['courses', 'activities', 'programme', 'exam', 'results', 'certificate', 'announcements', 'calendar', 'badges', 'survey', 'help', 'messages'] as const;
 export type MenuId = typeof MENU_IDS[number];
 export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
-  setDoc(doc(db, 'config', 'ui'), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
+  setDoc(doc(db, 'config', cfgId('ui')), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
 
 /** Professor: change a participant's profile (name, organisation, enrolled courses) or approve them with their courses. */
 export const updateMember = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string }, details: string, before?: { courses?: string[] }) =>
@@ -160,8 +161,8 @@ export const publicLinks = (m: LinkMaster) => {
   return { slides: f('slides'), docs: f('docs') };
 };
 export async function saveLinks(m: LinkMaster, details: string) {
-  await setDoc(doc(db, 'private', 'links'), { slides: m.slides ?? {}, docs: m.docs ?? {}, off: { slides: m.off?.slides ?? {}, docs: m.off?.docs ?? {} }, allOff: !!m.allOff });
-  await setDoc(doc(db, 'config', 'links'), publicLinks(m)); // full replace: links not shared disappear from the public copy
+  await setDoc(doc(db, 'private', cfgId('links')), { slides: m.slides ?? {}, docs: m.docs ?? {}, off: { slides: m.off?.slides ?? {}, docs: m.off?.docs ?? {} }, allOff: !!m.allOff });
+  await setDoc(doc(db, 'config', cfgId('links')), publicLinks(m)); // full replace: links not shared disappear from the public copy
   void audit(PROFESSOR_EMAIL, 'links', { details });
 }
 
@@ -226,7 +227,7 @@ export function useCol<T>(name: string, enabled: boolean, uid?: string | null): 
 }
 
 export const audit = (by: string, action: string, o: { uid?: string; activityId?: string; details?: string } = {}) =>
-  addDoc(collection(db, 'log'), { at: serverTimestamp(), by: by || PROFESSOR_EMAIL, action, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) }).catch(() => undefined);
+  addDoc(collection(db, 'log'), { at: serverTimestamp(), by: by || PROFESSOR_EMAIL, action, ...tag(), ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) }).catch(() => undefined);
 /** Runs a professor change, then records it in the audit log (a failed log write never blocks the change). */
 export const logged = async <T,>(p: Promise<T>, action: string, o: { uid?: string; activityId?: string; details?: string } = {}) => { const r = await p; void audit(PROFESSOR_EMAIL, action, o); return r; };
 
@@ -270,7 +271,7 @@ export const reopenSubmission = (uid: string, activityId: string) =>
 export const setKeyUrl = (activityId: string, url: string) => setDoc(doc(db, 'keys', activityId), { url }, { merge: true });
 
 export const setRelease = (patch: Partial<{ rule: Record<string, ReleaseRule>; released: Record<string, boolean>; date: Record<string, Date> }>, before?: ReleaseCfg) => logged(
-  setDoc(doc(db, 'config', 'release'), patch, { merge: true }), 'release rule', { details: JSON.stringify(patch, (_k, v) => (v instanceof Date ? v.toLocaleString() : v)).slice(0, 300) })
+  setDoc(doc(db, 'config', cfgId('release')), patch, { merge: true }), 'release rule', { details: JSON.stringify(patch, (_k, v) => (v instanceof Date ? v.toLocaleString() : v)).slice(0, 300) })
   .then((r) => { Object.entries(patch.released ?? {}).filter(([a, on]) => on && !before?.released?.[a]).forEach(([a]) => void notifyAct('*', 'correction', a, { en: `The correction of ${a} is available`, fr: `La correction de ${a} est disponible` })); return r; });
 
 /** The answer key of one activity (Drive link and per-question corrections), or null if not released to me (the rules decide). */
@@ -291,10 +292,10 @@ export async function archiveCohort(uids: string[], o: { name: string; rule: Rec
     await batch.commit();
   }
   const batch = writeBatch(db);
-  batch.set(doc(db, 'config', 'activities'), { open: {} });
-  batch.set(doc(db, 'config', 'release'), { rule: o.rule });
-  batch.set(doc(db, 'config', 'exam'), { diagnostic: { open: false }, final: { open: false } }, { merge: true });
-  batch.set(doc(db, 'config', 'cohort'), { name: o.name, startedAt: serverTimestamp() });
+  batch.set(doc(db, 'config', cfgId('activities')), { open: {} });
+  batch.set(doc(db, 'config', cfgId('release')), { rule: o.rule });
+  batch.set(doc(db, 'config', cfgId('exam')), { [xid('diagnostic')]: { open: false }, [xid('final')]: { open: false } }, { merge: true });
+  batch.set(doc(db, 'config', cfgId('cohort')), { name: o.name, startedAt: serverTimestamp() });
   await batch.commit();
   void audit(PROFESSOR_EMAIL, 'new cohort', { details: `${o.name} · ${uids.length} participant(s) archived` });
 }
@@ -303,11 +304,11 @@ export async function archiveCohort(uids: string[], o: { name: string; rule: Rec
 // - notices/{id}  { uid: participant uid | '*' (everyone) | 'prof', kind, text {en, fr}, aid?, to?, from?, at }
 //   The professor writes them for participants; a participant writes only 'prof' notices about themselves.
 export type NoticeKind = 'opened' | 'access' | 'correction' | 'grade' | 'exam-reset' | 'courses' | 'attempt' | 'retake' | 'profile' | 'request' | 'report';
-export interface NoticeDoc { id: string; uid: string; kind: NoticeKind; text: { en: string; fr: string }; aid?: string; to?: string; from?: string; at?: Timestamp }
-const act = (aid: string) => `/course/cdo-5day/activity/${aid}`;
+export interface NoticeDoc { space?: string; id: string; uid: string; kind: NoticeKind; text: { en: string; fr: string }; aid?: string; to?: string; from?: string; at?: Timestamp }
+const act = (aid: string) => `/course/${courseNow()}/activity/${aid}`;
 /** Never blocks the action it follows: a failed notice is simply not shown. */
 export const notify = (uid: string, kind: NoticeKind, text: { en: string; fr: string }, o: { aid?: string; to?: string; from?: string } = {}) =>
-  addDoc(collection(db, 'notices'), { uid, kind, text: { en: text.en.slice(0, 280), fr: text.fr.slice(0, 280) }, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)), at: serverTimestamp() }).catch(() => undefined);
+  addDoc(collection(db, 'notices'), { uid, kind, ...tag(), text: { en: text.en.slice(0, 280), fr: text.fr.slice(0, 280) }, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)), at: serverTimestamp() }).catch(() => undefined);
 export const notifyAct = (uid: string, kind: NoticeKind, aid: string, text: { en: string; fr: string }) => notify(uid, kind, text, { aid, to: act(aid) });
 /** To the professor, from the signed-in participant. */
 export const notifyProf = (from: string, kind: NoticeKind, text: { en: string; fr: string }, to?: string, aid?: string) => notify('prof', kind, text, { from, to, aid });
@@ -318,7 +319,7 @@ export function useNotices(uid: string | null, role: 'participant' | 'professor'
   useEffect(() => {
     if (!uid || !role) { setV([]); return; }
     const q = query(collection(db, 'notices'), where('uid', 'in', role === 'professor' ? ['prof'] : [uid, '*']));
-    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NoticeDoc, 'id'>) }))), () => setV([]));
+    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NoticeDoc, 'id'>) })).filter(ownSpace)), () => setV([]));
   }, [uid, role]);
   return v;
 }
