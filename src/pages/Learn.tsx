@@ -14,7 +14,7 @@ import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
 import { Button, ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, ViewSwitch, cx } from '../components/ui';
 import { toneOf } from '../lib/theme';
-import { gallery } from '../data/gallery';
+import { galleryOf } from '../data/gallery';
 import { Gallery } from '../components/Gallery';
 import { ExternalLink, FolderLock } from 'lucide-react';
 import { Award, CheckCheck, Hourglass, Sparkles, Timer } from 'lucide-react';
@@ -303,7 +303,7 @@ export function CoursePage() {
                 <PartTile id={id} />
                 <div className="min-w-0 flex-1"><div className="font-semibold">{pick(m.title)}</div><div className="line-clamp-1 text-sm text-muted">{pick(m.summary)}</div></div>
                 <div className="hidden w-32 sm:block"><ProgressBar value={moduleProgress(id, statuses)} /></div>
-                {gallery[id] && <img src={gallery[id][0].src} alt="" loading="lazy" className="hidden aspect-video w-28 shrink-0 rounded-lg border border-line bg-white object-cover md:block" />}
+                {galleryOf(id) && <img src={galleryOf(id)![0].src} alt="" loading="lazy" className="hidden aspect-video w-28 shrink-0 rounded-lg border border-line bg-white object-cover md:block" />}
               </Link>);
           })}</div>}
         </section>
@@ -388,10 +388,10 @@ export function ModulePage() {
             <Card className="p-5"><div className="mb-2 font-semibold">{t('moduleTopics')}</div>
               <div className="flex flex-wrap gap-2">{m.topics.map((o, i) => <Chip key={i} className={cx('border-transparent', toneOf(m.id).soft, toneOf(m.id).text)}>{pick(o)}</Chip>)}</div></Card>
           </div>
-          {gallery[m.id] && (
+          {galleryOf(m.id) && (
             <section className="mt-8">
               <h2 id="slides" className="mb-3 scroll-mt-24 text-[22px] font-semibold">{t('fromSlides')}</h2>
-              <Gallery items={gallery[m.id]} />
+              <Gallery items={galleryOf(m.id)!} />
             </section>
           )}
           <SlidesCard moduleId={m.id} total={m.slides} />

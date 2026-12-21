@@ -1,4 +1,5 @@
 import type { L10n } from './types';
+import { isCdoSpace, space } from '../lib/space';
 
 // A few key slides per Part, shown on the module page. The full decks stay private (shared with each cohort via Drive).
 const s = (part: string, n: number, en: string, fr: string) => ({ src: `img/slides/${part.toLowerCase()}-${String(n).padStart(2, '0')}.jpg`, slide: n, caption: { en, fr } as L10n });
@@ -12,3 +13,21 @@ export const gallery: Record<string, { src: string; slide: number; caption: L10n
   P6: [s('P6', 6, 'The incident response lifecycle (NIST 800-61)', 'Le cycle de réponse aux incidents (NIST 800-61)'), s('P6', 8, 'The three tiers of detection', 'Les trois niveaux de détection'), s('P6', 22, 'SOC functions: the complete picture', 'Les fonctions du SOC : la vue complète'), s('P6', 26, 'People: SOC roles and responsibilities', 'Les personnes : rôles et responsabilités du SOC')],
   P7: [s('P7', 4, 'Blue Team scenario 1: the phishing email', 'Scénario Blue Team 1 : l’e-mail de phishing'), s('P7', 7, 'Blue Team scenario 2: ransomware deployment', 'Scénario Blue Team 2 : déploiement d’un ransomware'), s('P7', 15, 'Quick reference: threat and defense matrix', 'Aide-mémoire : matrice menaces et défenses'), s('P7', 16, 'How to build a next-generation SOC', 'Construire un SOC de nouvelle génération')],
 };
+
+// Cybersecurity Fundamentals: keys are '<space>.<module>' so they never clash with another course's M1, M2…
+const f = (m: string, n: number, en: string, fr: string) => ({ src: `img/slides/fund/${m.toLowerCase()}-${String(n).padStart(2, '0')}.jpg`, slide: n, caption: { en, fr } as L10n });
+Object.assign(gallery, {
+  'fund.M1': [f('M1', 6, 'An information system in 5 ingredients', 'Un système d’information en 5 ingrédients'), f('M1', 12, '62% of breaches involve a human factor', '62 % des violations impliquent un facteur humain'), f('M1', 16, 'Marks & Spencer: from phishing to ransomware', 'Marks & Spencer : du phishing au ransomware'), f('M1', 23, 'Anatomy of a simple cyberattack', 'Anatomie d’une cyberattaque simple')],
+  'fund.M2': [f('M2', 11, 'The CIA triad', 'La triade CIA'), f('M2', 21, 'Five families of assets', 'Cinq familles d’actifs'), f('M2', 27, 'What is a risk?', 'Qu’est-ce qu’un risque ?'), f('M2', 33, 'Four principles to reduce the attack surface', 'Quatre principes pour réduire la surface d’attaque')],
+  'fund.M3': [f('M3', 5, 'The eight malware families', 'Les huit familles de malwares'), f('M3', 16, 'Anatomy of a ransomware attack', 'Anatomie d’une attaque par rançongiciel'), f('M3', 21, 'The eight families compared', 'Comparatif des huit familles'), f('M3', 23, 'How to recognise an infection', 'Comment reconnaître une infection')],
+  'fund.M4': [f('M4', 5, 'The levers attackers exploit', 'Les leviers exploités par les attaquants'), f('M4', 7, 'The five ingredients of a phishing email', 'Les cinq ingrédients d’un e-mail de phishing'), f('M4', 21, 'Social engineering techniques compared', 'Comparatif des techniques d’ingénierie sociale'), f('M4', 24, 'Checking reflexes before acting', 'Les réflexes de vérification avant d’agir')],
+  'fund.M5': [f('M5', 7, 'How attackers crack passwords', 'Comment les attaquants cassent les mots de passe'), f('M5', 9, 'Building a strong passphrase', 'Construire une phrase de passe robuste'), f('M5', 16, 'Multi-factor authentication methods', 'Les méthodes d’authentification multifacteur'), f('M5', 21, 'Password only, MFA and passkeys', 'Mot de passe seul, MFA et passkeys')],
+  'fund.M6': [f('M6', 10, 'The risks of public Wi-Fi', 'Les risques du Wi-Fi public'), f('M6', 11, 'The fake access point (evil twin)', 'Le faux point d’accès (evil twin)'), f('M6', 21, 'Risky contexts compared', 'Comparatif des contextes à risque'), f('M6', 22, 'What is cyber hygiene?', 'Qu’est-ce que la cyberhygiène ?')],
+  'fund.M7': [f('M7', 5, 'The 3-2-1 backup rule', 'La règle de sauvegarde 3-2-1'), f('M7', 6, 'The main types of backup', 'Les principaux types de sauvegarde'), f('M7', 12, 'Shared responsibility in the cloud', 'La responsabilité partagée dans le cloud'), f('M7', 19, 'The main data protection principles', 'Les grands principes de protection des données')],
+  'fund.M8': [f('M8', 5, 'Cybersecurity functions in the organisation', 'Les fonctions de la cybersécurité en entreprise'), f('M8', 11, 'Incident severity levels', 'Les niveaux de gravité d’un incident'), f('M8', 12, 'The incident handling cycle', 'Le cycle de gestion d’un incident'), f('M8', 21, 'Roles and responsibilities in an incident', 'Rôles et responsabilités en cas d’incident')],
+  'fund.M9': [f('M9', 5, 'The Moroccan cybersecurity framework', 'Le cadre marocain de la cybersécurité'), f('M9', 11, 'Who does what in Morocco?', 'Qui fait quoi au Maroc ?'), f('M9', 12, 'The main international standards', 'Les grands standards internationaux'), f('M9', 26, 'Paths and profiles by job', 'Parcours et profils par métier')],
+  'fund.M10': [f('M10', 5, 'AI as a tool for attackers', 'L’IA comme outil pour les attaquants'), f('M10', 13, 'The specific risks of connected devices', 'Les risques spécifiques des objets connectés'), f('M10', 19, 'Current trends and their risks', 'Tendances actuelles et risques associés'), f('M10', 23, 'Prioritising your personal actions', 'Prioriser ses actions personnelles')],
+});
+
+/** Key slides of a module in the selected course (CDO keeps its plain P1…P7 keys). */
+export const galleryOf = (moduleId: string) => (isCdoSpace() ? gallery[moduleId] : gallery[`${space()}.${moduleId}`]);
