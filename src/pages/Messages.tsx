@@ -12,7 +12,7 @@ import { activities, activityById } from '../data/activities';
 import {
   CLASS_ID, MAX_FILE, acceptInvite, cancelInvite, createGroup, declineInvite, deleteGroup, deleteMessage, invitesOf, inviteToGroup, joinGroup, leaveGroup, loadFile,
   markRead, markSeen, openDirect, react, reportMessage, saveDirectory, sendMessage, setMuted, setTyping, setupAsProfessor, syncDirectory, unreadOf, updateGroup,
-  useChatCfg, useDirectory, useMessages, useMyChats, useReads, useTyping, type Chat, type ChatMessage, type Person,
+  inCourse, useChatCfg, useDirectory, useMessages, useMyChats, useReads, useTyping, type Chat, type ChatMessage, type Person,
 } from '../lib/chat';
 import { Button, Card, PageHeader, cx } from '../components/ui';
 
@@ -36,21 +36,24 @@ function useChatData(live: boolean) {
   // My directory entry (so others can find me), and the professor's one-time setup.
   useEffect(() => {
     if (!live || !uid) return;
-    void saveDirectory(uid, { name: a.profile?.name ?? userName, organisation: a.profile?.organisation, role: prof ? 'professor' : 'participant' });
+    void saveDirectory(uid, { name: a.profile?.name ?? userName, organisation: a.profile?.organisation, role: prof ? 'professor' : 'participant', courses: a.profile?.courses });
     if (prof) void setupAsProfessor(uid);
-  }, [live, uid, prof, a.profile?.name, a.profile?.organisation, userName]);
+  }, [live, uid, prof, a.profile?.name, a.profile?.organisation, a.profile?.courses?.join(), userName]);
   // The professor lists every approved participant in the directory, so everyone can be found and invited.
   const synced = useRef('');
   useEffect(() => {
     if (!live || !prof || !members.length) return;
-    const k = members.map((m) => `${m.id}:${m.status}:${m.name}:${m.organisation}`).join('|') + `#${people.length}`;
+    const k = members.map((m) => `${m.id}:${m.status}:${m.name}:${m.organisation}:${(m.courses ?? []).join()}`).join('|') + `#${people.length}`;
     if (synced.current === k) return;
     synced.current = k;
     void syncDirectory(members.filter((m) => m.status === 'approved'), people);
   }, [live, prof, members, people]);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? (id === uid ? userName : pick({ en: 'Someone', fr: 'Quelqu’un' }));
   const title = (c: Chat) => c.kind === 'direct' ? nameOf(c.members.find((m) => m !== uid) ?? uid ?? '') : c.id === CLASS_ID ? pick({ en: 'Class (everyone)', fr: 'Classe (tout le monde)' }) : c.name || pick({ en: 'Group', fr: 'Groupe' });
-  return { chats, people, cfg, reads, nameOf, title, prof };
+  // People shown to pick or invite: those who follow the selected course (names of existing chat members still resolve).
+  const course = courseNow();
+  const pickable = useMemo(() => people.filter((p) => inCourse(p, course)), [people, course]);
+  return { chats, people, pickable, cfg, reads, nameOf, title, prof };
 }
 
 /** Chat list + conversation. compact = one pane at a time (floating chat). */
@@ -58,7 +61,7 @@ function ChatShell({ cid, setCid, compact, newGroupAid, onNewGroupDone }: { cid:
   const { pick } = useI18n();
   const { uid, myActIds } = useSession();
   const live = !DEMO && !!uid;
-  const { chats, people, cfg, reads, nameOf, title, prof } = useChatData(live);
+  const { chats, people, pickable, cfg, reads, nameOf, title, prof } = useChatData(live);
   const [q, setQ] = useState('');
   const [modal, setModal] = useState<null | 'direct' | 'group'>(null);
   const [err, setErr] = useState('');
@@ -123,9 +126,9 @@ function ChatShell({ cid, setCid, compact, newGroupAid, onNewGroupDone }: { cid:
             : <div className="grid h-full place-items-center p-6 text-center text-sm text-muted">{cid ? <Loader2 className="animate-spin" /> : pick({ en: 'Choose a chat, or start a new one.', fr: 'Choisissez une discussion, ou commencez-en une.' })}</div>}
         </div>
       </div>
-      {modal === 'direct' && uid && <PeoplePicker title={pick({ en: 'New chat', fr: 'Nouvelle discussion' })} people={people.filter((p) => p.id !== uid)} single onClose={() => setModal(null)}
+      {modal === 'direct' && uid && <PeoplePicker title={pick({ en: 'New chat', fr: 'Nouvelle discussion' })} people={pickable.filter((p) => p.id !== uid)} single onClose={() => setModal(null)}
         onPick={async ([id]) => { setModal(null); try { setCid(await openDirect(uid, id)); } catch (e) { setErr(errCode(e)); } }} />}
-      {modal === 'group' && uid && <GroupForm people={people.filter((p) => p.id !== uid)} prof={prof} aid0={newGroupAid ?? ''} myActIds={myActIds}
+      {modal === 'group' && uid && <GroupForm people={pickable.filter((p) => p.id !== uid)} prof={prof} aid0={newGroupAid ?? ''} myActIds={myActIds}
         onClose={() => { setModal(null); onNewGroupDone?.(); }}
         onCreate={async (g) => { try { const id = await createGroup(uid, g); setModal(null); onNewGroupDone?.(); setCid(id); } catch (e) { setErr(errCode(e)); } }} />}
     </>
@@ -365,7 +368,7 @@ function GroupPanel({ c, me, people, nameOf, canManage, mutedMap, onGone }: { c:
         {c.members.includes(me) && c.id !== CLASS_ID && <Button variant="ghost" className="py-1" onClick={() => { if (window.confirm(pick({ en: 'Leave this group?', fr: 'Quitter ce groupe ?' }))) run(leaveGroup(c.id, me).then(c.kind === 'private' ? onGone : undefined)); }}><LogOut size={15} /> {pick({ en: 'Leave', fr: 'Quitter' })}</Button>}
         {canManage && c.id !== CLASS_ID && <Button variant="ghost" className="py-1 text-red-600" onClick={() => { if (window.confirm(pick({ en: 'Delete this group for everyone?', fr: 'Supprimer ce groupe pour tout le monde ?' }))) run(deleteGroup(c.id).then(onGone)); }}><Ban size={15} /> {pick({ en: 'Delete the group', fr: 'Supprimer le groupe' })}</Button>}
       </div>
-      {adding && <PeoplePicker title={pick({ en: 'Invite people', fr: 'Inviter des personnes' })} people={people.filter((p) => !c.members.includes(p.id) && !invited.includes(p.id))} onClose={() => setAdding(false)} onPick={(ids) => { setAdding(false); run(inviteToGroup(c.id, ids)); }} />}
+      {adding && <PeoplePicker title={pick({ en: 'Invite people', fr: 'Inviter des personnes' })} people={people.filter((p) => inCourse(p, courseNow()) && !c.members.includes(p.id) && !invited.includes(p.id))} onClose={() => setAdding(false)} onPick={(ids) => { setAdding(false); run(inviteToGroup(c.id, ids)); }} />}
     </div>);
 }
 

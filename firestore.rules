@@ -121,8 +121,15 @@ service cloud.firestore {
     }
 
     // config/activities and config/links: written by the professor, read by approved participants.
+    // A participant reads the settings of the courses they follow only (config/links.<space> holds that course's
+    // shared document links). config/catalog and config/chat are shared by every course.
+    function cfgReadable(id) {
+      return id in ['catalog', 'chat']
+        || (id.split('[.]').size() == 1 && enrolled('cdo'))
+        || (id.split('[.]').size() == 2 && enrolled(id.split('[.]')[1]));
+    }
     match /config/{id} {
-      allow read: if isProfessor() || isApproved();
+      allow read: if isProfessor() || (isApproved() && cfgReadable(id));
       allow write: if isProfessor() && cfgSpaceOk(id) && cfgName(id) in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat', 'catalog'];
     }
 
@@ -376,7 +383,10 @@ service cloud.firestore {
       allow read: if chatUser();
       allow create, update: if chatUser()
         && (request.auth.uid == uid || (isProfessor() && request.resource.data.role == 'participant'))
-        && request.resource.data.keys().hasOnly(['name', 'organisation', 'role', 'at'])
+        && request.resource.data.keys().hasOnly(['name', 'organisation', 'role', 'at', 'courses'])
+        // the courses a participant follows (so they are listed only in those courses): their own entry must match their enrolment
+        && (!('courses' in request.resource.data) || (validCourseList(request.resource.data.courses)
+            && (isProfessor() || request.resource.data.courses == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('courses', []))))
         && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 100
         && (!('organisation' in request.resource.data) || (request.resource.data.organisation is string && request.resource.data.organisation.size() <= 120))
         && request.resource.data.role == (isProfessor() && request.auth.uid == uid ? 'professor' : 'participant');
@@ -506,7 +516,7 @@ service cloud.firestore {
     }
 
     match /keys/{aid} {
-      allow read: if isProfessor() || (isApproved() && keyReleased(aid) && !keyBlocked(aid));
+      allow read: if isProfessor() || (isApproved() && enrolled(spaceOf(aid)) && keyReleased(aid) && !keyBlocked(aid));
       allow write: if isProfessor()
         && request.resource.data.keys().hasOnly(['url', 'items', 'notes'])
         && (!('url' in request.resource.data) || (request.resource.data.url is string

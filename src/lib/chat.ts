@@ -18,7 +18,9 @@ import { notifyProf } from './data';
 export type ChatKind = 'direct' | 'public' | 'private';
 export interface Chat { space?: string; id: string; kind: ChatKind; name?: string; aid?: string; members: string[]; invited?: string[]; declined?: string[]; seen?: Record<string, Timestamp>; createdBy: string; createdAt?: Timestamp; lastAt?: Timestamp; lastText?: string; lastFrom?: string; closed?: boolean }
 export interface ChatMessage { id: string; from: string; text: string; at?: Timestamp; file?: { id: string; name: string; type: string; size: number }; reply?: { id: string; from: string; text: string }; reactions?: Record<string, string>; deleted?: boolean }
-export interface Person { id: string; name: string; organisation?: string; role: 'professor' | 'participant' }
+export interface Person { id: string; name: string; organisation?: string; role: 'professor' | 'participant'; courses?: string[] }
+/** A participant is listed (to pick or invite) only in the courses they follow; no list = the CDO 5-day course. */
+export const inCourse = (p: Person, courseId: string) => p.role === 'professor' || (p.courses?.length ? p.courses : ['cdo-5day']).includes(courseId);
 export interface ChatCfg { profUid?: string; muted?: Record<string, boolean> }
 
 /** Largest file that can be attached (the free plan keeps files inside the database). */
@@ -84,8 +86,8 @@ export const unreadOf = (chats: Chat[], reads: Record<string, Timestamp>, uid: s
 export const markRead = (uid: string, cid: string) => setDoc(doc(db, 'chatReads', uid), { reads: { [cid]: serverTimestamp() } }, { merge: true }).catch(() => undefined);
 
 /** My entry in the directory, so others can start a chat with me. */
-export const saveDirectory = (uid: string, p: { name: string; organisation?: string; role: Person['role'] }) =>
-  setDoc(doc(db, 'directory', uid), { name: p.name.slice(0, 100) || '—', ...(p.organisation ? { organisation: p.organisation.slice(0, 120) } : {}), role: p.role }).catch(() => undefined);
+export const saveDirectory = (uid: string, p: { name: string; organisation?: string; role: Person['role']; courses?: string[] }) =>
+  setDoc(doc(db, 'directory', uid), { name: p.name.slice(0, 100) || '—', ...(p.organisation ? { organisation: p.organisation.slice(0, 120) } : {}), role: p.role, ...(p.role === 'participant' ? { courses: p.courses ?? [] } : {}) }).catch(() => undefined);
 
 /** Professor: tell participants who the professor is, and create the Class group once. */
 export async function setupAsProfessor(uid: string) {
@@ -142,12 +144,12 @@ export function useTyping(cid: string | null, me: string | null, enabled: boolea
 }
 
 /** Professor: list every approved participant in the directory, so anyone can find them. */
-export async function syncDirectory(members: { id: string; name: string; organisation?: string }[], have: Person[]) {
+export async function syncDirectory(members: { id: string; name: string; organisation?: string; courses?: string[] }[], have: Person[]) {
   for (const m of members) {
     const p = have.find((x) => x.id === m.id);
-    if (p && p.name === m.name && (p.organisation ?? '') === (m.organisation ?? '')) continue;
+    if (p && p.name === m.name && (p.organisation ?? '') === (m.organisation ?? '') && (p.courses ?? []).join() === (m.courses ?? []).join()) continue;
     if (p?.role === 'professor') continue;
-    await setDoc(doc(db, 'directory', m.id), { name: (m.name || '—').slice(0, 100), ...(m.organisation ? { organisation: m.organisation.slice(0, 120) } : {}), role: 'participant' }).catch(() => undefined);
+    await setDoc(doc(db, 'directory', m.id), { name: (m.name || '—').slice(0, 100), ...(m.organisation ? { organisation: m.organisation.slice(0, 120) } : {}), role: 'participant', courses: m.courses ?? [] }).catch(() => undefined);
   }
 }
 
