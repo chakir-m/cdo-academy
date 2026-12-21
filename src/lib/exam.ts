@@ -3,7 +3,7 @@ import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, FieldPath, on
 import { db } from './firebase';
 import { logged, notify, notifyProf } from './data';
 import { courseById, spaceOf } from '../data/courses';
-import { bankDoc, cfgId, cfgPath, defCourse, examKind, inSpace, isFinal, space, spaceOfId, xid } from './space';
+import { isExecSpace, bankDoc, cfgId, cfgPath, defCourse, examKind, inBank, isFinal, space, spaceOfId, xid } from './space';
 import type { L10n } from '../data/types';
 
 // Exams, question bank, corrections and certificates (rules in firestore.rules).
@@ -159,7 +159,7 @@ const isEx = (x: { kind?: string }) => x.kind === 'exercise';
 /** bank/ holds the QCM questions and the exercises (kind 'exercise'); both are professor only. */
 function useBankAll(enabled: boolean) {
   const all = useLive<BankQ & ExBank>(() => enabled ? query(collection(db, 'bank')) : null, [enabled]);
-  return useMemo(() => { const mine = all.filter((x) => inSpace(x.id)); return { qcm: mine.filter((x) => !(x as { kind?: string }).kind) as BankQ[], ex: mine.filter(isEx) as ExBank[] }; }, [all]);
+  return useMemo(() => { const mine = all.filter((x) => inBank(x.id)); return { qcm: mine.filter((x) => !(x as { kind?: string }).kind) as BankQ[], ex: mine.filter(isEx) as ExBank[] }; }, [all]);
 }
 /** Participants the professor blocked from an exam, kept in bank/zz-access (professor only, like the bank: participants cannot read
  *  who is blocked). A blocked participant has no paper, so the rules stop them from starting. */
@@ -508,7 +508,7 @@ export async function runImport(f: ImportFile) {
   const batch = writeBatch(db);
   for (const q of f.bank) batch.set(doc(db, 'bank', q.id), { part: q.part, tag: q.tag, stem: q.stem, options: q.options, correct: q.correct, why: q.why, source: q.source, ...(q.fr ? { fr: q.fr } : {}) });
   for (const x of f.exercises ?? []) batch.set(doc(db, 'bank', x.id), { kind: 'exercise', pool: x.pool, part: x.part, title: x.title, scenario: x.scenario, choices: x.choices ?? [], items: x.items ?? [], ...(x.criteria ? { criteria: x.criteria } : {}), ...(x.fr ? { fr: x.fr } : {}) });
-  for (const [aid, k] of Object.entries(f.activityKeys)) batch.set(doc(db, 'keys', aid), { items: k.items, notes: k.notes ?? { en: '' } }, { merge: true });
+  for (const [aid, k] of Object.entries(f.activityKeys)) batch.set(doc(db, 'keys', isExecSpace() && !aid.includes('.') ? `cdo-exec.${aid}` : aid), { items: k.items, notes: k.notes ?? { en: '' } }, { merge: true });
   await batch.commit();
   return { questions: f.bank.length, exercises: f.exercises?.length ?? 0, activities: Object.keys(f.activityKeys).length };
 }

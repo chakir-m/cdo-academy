@@ -69,9 +69,9 @@ export const courses: Course[] = [
     outcomes: coreOutcomes,
     moduleIds: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'],
     schedule: [
-      { day: { en: 'Day 1', fr: 'Jour 1' }, title: { en: 'Foundations, AI threats, network architecture and Zero Trust part 1' }, moduleIds: ['P1', 'P2', 'P4', 'P5'], activityIds: ['P1-1', 'P4-1', 'P4-2'] },
-      { day: { en: 'Day 2', fr: 'Jour 2' }, title: { en: 'Zero Trust part 2, OT risk, Blue Team mission and SOC operations' }, moduleIds: ['P5', 'P3', 'P6'], activityIds: ['P5-2', 'P6-2'] },
-      { day: { en: 'Day 3', fr: 'Jour 3' }, title: { en: 'SOC tools, playbooks and building a Mini SOC' }, moduleIds: ['P7'], activityIds: ['P7-1', 'P7-3'] },
+      { day: { en: 'Day 1', fr: 'Jour 1' }, title: { en: 'Foundations, AI threats, network architecture and Zero Trust part 1' }, moduleIds: ['P1', 'P2', 'P4', 'P5'], activityIds: ['cdo-exec.P1-1', 'cdo-exec.P4-1', 'cdo-exec.P4-2'] },
+      { day: { en: 'Day 2', fr: 'Jour 2' }, title: { en: 'Zero Trust part 2, OT risk, Blue Team mission and SOC operations' }, moduleIds: ['P5', 'P3', 'P6'], activityIds: ['cdo-exec.P5-2', 'cdo-exec.P6-2'] },
+      { day: { en: 'Day 3', fr: 'Jour 3' }, title: { en: 'SOC tools, playbooks and building a Mini SOC' }, moduleIds: ['P7'], activityIds: ['cdo-exec.P7-1', 'cdo-exec.P7-3'] },
     ],
     exam: { questions: 20, minutes: 30, passMark: 10 },
   },
@@ -185,10 +185,12 @@ export const cdoModules: Module[] = [
 export const modules: Module[] = [...cdoModules];
 
 export const courseById = (id: string) => courses.find((c) => c.id === id);
-/** Course space: CDO 5-day and 3-day executive share the 'cdo' space (same activities, settings and records). Every other course is its own space. */
-export const spaceOf = (courseId: string) => (courseId === 'cdo-5day' || courseId === 'cdo-exec' ? 'cdo' : courseId);
-/** Courses a participant is enrolled in (users/{uid}.courses). No list means the CDO courses (accounts approved before enrolment existed). */
-export const enrolledCourses = (ids?: string[] | null) => (ids && ids.length ? courses.filter((c) => ids.includes(c.id)) : courses.filter((c) => spaceOf(c.id) === 'cdo'));
+/** Course space: the CDO 5-day course is the original space 'cdo' (its records keep their ids). Every other course,
+ *  the 3-day executive certificate included, is its own space (space id = course id), with its own participants'
+ *  records, grades, exams and settings, even when it reuses the CDO content. */
+export const spaceOf = (courseId: string) => (courseId === 'cdo-5day' ? 'cdo' : courseId);
+/** Courses a participant is enrolled in (users/{uid}.courses). No list means the CDO 5-day course (accounts approved before enrolment existed). */
+export const enrolledCourses = (ids?: string[] | null) => (ids && ids.length ? courses.filter((c) => ids.includes(c.id)) : courses.filter((c) => c.id === 'cdo-5day'));
 /** Activity ids scheduled in the given courses. */
 export const courseActivityIds = (cs: { schedule: { activityIds: string[] }[] }[]) => new Set(cs.flatMap((c) => c.schedule.flatMap((d) => d.activityIds)));
 export const COURSE_SHORT: Record<string, { en: string; fr: string }> = { 'cdo-5day': { en: '5-day program', fr: 'Programme 5 jours' }, 'cdo-exec': { en: '3-day executive certificate', fr: 'Certificat exécutif 3 jours' }, fund: { en: 'Cybersecurity Fundamentals (2 days)', fr: 'Fondamentaux de la cybersécurité (2 jours)' } };

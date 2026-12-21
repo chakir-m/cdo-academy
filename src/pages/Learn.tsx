@@ -216,9 +216,11 @@ function OtherCourses() {
   const a = useAuth();
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const catalog = useDoc<{ joinable?: Record<string, boolean> }>('config/catalog', !DEMO && role === 'participant');
   if (DEMO || role !== 'participant' || !a.user || !a.profile) return null;
   const mine = new Set(enrolledCourses(a.profile.courses).map((c) => c.id));
-  const others = courses.filter((c) => !mine.has(c.id));
+  // Only the courses the professor opened to requests (Course enrolment page); a pending request stays visible.
+  const others = courses.filter((c) => !mine.has(c.id) && (catalog?.joinable?.[c.id] || a.profile?.wanted?.includes(c.id)));
   if (!others.length) return null;
   const wanted = a.profile.wanted ?? [];
   const toggle = async (id: string) => {

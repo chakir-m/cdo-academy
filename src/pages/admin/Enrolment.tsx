@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Loader2, Search, UserMinus, UserPlus, X } from 'lucide-react';
 import { COURSE_SHORT, courseById, courses, enrolledCourses, spaceOf } from '../../data/courses';
-import { updateMember, useMembers, type Member } from '../../lib/data';
+import { setJoinable, updateMember, useDoc, useMembers, type Member } from '../../lib/data';
 import { useCourse } from '../../lib/course';
 import { useI18n } from '../../lib/i18n';
 import { DEMO } from '../../lib/session';
@@ -25,7 +25,9 @@ export function AdminEnrolment() {
   const [sel, setSel] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const catalog = useDoc<{ joinable?: Record<string, boolean> }>('config/catalog', !DEMO);
   if (!c) return null;
+  const joinable = !!catalog?.joinable?.[course];
 
   const enrolled = members.filter((m) => ids(m).includes(course));
   const others = members.filter((m) => !ids(m).includes(course));
@@ -67,6 +69,11 @@ export function AdminEnrolment() {
         {pick({ en: `Who follows ${pick(c.title)}. Choose another course in the Course list at the top of the menu to manage its enrolment. A participant sees only the courses they are enrolled in.`, fr: `Qui suit ${pick(c.title)}. Choisissez un autre cours dans la liste Cours en haut du menu pour gérer ses inscriptions. Un participant ne voit que les cours auxquels il est inscrit.` })}
       </PageHeader>
       {shared.length > 0 && <p className="-mt-2 mb-4 max-w-read text-sm text-muted">{pick({ en: `This course shares its activities, exams and grades with ${shared.map((x) => pick(label(x.id))).join(', ')}.`, fr: `Ce cours partage ses activités, examens et notes avec ${shared.map((x) => pick(label(x.id))).join(', ')}.` })}</p>}
+      <label className="mb-4 flex max-w-read cursor-pointer items-start gap-2 text-sm" data-joinable>
+        <input type="checkbox" className="mt-1 accent-[rgb(var(--accent))]" checked={joinable} onChange={(e) => { setMsg(null); setJoinable(course, e.target.checked).catch(fail); }} />
+        <span><span className="font-medium">{pick({ en: 'Participants of other courses can ask to join this course', fr: 'Les participants des autres cours peuvent demander à rejoindre ce cours' })}</span>
+          <span className="block text-muted">{pick({ en: 'Off: this course stays invisible to people who do not follow it. On: it appears under Other courses on their My courses page, with an Ask to join button.', fr: 'Désactivé : ce cours reste invisible pour ceux qui ne le suivent pas. Activé : il apparaît dans Autres cours sur leur page Mes cours, avec un bouton Demander à rejoindre.' })}</span></span>
+      </label>
       {msg && <p role="status" className={cx('mb-4 rounded-lg px-4 py-2 text-sm', msg.ok ? 'bg-ok-soft text-ok' : 'bg-red-500/10 text-red-700 dark:text-red-300')}>{msg.t}</p>}
 
       {requests.length > 0 && (

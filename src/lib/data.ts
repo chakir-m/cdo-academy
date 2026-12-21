@@ -1,6 +1,6 @@
 import { cfgId, courseNow, ownSpace, tag, xid } from './space';
 import { useEffect, useState } from 'react';
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
 import type { ActivityStatus } from '../data/types';
 import type { Answers } from '../components/Content';
@@ -148,6 +148,9 @@ export const updateMember = (uid: string, data: { name?: string; organisation?: 
     if (data.courses && data.status !== 'approved' && was !== now) void notify(uid, 'courses', { en: 'Your course enrolment was updated', fr: 'Votre inscription aux cours a été mise à jour' }, { to: '/courses' });
     return r;
   });
+/** config/catalog { joinable: { courseId: true } }: courses that participants of other courses may ask to join
+ *  (shown under Other courses on My courses). Off by default, so a participant sees only their own courses. */
+export const setJoinable = (courseId: string, on: boolean) => setDoc(doc(db, 'config', 'catalog'), { joinable: { [courseId]: on } }, { merge: true });
 /** Participant: ask to join other course(s) (users/{uid}.wanted). The professor accepts or declines on the Enrolment page. */
 export const setWanted = (uid: string, wanted: string[]) => updateDoc(doc(db, 'users', uid), { wanted });
 const updateMember0 = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string; wanted?: string[] }, details: string) =>
@@ -166,6 +169,26 @@ export async function saveLinks(m: LinkMaster, details: string) {
   await setDoc(doc(db, 'private', cfgId('links')), { slides: m.slides ?? {}, docs: m.docs ?? {}, off: { slides: m.off?.slides ?? {}, docs: m.off?.docs ?? {} }, allOff: !!m.allOff });
   await setDoc(doc(db, 'config', cfgId('links')), publicLinks(m)); // full replace: links not shared disappear from the public copy
   void audit(PROFESSOR_EMAIL, 'links', { details });
+}
+
+/** 3-day executive course: copy the 5-day program's Drive links (with their Shared switches) and the answer keys
+ *  (key links and per-question corrections) to the 3-day course, which uses the same content. Nothing of the 5-day
+ *  program changes; links and keys already set for the 3-day course are replaced. */
+export async function copyCdoDocsToExec() {
+  const EX = 'cdo-exec.';
+  const pre = <T,>(o?: Record<string, T>) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k.includes('.') ? k : EX + k, v]));
+  const m = (await getDoc(doc(db, 'private', 'links'))).data() as LinkMaster | undefined;
+  let links = 0;
+  if (m) {
+    // Slides are per Part (P1…, same ids in both courses); documents are per activity (P1-1 → cdo-exec.P1-1).
+    await saveLinks({ slides: m.slides ?? {}, docs: pre(m.docs), off: { slides: m.off?.slides ?? {}, docs: pre(m.off?.docs) }, allOff: !!m.allOff }, 'copied from the 5-day program');
+    links = Object.keys(m.slides ?? {}).length + Object.keys(m.docs ?? {}).length;
+  }
+  const keys = (await getDocs(collection(db, 'keys'))).docs.filter((d) => !d.id.includes('.'));
+  const batch = writeBatch(db);
+  keys.forEach((d) => batch.set(doc(db, 'keys', EX + d.id), d.data()));
+  await batch.commit();
+  return { links, keys: keys.length };
 }
 
 // Grades and corrections (step 3):
@@ -281,7 +304,11 @@ export function useKey(activityId: string, enabled: boolean, retrigger: unknown)
   const [v, setV] = useState<ActivityKey | null>(null);
   useEffect(() => {
     if (!enabled) { setV(null); return; }
-    return onSnapshot(doc(db, 'keys', activityId), (s) => setV(s.exists() ? (s.data() as ActivityKey) : null), () => setV(null));
+    // A one-time read, repeated whenever something that can release the key changes (retrigger): a key that is not
+    // released is refused by the rules, and a refused live listener can break the database library in the browser.
+    let live = true;
+    getDoc(doc(db, 'keys', activityId)).then((s) => { if (live) setV(s.exists() ? (s.data() as ActivityKey) : null); }, () => { if (live) setV(null); });
+    return () => { live = false; };
   }, [activityId, enabled, retrigger]);
   return v;
 }

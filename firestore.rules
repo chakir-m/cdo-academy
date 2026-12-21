@@ -23,16 +23,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
     }
 
-    // Course spaces. The CDO courses (cdo-5day, cdo-exec) share the space 'cdo' and keep their original ids
+    // Course spaces. The CDO 5-day course is the space 'cdo' and keeps its original ids
     // (config/activities, exam ids 'final' and 'diagnostic', activity ids 'P1-1'). Every other course is its own
     // space: its ids start with '<space>.' (activity 'fund.M1-1', exam 'fund.final') and its settings live in
     // config/<name>.<space>.
     function spaceOf(id) { return id.matches('[a-z0-9-]+[.].+') ? id.split('[.]')[0] : 'cdo'; }
     function cfgDoc(name, sp) { return /databases/$(database)/documents/config/$(sp == 'cdo' ? name : name + '.' + sp); }
-    // The signed-in participant is enrolled in a course of this space (no course list = the CDO courses).
+    // The signed-in participant is enrolled in the course of this space (no course list = the CDO 5-day course,
+    // as before enrolment existed). The 3-day executive course is its own space 'cdo-exec' (own records).
     function enrolled(sp) {
       let cs = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('courses', []);
-      return sp == 'cdo' ? (cs.size() == 0 || cs.hasAny(['cdo-5day', 'cdo-exec'])) : cs.hasAny([sp]);
+      return sp == 'cdo' ? (cs.size() == 0 || cs.hasAny(['cdo-5day'])) : cs.hasAny([sp]);
     }
     function cfgName(id) { return id.split('[.]')[0]; }
     function cfgSpaceOk(id) { return id.split('[.]').size() == 1 || (id.split('[.]').size() == 2 && id.split('[.]')[1].matches('[a-z0-9-]{2,30}')); }
@@ -53,6 +54,10 @@ service cloud.firestore {
       let acts = exists(path) ? get(path).data.get('acts', {}) : {};
       return enrolled(spaceOf(activityId)) && ((activityId in acts) ? acts[activityId] == true : isOpenForAll(activityId));
     }
+
+    // Looking for my own record that does not exist yet (ids start with my uid, as in {uid}__{id}). Pages listen to
+    // these before they exist; a refused listener can break the database library in the browser.
+    function ownMissing(id) { return signedIn() && resource == null && id.split('__')[0] == request.auth.uid; }
 
     function validName(v) { return v is string && v.size() >= 2 && v.size() <= 100; }
     function validOrg(v) { return v is string && v.size() <= 120; }
@@ -96,7 +101,7 @@ service cloud.firestore {
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();
-      allow write: if isProfessor() && cfgSpaceOk(id) && cfgName(id) in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat'];
+      allow write: if isProfessor() && cfgSpaceOk(id) && cfgName(id) in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat', 'catalog'];
     }
 
     // private/{id}: the professor's own settings that participants must not read (private/links: every document link,
@@ -160,7 +165,7 @@ service cloud.firestore {
     }
 
     match /allowance/{id} {
-      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isProfessor() || ownMissing(id) || (signedIn() && resource != null && resource.data.uid == request.auth.uid);
       allow write: if isProfessor()
         && request.resource.data.keys().hasOnly(['uid', 'activityId', 'max', 'updatedAt'])
         && id == request.resource.data.uid + '__' + request.resource.data.activityId
@@ -171,7 +176,7 @@ service cloud.firestore {
     // history/{id}: earlier attempts, never changed or deleted (audit trail). The participant writes the copy of
     // their own submitted attempt when starting a new one; the professor writes one before reopening, resetting or invalidating.
     match /history/{id} {
-      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isProfessor() || ownMissing(id) || (signedIn() && resource != null && resource.data.uid == request.auth.uid);
       allow create: if (isProfessor() || (isApproved()
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.action == 'new-attempt'
@@ -229,7 +234,7 @@ service cloud.firestore {
     }
 
     match /submissions/{sid} {
-      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isProfessor() || ownMissing(sid) || (signedIn() && resource != null && resource.data.uid == request.auth.uid);
 
       allow create: if isApproved()
         && validSubmission(request.resource.data)
@@ -517,7 +522,7 @@ service cloud.firestore {
       return /databases/$(database)/documents/papers/$(n == 1 ? aid : aid + '__' + string(n));
     }
     match /papers/{pid} {
-      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid
+      allow read: if isProfessor() || ownMissing(pid) || (signedIn() && resource != null && resource.data.uid == request.auth.uid
         && exists(/databases/$(database)/documents/attempts/$(request.auth.uid + '__' + resource.data.examId))
         && get(/databases/$(database)/documents/attempts/$(request.auth.uid + '__' + resource.data.examId)).data.get('n', 1)
              >= resource.data.get('attempt', 1));
@@ -528,7 +533,7 @@ service cloud.firestore {
     // updated only by its owner, while the exam is open, before submitting and before the time limit (+1 min of grace).
     // The professor may delete it to allow a new attempt.
     match /attempts/{aid} {
-      allow read: if isProfessor() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isProfessor() || ownMissing(aid) || (signedIn() && resource != null && resource.data.uid == request.auth.uid);
 
       allow create: if isApproved()
         && aid == request.auth.uid + '__' + request.resource.data.examId
@@ -622,7 +627,7 @@ service cloud.firestore {
       // A participant may also look for their own result before it exists (the page listens to it): without this the
       // denied listener can break the database library in the browser.
       allow read: if isProfessor()
-        || (signedIn() && resource == null && rid.split('__')[0] == request.auth.uid)
+        || ownMissing(rid)
         || (signedIn() && resource != null && resource.data.uid == request.auth.uid && resource.data.released == true);
       allow write: if isProfessor();
       allow delete: if isApproved() && resource.data.uid == request.auth.uid && rid == request.auth.uid + '__final' && retaking(rid);

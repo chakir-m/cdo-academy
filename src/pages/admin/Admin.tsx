@@ -1,4 +1,4 @@
-import { bare, cfgPath, courseNow, isCdoSpace, isFinal, partTag, space } from '../../lib/space';
+import { bare, cfgPath, courseNow, isCdoSpace, isExecSpace, isFinal, partTag, space } from '../../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, AlertTriangle, EyeOff, Eye, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
@@ -7,7 +7,7 @@ import { useSession } from '../../lib/session';
 import { courseActivityIds, courseById, courses, enrolledCourses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { copyCdoDocsToExec, archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, partsOf, useBank, useExercises, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
@@ -734,7 +734,7 @@ export function AdminSettings() {
       <PageHeader title={t('navAdminSettings')} />
       <div className="grid max-w-read grid-cols-[minmax(0,1fr)] gap-4">
         <BackupCard />
-        <ImportCard />
+        <ImportCard />{isExecSpace() && <ExecCopyCard />}
         <MenusCard />
         <Card className="p-5"><div className="font-semibold">{t('settingsInstitution')}</div><p className="mt-1 text-sm text-muted">UM6P · CDO</p></Card>
         <Card className="p-5"><div className="font-semibold">{t('settingsCert')}</div><p className="mt-1 text-sm text-muted">Chakir El Mostapha</p></Card>
@@ -828,6 +828,26 @@ function BackupCard() {
       <p className="mt-1 text-sm text-muted">{pick({ en: 'Downloads everything in the platform to one file on this computer: accounts, settings, submissions, grades, exams, results, certificates, announcements, attendance and your conversations. Keep it in a safe place: it contains personal data and the answer keys. Nothing is changed in the platform. Private messages between participants and passwords are not included.', fr: 'Télécharge tout le contenu de la plateforme dans un fichier sur cet ordinateur : comptes, réglages, rendus, notes, examens, résultats, certificats, annonces, présences et vos conversations. Gardez-le en lieu sûr : il contient des données personnelles et les corrigés. Rien n’est modifié dans la plateforme. Les messages privés entre participants et les mots de passe n’y sont pas.' })}</p>
       <Button className="mt-3" onClick={go} disabled={!!busy} data-backup-go>{busy ? pick({ en: `Reading ${busy}…`, fr: `Lecture ${busy}…` }) : pick({ en: 'Download full backup', fr: 'Télécharger la sauvegarde complète' })}</Button>
       {msg && <p role="status" className="mt-2 text-sm" data-backup-msg>{msg}</p>}
+    </Card>
+  );
+}
+
+/** 3-day executive course: take the Drive links and answer keys of the 5-day program (same content). */
+function ExecCopyCard() {
+  const { pick } = useI18n();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const go = async () => {
+    if (!window.confirm(pick({ en: 'Copy the Drive links and the answer keys of the 5-day program to the 3-day course? Links and keys already set for the 3-day course are replaced. The 5-day program does not change.', fr: 'Copier les liens Drive et les corrigés du programme 5 jours vers le cours de 3 jours ? Les liens et corrigés déjà réglés pour le cours de 3 jours sont remplacés. Le programme 5 jours ne change pas.' }))) return;
+    setMsg({ ok: true, text: '…' });
+    try { const r = await copyCdoDocsToExec(); setMsg({ ok: true, text: pick({ en: `Copied ${r.links} links and ${r.keys} answer keys. Check the Shared switches below.`, fr: `${r.links} liens et ${r.keys} corrigés copiés. Vérifiez les interrupteurs Partagé ci-dessous.` }) }); }
+    catch (e) { setMsg({ ok: false, text: String((e as { code?: string }).code ?? e) }); }
+  };
+  return (
+    <Card className="p-5" data-exec-copy>
+      <div className="font-semibold">{pick({ en: 'Same documents as the 5-day program', fr: 'Mêmes documents que le programme 5 jours' })}</div>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'The 3-day course uses the CDO content and question bank, but keeps its own participants, results and settings. One click copies the Drive links (slides and activity documents) and the answer keys of the 5-day program here.', fr: 'Le cours de 3 jours utilise le contenu et la banque de questions CDO, mais garde ses propres participants, résultats et réglages. Un clic copie ici les liens Drive (diapositives et documents des activités) et les corrigés du programme 5 jours.' })}</p>
+      <Button className="mt-3" onClick={() => void go()}>{pick({ en: 'Copy from the 5-day program', fr: 'Copier depuis le programme 5 jours' })}</Button>
+      {msg && <p className={cx('mt-2 text-sm', msg.ok ? 'text-ok' : 'text-red-600')} role="status">{msg.text}</p>}
     </Card>
   );
 }

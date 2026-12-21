@@ -1,3 +1,4 @@
+import { courseNow } from '../lib/space';
 import { xid } from '../lib/space';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -83,7 +84,7 @@ export default function Certificate() {
             <Button className="no-print mt-4" onClick={printCertificate}><Download size={16} /> {t('certDownload')}</Button>
             <p className="no-print mt-2 text-xs text-muted">{pick({ en: 'In the print window, choose “Save as PDF”.', fr: 'Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».' })}</p>
           </> : <>
-            <CertificateCard c={{ name: userName, course: 'cdo-5day', date: '—', number: 'CDO-0000-XXXX-XXXX' }} sample />
+            <CertificateCard c={{ name: userName, course: courseNow(), date: '—', number: 'CDO-0000-XXXX-XXXX' }} sample />
             <p className="mt-3 text-sm text-muted">{pick({ en: 'Your certificate appears here once the professor issues it.', fr: 'Votre certificat apparaît ici dès que le professeur le délivre.' })}</p>
           </>}
         </div>
