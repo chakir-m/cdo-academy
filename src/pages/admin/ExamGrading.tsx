@@ -1,4 +1,4 @@
-import { bare, isFinal, xid } from '../../lib/space';
+import { bare, examKind, isFinal, xid, partTag } from '../../lib/space';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Eye, EyeOff, FileText, RotateCcw, Scale, XCircle } from 'lucide-react';
@@ -82,7 +82,7 @@ export function ExamMarking() {
       <p className="mb-4 max-w-read text-sm text-muted">{pick({ en: 'Each finished paper, with a mark proposed from the private key. Save the mark, review the written answer, then release it to the participant if you want. Participants see nothing until you release.', fr: 'Chaque copie terminée, avec une note proposée à partir du corrigé privé. Enregistrez la note, relisez la réponse rédigée, puis publiez-la au participant si vous le souhaitez. Les participants ne voient rien avant la publication.' })}</p>
       {bulk.length > 0 && <div className="mb-4 flex flex-wrap items-center gap-2" data-exam-bulk>
         {bulk.map(({ e, toMark, toRelease }) => <Fragment key={e}>
-          <span className="text-sm font-semibold">{pick(NAMES[e])}:</span>
+          <span className="text-sm font-semibold">{pick(NAMES[examKind(e)])}:</span>
           <Button variant="secondary" className="py-1.5 text-xs" disabled={!bank.length || !toMark.length} data-mark-all={e} onClick={() => void run(() => markAll(bank, toMark, d.papers, e, d.course, d.cfg?.[e], false, Date.now(), exs, d.results), pick({ en: `${toMark.length} paper(s) marked (not released)`, fr: `${toMark.length} copie(s) corrigée(s) (non publiées)` }))}>{pick({ en: 'Save all proposed marks', fr: 'Enregistrer toutes les notes proposées' })} ({toMark.length})</Button>
           <Button className="py-1.5 text-xs" disabled={!toRelease.length} data-release-all={e} onClick={() => { if (window.confirm(pick({ en: `Release the mark and correction to ${toRelease.length} participant(s)?`, fr: `Publier la note et la correction à ${toRelease.length} participant(s) ?` }))) void run(() => releaseResults(e, toRelease, true), pick({ en: `${toRelease.length} released`, fr: `${toRelease.length} publiée(s)` })); }}>{pick({ en: 'Release all marked', fr: 'Publier toutes les notes' })} ({toRelease.length})</Button>
         </Fragment>)}
@@ -98,7 +98,7 @@ export function ExamMarking() {
           <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line" data-exam-list>
             {list.map((x, i) => { const head = i === 0 || list[i - 1].examId !== x.examId; return (
               <li key={x.id}>
-                {head && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted">{pick(NAMES[x.examId])}</div>}
+                {head && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted">{pick(NAMES[examKind(x.examId)])}</div>}
                 <button onClick={() => { setSel(x.id); setMsg(''); if (window.innerWidth < 1024) setTimeout(() => document.getElementById('exam-detail')?.scrollIntoView({ block: 'start' }), 100); }} data-exam-item={x.id} className={cx('block w-full px-4 py-3 text-left text-sm hover:bg-raised', a?.id === x.id && 'bg-accent/10')}>
                   <div className="font-semibold">{name(x.uid)}{(x.n ?? 1) > 1 && <span className="font-normal text-muted"> · {pick({ en: `attempt ${x.n}`, fr: `tentative ${x.n}` })}</span>}</div>
                   <div className="text-xs text-muted">{status(x)}</div>
@@ -106,7 +106,7 @@ export function ExamMarking() {
           </ul></Card>
           {a && <div id="exam-detail" className="min-w-0 space-y-4" data-exam-detail={a.id}>
             <Card className="p-5">
-              <div className="flex flex-wrap items-baseline gap-2"><h2 className="text-lg font-semibold"><PersonName uid={a.uid} name={name(a.uid)} /></h2><span className="text-sm text-muted">· {pick(NAMES[a.examId])}{used !== null ? ` · ${pick({ en: `${used} of ${p?.minutes ?? '?'} min used`, fr: `${used} sur ${p?.minutes ?? '?'} min utilisées` })}` : ''}{p?.extra ? ` (${p.extra > 0 ? '+' : ''}${p.extra} min)` : ''}</span></div>
+              <div className="flex flex-wrap items-baseline gap-2"><h2 className="text-lg font-semibold"><PersonName uid={a.uid} name={name(a.uid)} /></h2><span className="text-sm text-muted">· {pick(NAMES[examKind(a.examId)])}{used !== null ? ` · ${pick({ en: `${used} of ${p?.minutes ?? '?'} min used`, fr: `${used} sur ${p?.minutes ?? '?'} min utilisées` })}` : ''}{p?.extra ? ` (${p.extra > 0 ? '+' : ''}${p.extra} min)` : ''}</span></div>
               {!p ? <p className="mt-2 text-sm text-bad">{pick({ en: 'Paper not found.', fr: 'Copie introuvable.' })}</p> : (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <div className="rounded-lg border border-line p-3" data-exam-proposed>
@@ -143,7 +143,7 @@ export function ExamMarking() {
               <h3 className="mb-3 font-semibold">{pick({ en: 'Correction', fr: 'Correction' })} <span className="text-sm font-normal text-muted">· {pick({ en: `${prop.details.filter((x) => !x.ex && x.mine === x.correct).length}/${p.questions.length} questions correct`, fr: `${prop.details.filter((x) => !x.ex && x.mine === x.correct).length}/${p.questions.length} questions justes` })}</span></h3>
               <ol className="space-y-3 text-sm">{p.questions.map((q, k) => { const dd = prop.details.find((x) => x.id === q.id); const ok = !!dd && dd.mine === dd.correct; const op = fr && q.fr ? q.fr.options : q.options; return (
                 <li key={q.id} className="flex gap-3">{ok ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <XCircle size={18} className="shrink-0 text-bad" />}
-                  <div className="min-w-0"><div className="font-medium">{k + 1}. {fr && q.fr ? q.fr.stem : q.stem} <span className="font-mono text-xs text-muted">P{q.part}</span></div>
+                  <div className="min-w-0"><div className="font-medium">{k + 1}. {fr && q.fr ? q.fr.stem : q.stem} <span className="font-mono text-xs text-muted">{partTag(q.part)}</span></div>
                     <div><span className="text-muted">{pick({ en: 'Answer', fr: 'Réponse' })}: </span>{dd && dd.mine >= 0 ? `${L(dd.mine)}. ${op[dd.mine] ?? ''}` : '—'}</div>
                     {!ok && dd && <div><span className="text-muted">{pick({ en: 'Key', fr: 'Corrigé' })}: </span><b>{L(dd.correct)}. {op[dd.correct] ?? ''}</b></div>}</div></li>); })}</ol>
               {(p.exercises ?? []).filter((x) => x.pool !== 'W').map((x) => { const ch = fr && x.fr ? x.fr.choices : x.choices; const ds = prop.details.filter((y) => y.ex === x.id); return (

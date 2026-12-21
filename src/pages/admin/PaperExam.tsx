@@ -1,4 +1,4 @@
-import { xid, examKind, isFinal } from '../../lib/space';
+import { xid, examKind, isFinal, partTag } from '../../lib/space';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Printer, RefreshCw } from 'lucide-react';
@@ -167,7 +167,7 @@ function KeySheet({ v, examId, course, cohort, date, exById }: { v: Variant; exa
       <table className="mt-3 w-full border-collapse text-[9pt]">
         <thead><tr className="bg-stone-100"><Th>#</Th><Th>Key</Th><Th>Part</Th><Th>Question</Th><Th>Bank ID</Th></tr></thead>
         <tbody>{v.questions.map((q, i) => (
-          <tr key={q.id} className="break-inside-avoid align-top"><Td c>{i + 1}</Td><Td c><b>{v.key[i]}</b></Td><Td c>P{q.part}</Td><Td>{q.stem.length > 120 ? `${q.stem.slice(0, 117)}…` : q.stem}</Td><Td c>{q.id}</Td></tr>))}</tbody>
+          <tr key={q.id} className="break-inside-avoid align-top"><Td c>{i + 1}</Td><Td c><b>{v.key[i]}</b></Td><Td c>{partTag(q.part)}</Td><Td>{q.stem.length > 120 ? `${q.stem.slice(0, 117)}…` : q.stem}</Td><Td c>{q.id}</Td></tr>))}</tbody>
       </table>
       {v.xs.map((x, k) => (
         <div key={x.id} className="mt-3 break-inside-avoid" data-key-exercise>

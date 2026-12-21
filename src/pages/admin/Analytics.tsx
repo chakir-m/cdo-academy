@@ -1,4 +1,4 @@
-import { bare, isFinal, xid } from '../../lib/space';
+import { bare, isFinal, xid, partTag } from '../../lib/space';
 import { Link, useParams } from 'react-router-dom';
 import { Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
@@ -90,7 +90,7 @@ export function AdminAnalytics() {
         <Card className="p-5"><div className="mb-1 font-semibold">{pick({ en: 'Final exam: success by Part', fr: 'Examen final : réussite par Partie' })}</div>
           <p className="mb-3 text-xs text-muted">{pick({ en: 'Share of correct answers on the questions of each Part, all papers together.', fr: 'Part de bonnes réponses aux questions de chaque Partie, toutes copies confondues.' })}</p>
           {finals.length === 0 ? <p className="text-sm text-muted">{pick({ en: 'No marked paper yet.', fr: 'Aucune copie corrigée pour le moment.' })}</p> : (
-            <div className="space-y-2.5">{modules.map((mod, i) => parts[i].n > 0 && <div key={mod.id} className="grid grid-cols-[2.5rem_1fr] items-center gap-3 text-sm"><span className="font-mono font-semibold text-muted">P{i + 1}</span><ProgressBar value={pct(parts[i].ok, parts[i].n)} /></div>)}</div>)}
+            <div className="space-y-2.5">{modules.map((mod, i) => parts[i].n > 0 && <div key={mod.id} className="grid grid-cols-[2.5rem_1fr] items-center gap-3 text-sm"><span className="font-mono font-semibold text-muted">{partTag(i + 1)}</span><ProgressBar value={pct(parts[i].ok, parts[i].n)} /></div>)}</div>)}
         </Card>
       </div>
 

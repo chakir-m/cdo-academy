@@ -1,4 +1,4 @@
-import { cfgPath, examKind, examsOf, isFinal } from '../../lib/space';
+import { cfgPath, defCourse, examKind, examsOf, isCdoSpace, isFinal, partTag, xid } from '../../lib/space';
 import { finalMark, finalOf } from '../../lib/exam';
 import { PersonName } from './PersonPanel';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -33,7 +33,7 @@ export function useExamData() {
   const results = useMine<Result>('results', uid, true);
   const certs = useMine<Certificate>('certificates', uid, true);
   const history = useMine<ExamHistory>('examHistory', uid, true);
-  const course = finalOf(cfg)?.course ?? 'cdo-5day';
+  const course = finalOf(cfg)?.course ?? defCourse();
   return { cfg, papers, attempts, results, certs, history, members, course };
 }
 
@@ -171,9 +171,9 @@ function ExamPanel({ examId, bank, exs, blocked, d, picks }: { picks?: ExamPicks
         {st?.resultsAt && <span>{pick({ en: 'Results released', fr: 'Résultats publiés' })} {fmtTs(st.resultsAt)}{resultsDue && st.resultsDone?.toMillis() === st.resultsAt.toMillis() ? ` ✓` : ''}</span>}</div>}
       {showSettings && <ExamSettingsForm examId={examId} st={st} course={d.course} bank={bank} exs={exs} onSaved={(m) => { setMsg(m); setShowSettings(false); }} />}
       <div className="space-y-4 p-4">
-        {isFinal(examId) && (
+        {isFinal(examId) && isCdoSpace() && (
           <label className="flex flex-wrap items-center gap-2 text-sm"><span className="font-medium">{pick({ en: 'Paper format', fr: 'Format de la copie' })}</span>
-            <select value={d.course} onChange={(e) => void run({ en: 'Saved', fr: 'Enregistré' }, () => setExamCfg({ final: { course: e.target.value } }))} className="rounded-lg border border-line bg-bg px-2 py-1.5">
+            <select value={d.course} onChange={(e) => void run({ en: 'Saved', fr: 'Enregistré' }, () => setExamCfg({ [xid('final')]: { course: e.target.value } }))} className="rounded-lg border border-line bg-bg px-2 py-1.5">
               <option value="cdo-5day">{pick({ en: '5-day program: Core and Deep-dive questions', fr: 'Programme 5 jours : questions Core et Deep-dive' })}</option>
               <option value="cdo-exec">{pick({ en: 'Executive certificate: Core questions only', fr: 'Certificat exécutif : questions Core seulement' })}</option>
             </select>
@@ -284,7 +284,7 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
     setErr('');
     const m = Number(minutes), pm = Number(pass), ma = Number(maxA);
     const bad = final && nums.findIndex((n, i) => !Number.isInteger(n) || n < 0 || (bank.length > 0 && n > pool[i]));
-    if (final && bad !== -1 && bad !== false) return setErr(pick({ en: `Part ${Number(bad) + 1}: choose 0 to ${pool[Number(bad)]} questions.`, fr: `Partie ${Number(bad) + 1} : choisissez de 0 à ${pool[Number(bad)]} questions.` }));
+    if (final && bad !== -1 && bad !== false) return setErr(pick({ en: `${partTag(Number(bad) + 1)}: choose 0 to ${pool[Number(bad)]} questions.`, fr: `${partTag(Number(bad) + 1)} : choisissez de 0 à ${pool[Number(bad)]} questions.` }));
     if (final && total < 1) return setErr(pick({ en: 'The paper needs at least one question.', fr: 'La copie doit contenir au moins une question.' }));
     if (!Number.isInteger(m) || m < 5 || m > 240) return setErr(pick({ en: 'Duration: 5 to 240 minutes.', fr: 'Durée : 5 à 240 minutes.' }));
     if (final && !(pm >= 0 && pm <= 20)) return setErr(pick({ en: 'Pass mark: 0 to 20.', fr: 'Seuil : 0 à 20.' }));
@@ -306,12 +306,12 @@ function ExamSettingsForm({ examId, st, course, bank, exs, onSaved }: { examId: 
       {final && <div>
         <label className="mb-3 flex flex-wrap items-center gap-2 text-sm font-medium">{pick({ en: 'Number of questions', fr: 'Nombre de questions' })}
           <input aria-label="total questions" type="number" min={1} value={total} onChange={(e) => setPer(spread(Number(e.target.value) || 0, perPartOf(course), pool.map((n) => n || 99)).map(String))} className="w-20 rounded-lg border border-line bg-bg px-2 py-1.5 text-sm" />
-          <span className="text-xs font-normal text-muted">{pick({ en: 'for example 40 or 30: shared out across the Parts in the usual proportions; adjust each Part below if you want', fr: 'par exemple 40 ou 30 : réparties entre les Parties dans les proportions habituelles ; ajustez chaque Partie ci-dessous si vous voulez' })}</span></label>
-        <div className="mb-1 text-sm font-medium">{pick({ en: 'Questions per Part', fr: 'Questions par Partie' })} <span className="font-normal text-muted">· {pick({ en: 'total', fr: 'total' })} {total}</span></div>
+          <span className="text-xs font-normal text-muted">{pick(isCdoSpace() ? { en: 'for example 40 or 30: shared out across the Parts in the usual proportions; adjust each Part below if you want', fr: 'par exemple 40 ou 30 : réparties entre les Parties dans les proportions habituelles ; ajustez chaque Partie ci-dessous si vous voulez' } : { en: 'shared out evenly across the modules; adjust each module below if you want', fr: 'réparties également entre les modules ; ajustez chaque module ci-dessous si vous voulez' })}</span></label>
+        <div className="mb-1 text-sm font-medium">{pick(isCdoSpace() ? { en: 'Questions per Part', fr: 'Questions par Partie' } : { en: 'Questions per module', fr: 'Questions par module' })} <span className="font-normal text-muted">· {pick({ en: 'total', fr: 'total' })} {total}</span></div>
         <div className="flex flex-wrap gap-2">{per.map((v, i) => (
-          <label key={i} className="flex flex-col text-xs text-muted">P{i + 1}<input aria-label={`P${i + 1}`} type="number" min={0} max={pool[i] || undefined} value={v} onChange={(e) => setPer((p) => p.map((x, j) => (j === i ? e.target.value : x)))} className={cx(field, 'w-16 text-ink')} />{bank.length > 0 && <span>/ {pool[i]}</span>}</label>))}</div>
+          <label key={i} className="flex flex-col text-xs text-muted">{partTag(i + 1)}<input aria-label={partTag(i + 1)} type="number" min={0} max={pool[i] || undefined} value={v} onChange={(e) => setPer((p) => p.map((x, j) => (j === i ? e.target.value : x)))} className={cx(field, 'w-16 text-ink')} />{bank.length > 0 && <span>/ {pool[i]}</span>}</label>))}</div>
       </div>}
-      {final && <div className="space-y-2" data-ex-settings>
+      {final && isCdoSpace() && <div className="space-y-2" data-ex-settings>
         {check(withEx, setWithEx, { en: 'Add two exercises after the QCM: one from P1, P4 or P5 and one from P6, drawn at random for each participant', fr: 'Ajouter deux exercices après le QCM : un de P1, P4 ou P5 et un de P6, tirés au hasard pour chaque participant' })}
         {withEx && <div className="flex flex-wrap gap-x-5 gap-y-1 pl-6 text-sm" role="radiogroup" aria-label="second exercise">
           <span className="text-muted">{pick({ en: 'Exercise B (P6):', fr: 'Exercice B (P6) :' })}</span>

@@ -1,4 +1,4 @@
-import { bare, cfgPath, courseNow, isFinal, space } from '../../lib/space';
+import { bare, cfgPath, courseNow, isCdoSpace, isFinal, partTag, space } from '../../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, AlertTriangle, EyeOff, Eye, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
@@ -9,7 +9,7 @@ import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
 import { archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
-import { checkImport, runImport, useBank, useExercises, useOne } from '../../lib/exam';
+import { checkImport, runImport, partsOf, useBank, useExercises, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
 import { CohortExports } from './Analytics';
 import { MarksSummary } from './MarksSummary';
@@ -604,7 +604,7 @@ export function AdminBank() {
   const { t, pick } = useI18n();
   const bank = useBank(true);
   const [part, setPart] = useState(0);
-  const rows = [1, 2, 3, 4, 5, 6, 7].map((n) => { const q = bank.filter((x) => x.part === n); const ref = bankSummary[n - 1]; return { part: n, core: q.length ? q.filter((x) => x.tag === 'core').length : ref.core, deep: q.length ? q.filter((x) => x.tag === 'deep').length : ref.deep, total: q.length || ref.total }; });
+  const rows = Array.from({ length: partsOf() }, (_, i) => i + 1).map((n) => { const q = bank.filter((x) => x.part === n); const ref = (isCdoSpace() ? bankSummary[n - 1] : undefined) ?? { core: 0, deep: 0, total: 0 }; return { part: n, core: q.length ? q.filter((x) => x.tag === 'core').length : ref.core, deep: q.length ? q.filter((x) => x.tag === 'deep').length : ref.deep, total: q.length || ref.total }; });
   const total = rows.reduce((s, b) => s + b.total, 0);
   const list = bank.filter((q) => q.part === part).sort((x, y) => x.id.localeCompare(y.id));
   return (
@@ -616,12 +616,12 @@ export function AdminBank() {
       <Card className="overflow-x-auto"><table className="w-full min-w-[480px] text-sm">
         <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('core')}</th><th className="px-4 py-2">{t('deep')}</th><th className="px-4 py-2">{t('total')}</th><th className="px-4 py-2 w-1/3" /></tr></thead>
         <tbody>{rows.map((b) => (
-          <tr key={b.part} className={cx('border-t border-line', bank.length > 0 && 'cursor-pointer hover:bg-raised', part === b.part && 'bg-accent-soft')} onClick={() => bank.length && setPart(part === b.part ? 0 : b.part)}><td className="px-4 py-2 font-mono font-semibold">P{b.part}</td><td className="px-4 py-2 tabular-nums">{b.core}</td><td className="px-4 py-2 tabular-nums">{b.deep}</td><td className="px-4 py-2 font-semibold tabular-nums">{b.total}</td>
+          <tr key={b.part} className={cx('border-t border-line', bank.length > 0 && 'cursor-pointer hover:bg-raised', part === b.part && 'bg-accent-soft')} onClick={() => bank.length && setPart(part === b.part ? 0 : b.part)}><td className="px-4 py-2 font-mono font-semibold">{partTag(b.part)}</td><td className="px-4 py-2 tabular-nums">{b.core}</td><td className="px-4 py-2 tabular-nums">{b.deep}</td><td className="px-4 py-2 font-semibold tabular-nums">{b.total}</td>
             <td className="px-4 py-2"><div className="flex h-2 overflow-hidden rounded-full bg-raised"><div className="bg-accent" style={{ width: `${pct(b.core, 30)}%` }} /><div className="bg-accent/40" style={{ width: `${pct(b.deep, 30)}%` }} /></div></td></tr>))}</tbody>
       </table></Card>
       {bank.length > 0 && <p className="mt-2 text-xs text-muted">{pick({ en: 'Click a Part to see its questions with the answer.', fr: 'Cliquez sur une Partie pour voir ses questions avec la réponse.' })}</p>}
       {list.length > 0 && <div className="mt-4 space-y-2">{list.map((q) => (
-        <Card key={q.id} className="p-4 text-sm"><div className="font-semibold"><span className="mr-2 font-mono text-muted">{q.id}</span>{q.stem} <Chip className="ml-1">{q.tag === 'core' ? t('core') : t('deep')}</Chip></div>
+        <Card key={q.id} className="p-4 text-sm"><div className="font-semibold"><span className="mr-2 font-mono text-muted">{bare(q.id)}</span>{q.stem} <Chip className="ml-1">{q.tag === 'core' ? t('core') : t('deep')}</Chip></div>
           <ol className="mt-2 space-y-0.5">{q.options.map((o, k) => <li key={k} className={k === q.correct ? 'font-semibold text-ok' : 'text-muted'}>{String.fromCharCode(65 + k)}. {o}</li>)}</ol>
           <p className="mt-2 text-muted">{q.why} <span className="whitespace-nowrap">({q.source})</span></p></Card>))}</div>}
       <ExerciseBank />

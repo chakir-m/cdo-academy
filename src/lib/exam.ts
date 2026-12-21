@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, FieldPath, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { logged, notify, notifyProf } from './data';
 import { courseById, spaceOf } from '../data/courses';
-import { bankDoc, cfgId, cfgPath, examKind, inSpace, isFinal, space, spaceOfId, xid } from './space';
+import { bankDoc, cfgId, cfgPath, defCourse, examKind, inSpace, isFinal, space, spaceOfId, xid } from './space';
 import type { L10n } from '../data/types';
 
 // Exams, question bank, corrections and certificates (rules in firestore.rules).
@@ -89,11 +89,13 @@ export interface ActivityKey { url?: string; items?: Record<string, L10n>; notes
 export const DIAGNOSTIC_IDS = ['P1-01', 'P1-02', 'P1-15', 'P2-01', 'P3-01', 'P4-03', 'P5-09', 'P5-10', 'P6-04', 'P6-18'];
 export const DIAGNOSTIC_MINUTES = 15;
 /** Questions per Part in a final paper (instructor blueprint). The executive paper uses Core questions only. */
-export const BLUEPRINT: Record<string, number[]> = { 'cdo-5day': [7, 4, 6, 4, 6, 9, 4], 'cdo-exec': [4, 2, 2, 2, 3, 5, 2] };
+export const BLUEPRINT: Record<string, number[]> = { 'cdo-5day': [7, 4, 6, 4, 6, 9, 4], 'cdo-exec': [4, 2, 2, 2, 3, 5, 2], fund: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2] };
+/** Number of Parts (CDO) or modules (other courses) whose questions make up a paper. */
+export const partsOf = (course = defCourse()) => courseById(course)?.moduleIds.length ?? 7;
 
-export const minutesOf = (examId: ExamId, course = 'cdo-5day', s?: ExamSettings) => s?.minutes ?? (examKind(examId) === 'diagnostic' ? DIAGNOSTIC_MINUTES : courseById(course)?.exam.minutes ?? 60);
-export const passMarkOf = (course = 'cdo-5day', s?: ExamSettings) => s?.passMark ?? courseById(course)?.exam.passMark ?? 10;
-export const perPartOf = (course = 'cdo-5day', s?: ExamSettings) => s?.perPart?.length === 7 ? s.perPart : BLUEPRINT[course] ?? BLUEPRINT['cdo-5day'];
+export const minutesOf = (examId: ExamId, course = defCourse(), s?: ExamSettings) => s?.minutes ?? (examKind(examId) === 'diagnostic' ? DIAGNOSTIC_MINUTES : courseById(course)?.exam.minutes ?? 60);
+export const passMarkOf = (course = defCourse(), s?: ExamSettings) => s?.passMark ?? courseById(course)?.exam.passMark ?? 10;
+export const perPartOf = (course = defCourse(), s?: ExamSettings) => s?.perPart?.length === partsOf(course) ? s.perPart : BLUEPRINT[course] ?? Array.from({ length: partsOf(course) }, () => 2);
 export const maxAttemptsOf = (s?: ExamSettings) => s?.maxAttempts ?? 1;
 export const pointsOf = (s?: ExamSettings) => (s?.points?.length === 3 ? s.points : DEFAULT_POINTS);
 /** The paper document of attempt n of one exam (attempt 1 keeps the original id). */
@@ -107,7 +109,7 @@ export function canStart(c: ExamState | undefined, now = Date.now()) {
 /** Participants already in the exam can keep answering until their time limit, even after the closing date. */
 export const isRunning = (c: ExamState | undefined, now = Date.now()) => !!c?.open || (!!c?.opensAt && now >= c.opensAt.toMillis());
 /** Questions available per Part for a final paper (the diagnostic questions are never drawn). */
-export const poolPerPart = (bank: BankQ[], course: string) => [1, 2, 3, 4, 5, 6, 7].map((p) => bank.filter((q) => q.part === p && !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true)).length);
+export const poolPerPart = (bank: BankQ[], course: string) => Array.from({ length: partsOf(course) }, (_, i) => i + 1).map((p) => bank.filter((q) => q.part === p && !DIAGNOSTIC_IDS.includes(q.id) && (course === 'cdo-exec' ? q.tag === 'core' : true)).length);
 
 
 /** Shares n questions across the Parts in proportion to the blueprint (largest remainder), never more than a Part's pool. */
@@ -299,7 +301,8 @@ export async function selfRetake(a: Attempt, r: Result) {
 export const startAttempt = (uid: string, examId: ExamId) =>
   setDoc(doc(db, 'attempts', `${uid}__${examId}`), { uid, examId, answers: {}, status: 'started', startedAt: serverTimestamp(), updatedAt: serverTimestamp() });
 export const saveAnswer = (uid: string, examId: ExamId, qid: string, v: number | string) =>
-  updateDoc(doc(db, 'attempts', `${uid}__${examId}`), { [`answers.${qid}`]: v, updatedAt: serverTimestamp() });
+  // A field path, not a dotted string: question ids of other courses contain a dot (fund.M1-01).
+  updateDoc(doc(db, 'attempts', `${uid}__${examId}`), new FieldPath('answers', qid), v, 'updatedAt', serverTimestamp());
 export const submitAttempt = (uid: string, examId: ExamId) =>
   updateDoc(doc(db, 'attempts', `${uid}__${examId}`), { status: 'submitted', submittedAt: serverTimestamp(), updatedAt: serverTimestamp() });
 
@@ -493,7 +496,7 @@ export interface ImportFile { format: 'cdo-import'; version: string; bank: BankQ
 export function checkImport(x: unknown): ImportFile {
   const f = x as ImportFile;
   if (!f || f.format !== 'cdo-import' || !Array.isArray(f.bank) || typeof f.activityKeys !== 'object') throw new Error('not a CDO import file');
-  for (const q of f.bank) if (!/^P\d-\d\d$/.test(q.id) || q.options?.length !== 4 || !(q.correct >= 0 && q.correct <= 3)) throw new Error('bad question ' + q.id);
+  for (const q of f.bank) if (!/^(P\d|[a-z0-9-]+\.M\d{1,2})-\d\d$/.test(q.id) || q.options?.length !== 4 || !(q.correct >= 0 && q.correct <= 3)) throw new Error('bad question ' + q.id);
   for (const x of f.exercises ?? []) {
     const ok = x.pool === 'W' ? /^XW\d+$/.test(x.id) && !!x.criteria?.length && x.criteria.every((c) => Array.isArray(c.any))
       : /^X[AB]\d+$/.test(x.id) && EX_POOLS.includes(x.pool) && !!x.choices?.length && !!x.items?.length && x.items.every((i) => i.correct >= 0 && i.correct < x.choices.length);
@@ -514,7 +517,7 @@ export const bankCount = async () => (await getDocs(collection(db, 'bank'))).doc
 /** Results date (professor console): once it has passed, marks every finished attempt of current participants and
  *  releases all their results, once per date. Runs when a professor page is open at or after that time. */
 export async function autoRelease(examId: ExamId, st: ExamState, memberIds: string[]) {
-  const course = st.course ?? 'cdo-5day';
+  const course = st.course ?? defCourse();
   const get = async <T,>(c: string, byExam = true) => (await getDocs(byExam ? query(collection(db, c), where('examId', '==', examId)) : collection(db, c))).docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
   const [all, papers, attempts, results] = await Promise.all([get<BankQ & ExBank>('bank', false), get<Paper>('papers'), get<Attempt>('attempts'), get<Result>('results')]);
   const bank = all.filter((x) => !(x as { kind?: string }).kind) as BankQ[], exs = all.filter(isEx) as ExBank[];

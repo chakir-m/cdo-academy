@@ -39,8 +39,14 @@ export const cfgPath = (name: string) => `config/${cfgId(name)}`;
 
 /** Exam id of the space in use: 'final' or 'diagnostic' in CDO, '<space>.final' elsewhere. */
 export const xid = (e: 'final' | 'diagnostic') => (legacy() ? e : `${current}.${e}`);
-/** Both exams of the space in use (diagnostic first). */
-export const examsOf = () => [xid('diagnostic'), xid('final')];
+/** The exams of the space in use (diagnostic first). The diagnostic test exists in the CDO space only. */
+export const examsOf = () => (legacy() ? [xid('diagnostic'), xid('final')] : [xid('final')]);
+/** Short label of a Part or module number: P1 (CDO Parts) or M1 (modules of other courses). */
+export const partTag = (n: number) => `${legacy() ? 'P' : 'M'}${n}`;
+/** The default course of the space in use, for exam settings saved before a course was chosen. */
+export const defCourse = () => (legacy() ? 'cdo-5day' : current);
+/** The space in use is the original CDO one. */
+export const isCdoSpace = () => legacy();
 /** Professor-only documents in bank/ (blocked list, chosen questions) for the space in use. */
 export const bankDoc = (name: string) => (legacy() ? name : `${name}.${current}`);
 /** A record (bank question, exam id, activity id) belongs to the space in use. */

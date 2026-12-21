@@ -1,4 +1,4 @@
-import { bare, cfgPath, courseNow, examKind, examsOf, isFinal, xid } from '../lib/space';
+import { bare, cfgPath, courseNow, examKind, examsOf, isCdoSpace, isFinal, xid, partTag } from '../lib/space';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -98,8 +98,8 @@ function ExamCard({ examId, onRun }: { examId: ExamId; onRun: () => void }) {
   else body = <Button onClick={() => void start()} disabled={busy}>{t('examStart')}</Button>;
   return (
     <Card className="p-6">
-      <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><h2 className="text-lg font-semibold">{pick(NAMES[examId])}</h2></div>
-      <p className="mt-2 text-sm text-muted">{st?.pick === 'chosen' ? pick({ en: 'A paper prepared for you by the professor from the question bank.', fr: 'Une copie préparée pour vous par le professeur dans la banque de questions.' }) : pick(ABOUT[examId])}</p>
+      <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-300"><Timer size={18} /></span><h2 className="text-lg font-semibold">{pick(NAMES[examKind(examId)])}</h2></div>
+      <p className="mt-2 text-sm text-muted">{st?.pick === 'chosen' ? pick({ en: 'A paper prepared for you by the professor from the question bank.', fr: 'Une copie préparée pour vous par le professeur dans la banque de questions.' }) : pick(examKind(examId) === 'final' && !isCdoSpace() ? { en: 'A random paper drawn for you from the question bank, with every module represented.', fr: 'Une copie tirée au hasard pour vous dans la banque de questions, avec tous les modules représentés.' } : ABOUT[examKind(examId)])}</p>
       {s.open && future(st?.closesAt) && !s.attempt && <p className="mt-1 text-xs text-muted">{pick({ en: `Start before ${when(st?.closesAt)}.`, fr: `À commencer avant ${when(st?.closesAt)}.` })}</p>}
       {future(st?.resultsAt) && <p className="mt-1 text-xs text-muted">{pick({ en: `Results: ${when(st?.resultsAt)}.`, fr: `Résultats : ${when(st?.resultsAt)}.` })}</p>}
       {s.cfg !== undefined && s.paper !== undefined && s.attempt !== undefined && <div className="mt-3 flex flex-wrap gap-6 text-sm" data-exam-stats>{(s.paper || st?.pick !== 'chosen' || !!st?.pickN) && <span><b className="text-xl tabular-nums">{s.paper?.questions.length ?? (examKind(examId) === 'diagnostic' ? 10 : st?.pick === 'chosen' ? st.pickN : perPartOf(finalOf(s.cfg)?.course, st).reduce((a, b) => a + b, 0))}</b> {t('questions')}</span>}{(s.paper ? !!s.paper.exercises?.length : isFinal(examId) && !!st?.exercises) && <span><b className="text-xl tabular-nums">{s.paper?.exercises?.length ?? 2}</b> {pick({ en: 'exercises', fr: 'exercices' })}</span>}<span><b className="text-xl tabular-nums">{minutes}</b> min</span></div>}
@@ -202,9 +202,9 @@ function ExamRun({ examId, onExit }: { examId: ExamId; onExit: () => void }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_14rem]">
       <div className="max-w-read">
-        <div className="mb-1 text-sm font-semibold">{pick(NAMES[examId])}</div>
+        <div className="mb-1 text-sm font-semibold">{pick(NAMES[examKind(examId)])}</div>
         <div className="mb-4 flex items-center justify-between text-sm text-muted">
-          <span>{q ? t('examQuestion', { n: i + 1, total: qs.length }) : pick({ en: `Exercise ${xNo(x!)} of ${xs.length}`, fr: `Exercice ${xNo(x!)} sur ${xs.length}` })} · <span className="font-mono">P{(q ?? x!).part}</span></span>
+          <span>{q ? t('examQuestion', { n: i + 1, total: qs.length }) : pick({ en: `Exercise ${xNo(x!)} of ${xs.length}`, fr: `Exercice ${xNo(x!)} sur ${xs.length}` })} · <span className="font-mono">{partTag((q ?? x!).part)}</span></span>
           <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1 font-mono font-semibold tabular-nums', (left ?? 999) < 120 ? 'bg-bad-soft text-bad' : 'bg-raised text-ink')} aria-live="polite"><Clock size={14} /> {mm}:{ss}</span>
         </div>
         {!!s.paper?.extra && <p className="-mt-2 mb-3 text-right text-xs font-semibold text-accent" data-extra-time>{s.paper.extra > 0 ? pick({ en: `+${s.paper.extra} min added by the professor`, fr: `+${s.paper.extra} min ajoutées par le professeur` }) : pick({ en: `${-s.paper.extra} min removed by the professor`, fr: `${-s.paper.extra} min retirées par le professeur` })}</p>}
@@ -285,7 +285,7 @@ function ExamResult({ examId }: { examId: ExamId }) {
   const opt = (q: PaperQ | undefined, k: number) => (fr && q?.fr ? q.fr.options[k] : q?.options[k]) ?? '';
   return (
     <section className="mb-8">
-      <h2 className="mb-3 text-lg font-semibold">{pick(NAMES[examId])}</h2>
+      <h2 className="mb-3 text-lg font-semibold">{pick(NAMES[examKind(examId)])}</h2>
       {!r?.released ? <Card className="max-w-read p-5 text-sm text-muted">{s.attempt ? pick({ en: 'Waiting for the professor to release the results.', fr: 'En attente de la publication des résultats par le professeur.' }) : t('noneYet')}</Card> : (
         <>
           <Card className="mb-4 max-w-read p-6"><div className="text-sm text-muted">{t('score')}</div><ScoreLine r={r} examId={examId} /></Card>

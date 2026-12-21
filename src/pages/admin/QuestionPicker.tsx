@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Lock, RefreshCw, Sparkles, Unlock, X } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { Button, cx } from '../../components/ui';
-import { MAX_PICK, poolsOf, type BankQ, type ExamPick, type ExamSettings, type ExBank } from '../../lib/exam';
+import { bare, partTag } from '../../lib/space';
+import { MAX_PICK, partsOf, poolsOf, type BankQ, type ExamPick, type ExamSettings, type ExBank } from '../../lib/exam';
 
 /** The professor picks the questions (and, for a final exam with exercises, one exercise per pool) of a paper.
  *  Used for everyone (bank/zz-pick) or for one participant (their paper only). */
@@ -55,7 +56,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
   const change = (id: string) => {
     const b = byId.get(id); if (!b) return;
     const next = rank(bank.filter((c) => c.part === b.part && !q.includes(c.id)), level, stats).slice(0, 3);
-    const n = rnd(next); if (!n) return setErr(pick({ en: `No other question left in P${b.part}.`, fr: `Plus d’autre question en P${b.part}.` }));
+    const n = rnd(next); if (!n) return setErr(pick({ en: `No other question left in ${partTag(b.part)}.`, fr: `Plus d’autre question en ${partTag(b.part)}.` }));
     setQ((cur) => cur.map((y) => (y === id ? n.id : y)));
   };
   const changeEx = (p: string) => setX((cur) => { const now = cur.find((id) => exs.find((e) => e.id === id)?.pool === p); const n = rnd(exs.filter((e) => e.pool === p && e.id !== now)); return n ? [...cur.filter((id) => id !== now), n.id] : cur; });
@@ -73,7 +74,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
   const paper = [...q].map((id) => byId.get(id)).filter((b): b is BankQ => !!b).sort((a, c) => a.part - c.part || a.id.localeCompare(c.id));
   const shown = useMemo(() => bank.filter((b) => (!part || b.part === part) && (!find.trim() || `${b.id} ${b.stem} ${b.fr?.stem ?? ''}`.toLowerCase().includes(find.trim().toLowerCase())))
     .sort((a, b) => a.part - b.part || a.id.localeCompare(b.id)), [bank, part, find]);
-  const perPart = [1, 2, 3, 4, 5, 6, 7].map((p) => q.filter((id) => bank.find((b) => b.id === id)?.part === p).length);
+  const perPart = Array.from({ length: partsOf() }, (_, i) => i + 1).map((p) => q.filter((id) => bank.find((b) => b.id === id)?.part === p).length);
   const toggle = (id: string) => setQ((cur) => (cur.includes(id) ? cur.filter((y) => y !== id) : cur.length >= MAX_PICK ? cur : [...cur, id]));
   const pools = withEx ? poolsOf(st) : [];
   const save = async () => {
@@ -84,7 +85,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
   return (
     <div className="space-y-3 rounded-lg border border-accent/30 bg-surface p-3 text-sm" data-question-picker>
       <div className="flex flex-wrap items-baseline gap-2"><b>{title}</b>
-        <span className="text-muted" data-picked-count>{pick({ en: `${q.length} question(s) chosen`, fr: `${q.length} question(s) choisie(s)` })}{q.length ? ` · ${perPart.map((n, i) => (n ? `P${i + 1}: ${n}` : '')).filter(Boolean).join(' · ')}` : ''} · {pick({ en: `max ${MAX_PICK}`, fr: `max ${MAX_PICK}` })}</span></div>
+        <span className="text-muted" data-picked-count>{pick({ en: `${q.length} question(s) chosen`, fr: `${q.length} question(s) choisie(s)` })}{q.length ? ` · ${perPart.map((n, i) => (n ? `${partTag(i + 1)}: ${n}` : '')).filter(Boolean).join(' · ')}` : ''} · {pick({ en: `max ${MAX_PICK}`, fr: `max ${MAX_PICK}` })}</span></div>
       {counts.some((n) => n > 0) && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-accent/5 p-2" data-suggest-bar>
         <Button variant="secondary" className="py-1 text-xs" data-suggest onClick={suggest}><Sparkles size={14} /> {pick({ en: 'Suggest a paper', fr: 'Proposer une copie' })}</Button>
         <label className="flex items-center gap-1 text-xs">{pick({ en: 'Level', fr: 'Niveau' })}
@@ -92,14 +93,14 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
             <option value="standard">{pick({ en: 'Standard (all questions)', fr: 'Standard (toutes les questions)' })}</option>
             <option value="beginner">{pick({ en: 'Beginner-friendly (Core, best answered before)', fr: 'Débutants (Core, les mieux réussies)' })}</option>
           </select></label>
-        <span className="text-xs text-muted">{pick({ en: `${counts.reduce((a, b) => a + b, 0)} questions, as in Settings (${counts.map((n, i) => (n ? `P${i + 1}: ${n}` : '')).filter(Boolean).join(' · ')})`, fr: `${counts.reduce((a, b) => a + b, 0)} questions, comme dans Paramètres (${counts.map((n, i) => (n ? `P${i + 1} : ${n}` : '')).filter(Boolean).join(' · ')})` })}</span>
+        <span className="text-xs text-muted">{pick({ en: `${counts.reduce((a, b) => a + b, 0)} questions, as in Settings (${counts.map((n, i) => (n ? `${partTag(i + 1)}: ${n}` : '')).filter(Boolean).join(' · ')})`, fr: `${counts.reduce((a, b) => a + b, 0)} questions, comme dans Paramètres (${counts.map((n, i) => (n ? `${partTag(i + 1)} : ${n}` : '')).filter(Boolean).join(' · ')})` })}</span>
       </div>}
       {paper.length > 0 && <div data-paper-list>
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{pick({ en: 'The paper', fr: 'La copie' })} · {pick({ en: 'lock what you keep, change the rest', fr: 'verrouillez ce que vous gardez, changez le reste' })}</div>
         <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded border border-line">
           {paper.map((b) => { const k = kept.includes(b.id); return (
             <li key={b.id} className={cx('flex items-start gap-2 px-2 py-1.5', k && 'bg-ok/5')} data-paper-q={b.id}>
-              <span className="min-w-0 flex-1"><span className="font-mono text-xs text-muted">{b.id} · {b.tag === 'deep' ? 'Deep-dive' : 'Core'}{rateText(b.id) ? ` · ${rateText(b.id)}` : ''}</span> {fr && b.fr ? b.fr.stem : b.stem}</span>
+              <span className="min-w-0 flex-1"><span className="font-mono text-xs text-muted">{bare(b.id)} · {b.tag === 'deep' ? 'Deep-dive' : 'Core'}{rateText(b.id) ? ` · ${rateText(b.id)}` : ''}</span> {fr && b.fr ? b.fr.stem : b.stem}</span>
               <button type="button" title={k ? pick({ en: 'Kept (click to unlock)', fr: 'Gardée (cliquez pour déverrouiller)' }) : pick({ en: 'Keep', fr: 'Garder' })} aria-label={k ? 'unlock' : 'keep'} data-keep={b.id} onClick={() => keepToggle(b.id)} className={cx('rounded p-1', k ? 'text-ok' : 'text-muted hover:bg-raised')}>{k ? <Lock size={15} /> : <Unlock size={15} />}</button>
               <button type="button" title={pick({ en: 'Change for another question of the same Part', fr: 'Changer pour une autre question de la même Partie' })} aria-label="change" data-change={b.id} disabled={k} onClick={() => change(b.id)} className="rounded p-1 text-accent hover:bg-raised disabled:opacity-30"><RefreshCw size={15} /></button>
               <button type="button" title={pick({ en: 'Remove', fr: 'Retirer' })} aria-label="remove" disabled={k} onClick={() => setQ((cur) => cur.filter((y) => y !== b.id))} className="rounded p-1 text-muted hover:bg-raised disabled:opacity-30"><X size={15} /></button>
@@ -113,7 +114,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
       </div>}
       {(showBank || !paper.length) && <>
       <div className="flex flex-wrap items-center gap-1.5">
-        {[0, 1, 2, 3, 4, 5, 6, 7].map((p) => <button key={p} type="button" onClick={() => setPart(p)} className={cx('rounded-full border px-2.5 py-0.5 text-xs', part === p ? 'border-accent bg-accent text-white' : 'border-line hover:bg-raised')}>{p ? `P${p}` : pick({ en: 'All', fr: 'Toutes' })}</button>)}
+        {Array.from({ length: partsOf() + 1 }, (_, i) => i).map((p) => <button key={p} type="button" onClick={() => setPart(p)} className={cx('rounded-full border px-2.5 py-0.5 text-xs', part === p ? 'border-accent bg-accent text-white' : 'border-line hover:bg-raised')}>{p ? partTag(p) : pick({ en: 'All', fr: 'Toutes' })}</button>)}
         <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={pick({ en: 'Search', fr: 'Rechercher' })} aria-label="search questions" className="ml-auto w-40 rounded border border-line bg-bg px-2 py-1 text-xs" />
       </div>
       <div className="flex flex-wrap gap-3 text-xs">
@@ -125,7 +126,7 @@ export function QuestionPicker({ bank, exs, st, withEx, initial, title, onSave, 
         {shown.map((b) => (
           <li key={b.id}><label className="flex cursor-pointer gap-2 px-2 py-1.5 hover:bg-raised">
             <input type="checkbox" checked={q.includes(b.id)} onChange={() => toggle(b.id)} data-pick={b.id} className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--accent))]" />
-            <span className="min-w-0"><span className="font-mono text-xs text-muted">{b.id}{b.tag === 'deep' ? ' · deep' : ''}</span> {fr && b.fr ? b.fr.stem : b.stem}</span></label></li>))}
+            <span className="min-w-0"><span className="font-mono text-xs text-muted">{bare(b.id)}{b.tag === 'deep' ? ' · deep' : ''}</span> {fr && b.fr ? b.fr.stem : b.stem}</span></label></li>))}
       </ul>
       </>}
       {pools.length > 0 && <div className="flex flex-wrap gap-3" data-picker-ex>
