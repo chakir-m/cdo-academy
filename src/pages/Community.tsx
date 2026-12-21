@@ -18,7 +18,7 @@ import type { L10n } from '../data/types';
 // The professor writes announcements and events; approved participants read them. Badges are computed from the
 // participant's own work and are never stored.
 
-export interface Announcement { id: string; title: string; body: string; pinned?: boolean; hidden?: boolean; by: string; at?: Timestamp }
+export interface Announcement { space?: string; id: string; title: string; body: string; pinned?: boolean; hidden?: boolean; by: string; at?: Timestamp }
 export interface CalEvent { id: string; title: string; date: Timestamp; kind: 'deadline' | 'session' | 'event'; note?: string }
 
 function useColl<T>(name: string, enabled: boolean) {

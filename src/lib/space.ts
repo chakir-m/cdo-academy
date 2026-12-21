@@ -80,3 +80,5 @@ export const tag = (): { space?: string } => (legacy() ? {} : { space: current }
 export const ownSpace = (x: { space?: string }) => (x.space ?? DEFAULT_SPACE) === current;
 /** The id without its space prefix (inverse of rid). */
 export const bare = (id: string) => (id.includes('.') && spaceOfId(id) === current && !legacy() ? id.slice(current.length + 1) : id);
+/** An activity of any course space, by its id (notifications across courses). */
+export const activityIn = (id: string): Activity | undefined => content[spaceOfId(id)]?.activities.find((a) => a.id === id);

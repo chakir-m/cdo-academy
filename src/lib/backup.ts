@@ -13,7 +13,7 @@ export const BACKUP_COLLECTIONS = [
 ] as const;
 
 /** Firestore values to plain JSON; timestamps become {"__ts": milliseconds} so a restore can rebuild them. */
-function plain(v: unknown): unknown {
+export function plain(v: unknown): unknown {
   if (v instanceof Timestamp) return { __ts: v.toMillis() };
   if (Array.isArray(v)) return v.map(plain);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v as DocumentData).map(([k, x]) => [k, plain(x)]));

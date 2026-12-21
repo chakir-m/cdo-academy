@@ -7,7 +7,9 @@ import { useSession } from '../../lib/session';
 import { courseActivityIds, courseById, enrolledCourses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
-import { copyCdoDocsToExec, archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
+import { closeCohort } from '../../lib/cohorts';
+import { PastCohorts } from './Cohorts';
+import { copyCdoDocsToExec, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
 import { ContentRenderer } from '../../components/Content';
 import { checkImport, runImport, partsOf, useBank, useExercises, useOne } from '../../lib/exam';
 import { useExamData } from './Exams';
@@ -658,9 +660,9 @@ export function AdminCohorts() {
   const start = async () => {
     setMsg('…');
     try {
-      await archiveCohort(c.members.map((m) => m.id), { name: next.trim(), rule: release.rule ?? {} });
+      await closeCohort(c.members, { name, next: next.trim(), rule: release.rule ?? {} });
       setTyped(''); setNext('');
-      setMsg(pick({ en: 'New cohort started. Past participants are in Registrations → Past cohorts.', fr: 'Nouveau groupe démarré. Les anciens participants sont dans Inscriptions → Anciens groupes.' }));
+      setMsg(pick({ en: 'Cohort closed and recorded below; the new cohort has started. Participants who follow other courses keep them; the others are in Registrations → Past cohorts.', fr: 'Groupe fermé et enregistré ci-dessous ; le nouveau groupe a démarré. Les participants qui suivent d’autres cours les gardent ; les autres sont dans Inscriptions → Anciens groupes.' }));
     } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); }
   };
   return (
@@ -670,7 +672,7 @@ export function AdminCohorts() {
       <div className="mb-4 max-w-read"><CohortExports /></div>
       <Card className="max-w-read border-bad/40 p-5">
         <div className="flex items-center gap-2 font-semibold text-bad"><AlertTriangle size={18} /> {t('newCohort')}</div>
-        <p className="mt-2 text-sm text-muted">{pick({ en: 'Every approved participant of this cohort moves to “Past cohorts” and can no longer open the course (they keep their certificate). All activities and exams are closed and released corrections are withdrawn, so the next group starts clean. Their work stays in the database. Export the files above first.', fr: 'Chaque participant validé de ce groupe passe dans « Anciens groupes » et ne peut plus ouvrir le cours (il garde son certificat). Toutes les activités et les examens sont fermés et les corrections publiées sont retirées, pour que le groupe suivant démarre à neuf. Leur travail reste dans la base. Exportez d’abord les fichiers ci-dessus.' })}</p>
+        <p className="mt-2 text-sm text-muted">{pick({ en: 'The cohort is recorded under Past cohorts below, with its participants and the course settings. Its participants leave this course (those who follow no other course move to Registrations → Past cohorts; they keep their certificate). All activities and exams are closed and released corrections are withdrawn, so the next group starts clean. Their work stays in the database and comes back if you restore the cohort.', fr: 'Le groupe est enregistré dans Anciens groupes ci-dessous, avec ses participants et les réglages du cours. Ses participants quittent ce cours (ceux qui ne suivent aucun autre cours passent dans Inscriptions → Anciens groupes ; ils gardent leur certificat). Toutes les activités et les examens sont fermés et les corrections publiées sont retirées, pour que le groupe suivant démarre à neuf. Leur travail reste dans la base et revient si vous restaurez le groupe.' })}</p>
         <label className="mt-4 block text-sm font-medium">{pick({ en: 'Name of the new cohort', fr: 'Nom du nouveau groupe' })}
           <input value={next} onChange={(e) => setNext(e.target.value)} placeholder={pick({ en: 'e.g. 5-Day Program · March 2027', fr: 'ex. Programme 5 jours · mars 2027' })} maxLength={120} className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2" /></label>
         <label className="mt-4 block text-sm font-medium">{t('typeToConfirm')}: <span className="font-mono">{name}</span>
@@ -678,6 +680,7 @@ export function AdminCohorts() {
         <Button variant="danger" className="mt-4" disabled={typed !== name || next.trim().length < 3} onClick={() => void start()}>{t('newCohort')}</Button>
         {msg && <p className="mt-3 text-sm" role="status">{msg}</p>}
       </Card>
+      <PastCohorts currentName={name} />
     </>
   );
 }

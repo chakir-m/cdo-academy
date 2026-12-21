@@ -134,7 +134,7 @@ function workbook(x: Records, cohort: string) {
       ...ms.map((m) => { const r = x.result(m.id, e); const a = d.attempts.find((y) => y.id === `${m.id}__${e}`);
         return [m.name, m.email, r?.score, finalMark(r), r?.correct, r?.total, r && isFinal(e) ? (r.passed ? 'yes' : 'no') : '', r ? (r.released ? 'yes' : 'no') : '', day(a?.startedAt?.toMillis()), day(a?.submittedAt?.toMillis()),
           ...(r?.details ?? []).map((q): Cell => ({ v: `${q.id} ${q.mine >= 0 ? L[q.mine] : '-'}${q.mine === q.correct ? ' ✓' : ` ✗ (${L[q.correct]})`}`, s: q.mine === q.correct ? 'ok' : 'bad' })),
-          ...Array.from({ length: n - (r?.details.length ?? 0) }, () => ''),
+          ...Array.from({ length: Math.max(0, n - (r?.details?.length ?? 0)) }, () => ''),
           ...Array.from({ length: nw }, (_, i): Cell => { const w = (r?.parts ?? []).filter((y) => y.written)[i]; return w ? { v: `${w.id}: ${w.text || 'No answer'}`, s: 'wrap' } : ''; }),
           ...Array.from({ length: nw }, (_, i) => { const w = (r?.parts ?? []).filter((y) => y.written)[i]; return w ? `${w.score}/${w.points}${w.pending ? ' (proposed)' : ''}` : ''; })]; })];
   };

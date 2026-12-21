@@ -98,6 +98,12 @@ service cloud.firestore {
       allow delete: if isProfessor();
     }
 
+    // cohorts/{id}: a closed group of participants of one course (members, settings at closing time), so the
+    // professor can restore it or delete its records. Professor only.
+    match /cohorts/{id} {
+      allow read, write: if isProfessor();
+    }
+
     // courses/{courseId}: courses made in the course builder (title, modules, activities, program). Anyone may read
     // a published one (the sign-up page lists courses); drafts are the professor's. The id is the course space, so
     // it cannot take the name of a built-in course or space.
@@ -201,6 +207,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'activityId', 'attempt', 'answersJson', 'status', 'submittedAt', 'grade', 'action', 'by', 'at'])
         && request.resource.data.action in ['new-attempt', 'reopen', 'reset', 'invalidate']
         && request.resource.data.at == request.time;
+      allow delete: if isProfessor(); // deleting a past cohort
     }
 
     // log/{id}: the professor's administrative changes (audit log). Append-only.
@@ -626,6 +633,7 @@ service cloud.firestore {
     match /examHistory/{hid} {
       allow read: if isProfessor();
       allow create: if isProfessor();
+      allow delete: if isProfessor(); // deleting a past cohort
       // Participant, during a self-retake: an exact copy of their current attempt and result.
       allow create: if isApproved()
         && request.resource.data.examId is string

@@ -1,4 +1,4 @@
-import { cfgId, courseNow, ownSpace, tag, xid } from './space';
+import { cfgId, courseNow, ownSpace, tag } from './space';
 import { useEffect, useState } from 'react';
 import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
@@ -313,21 +313,6 @@ export function useKey(activityId: string, enabled: boolean, retrigger: unknown)
   return v;
 }
 
-/** Ends the current cohort: participants move to "archived", activities and exams close, released corrections are withdrawn. */
-export async function archiveCohort(uids: string[], o: { name: string; rule: Record<string, ReleaseRule> }) {
-  for (let i = 0; i < uids.length; i += 400) {
-    const batch = writeBatch(db);
-    uids.slice(i, i + 400).forEach((u) => batch.update(doc(db, 'users', u), { status: 'archived', decidedAt: serverTimestamp() }));
-    await batch.commit();
-  }
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'config', cfgId('activities')), { open: {} });
-  batch.set(doc(db, 'config', cfgId('release')), { rule: o.rule });
-  batch.set(doc(db, 'config', cfgId('exam')), { [xid('diagnostic')]: { open: false }, [xid('final')]: { open: false } }, { merge: true });
-  batch.set(doc(db, 'config', cfgId('cohort')), { name: o.name, startedAt: serverTimestamp() });
-  await batch.commit();
-  void audit(PROFESSOR_EMAIL, 'new cohort', { details: `${o.name} · ${uids.length} participant(s) archived` });
-}
 
 // Notices: events that leave no other trace a participant (or the professor) can read.
 // - notices/{id}  { uid: participant uid | '*' (everyone) | 'prof', kind, text {en, fr}, aid?, to?, from?, at }
@@ -336,19 +321,21 @@ export type NoticeKind = 'opened' | 'access' | 'correction' | 'grade' | 'exam-re
 export interface NoticeDoc { space?: string; id: string; uid: string; kind: NoticeKind; text: { en: string; fr: string }; aid?: string; to?: string; from?: string; at?: Timestamp }
 const act = (aid: string) => `/course/${courseNow()}/activity/${aid}`;
 /** Never blocks the action it follows: a failed notice is simply not shown. */
+/** Activity ids read without their course prefix in texts: 'fund.M1-1' → 'M1-1'. */
+const plainIds = (t: string) => t.replace(/\b[a-z][a-z0-9-]*\.([PM]\d+-\d+)\b/g, '$1').slice(0, 280);
 export const notify = (uid: string, kind: NoticeKind, text: { en: string; fr: string }, o: { aid?: string; to?: string; from?: string } = {}) =>
-  addDoc(collection(db, 'notices'), { uid, kind, ...tag(), text: { en: text.en.slice(0, 280), fr: text.fr.slice(0, 280) }, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)), at: serverTimestamp() }).catch(() => undefined);
+  addDoc(collection(db, 'notices'), { uid, kind, ...tag(), text: { en: plainIds(text.en), fr: plainIds(text.fr) }, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)), at: serverTimestamp() }).catch(() => undefined);
 export const notifyAct = (uid: string, kind: NoticeKind, aid: string, text: { en: string; fr: string }) => notify(uid, kind, text, { aid, to: act(aid) });
 /** To the professor, from the signed-in participant. */
 export const notifyProf = (from: string, kind: NoticeKind, text: { en: string; fr: string }, to?: string, aid?: string) => notify('prof', kind, text, { from, to, aid });
 
 /** Notices for me (participant: mine and everyone's; professor: the ones sent to the professor). */
-export function useNotices(uid: string | null, role: 'participant' | 'professor' | null): NoticeDoc[] {
+export function useNotices(uid: string | null, role: 'participant' | 'professor' | null, allSpaces = false): NoticeDoc[] {
   const [v, setV] = useState<NoticeDoc[]>([]);
   useEffect(() => {
     if (!uid || !role) { setV([]); return; }
     const q = query(collection(db, 'notices'), where('uid', 'in', role === 'professor' ? ['prof'] : [uid, '*']));
-    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NoticeDoc, 'id'>) })).filter(ownSpace)), () => setV([]));
-  }, [uid, role]);
+    return onSnapshot(q, (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NoticeDoc, 'id'>) })).filter((n) => allSpaces || ownSpace(n))), () => setV([]));
+  }, [uid, role, allSpaces]);
   return v;
 }

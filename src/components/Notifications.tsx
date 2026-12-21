@@ -1,17 +1,20 @@
-import { bare, cfgPath, courseNow, examsOf, isFinal } from '../lib/space';
+import { activityIn, bare, cfgPath, space, courseNow, examsOf, isFinal, spaceOfId } from '../lib/space';
+import { courseLabel, courses, enrolledCourses, spaceOf } from '../data/courses';
+import { useCatalog } from '../lib/catalog';
+import { useCourse } from '../lib/course';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
-import { MessagesSquare, Award, Bell, BookOpenCheck, CalendarRange, CheckCheck, ClipboardCheck, GraduationCap, Hand, Megaphone, MessageSquareHeart, RotateCcw, Timer, Unlock, UserCheck, UserRound, X } from 'lucide-react';
+import { FlaskConical, MessagesSquare, Award, Bell, BookOpenCheck, CalendarRange, CheckCheck, ClipboardCheck, GraduationCap, Hand, Megaphone, MessageSquareHeart, RotateCcw, Timer, Unlock, UserCheck, UserRound, X } from 'lucide-react';
 import { db, PROFESSOR_EMAIL } from '../lib/firebase';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { canStart, useMine, useOne, type Attempt, type Certificate, type ExamCfg, type Result } from '../lib/exam';
-import { gradeIsCurrent, savePrefs, useDoc, useNotices, usePrefs, type NoticeDoc } from '../lib/data';
-import { activities, activityById } from '../data/activities';
+import { gradeIsCurrent, savePrefs, useDoc, useMembers, useNotices, usePrefs, type Grade, type NoticeDoc, type Submission } from '../lib/data';
+import { activities } from '../data/activities';
 import type { L10n } from '../data/types';
-import { useAnnouncements, useCalendarItems } from '../pages/Community';
-import { useAnswers } from '../pages/Survey';
+import { useCalendarItems, type Announcement } from '../pages/Community';
+import { useAuth } from '../lib/auth';
 import { cx } from './ui';
 import { invitesOf, useMyChats, useDirectory, useReads, unreadOf, CLASS_ID } from '../lib/chat';
 
@@ -44,8 +47,9 @@ function useChatNotices(enabled: boolean): Notice[] {
 // The bell in the header. Notifications are computed from what is already in the database
 // (nothing extra is stored). "Read" is only the time the bell was last opened, kept in this browser.
 
-type Kind = 'message' | 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission' | 'correction' | 'attempt' | 'request' | 'profile' | 'reminder';
-export interface Notice { id: string; ms: number; kind: Kind; title: L10n | string; body?: L10n | string; to?: string; daily?: boolean }
+type Kind = 'message' | 'announcement' | 'calendar' | 'grade' | 'opens' | 'exam' | 'results' | 'survey' | 'certificate' | 'registration' | 'submission' | 'correction' | 'attempt' | 'request' | 'profile' | 'reminder' | 'lab';
+/** course: the course the notice belongs to (opening it switches to that course); none = any course. */
+export interface Notice { id: string; ms: number; kind: Kind; title: L10n | string; body?: L10n | string; to?: string; daily?: boolean; course?: string }
 
 const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
   message: { I: MessagesSquare, c: 'bg-blue-500/15 text-blue-600 dark:text-blue-300' },
@@ -64,6 +68,7 @@ const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
   request: { I: Hand, c: 'bg-rose-500/15 text-rose-600 dark:text-rose-300' },
   reminder: { I: Bell, c: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
   profile: { I: UserRound, c: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
+  lab: { I: FlaskConical, c: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300' },
 };
 /** A stored notice's kind as shown by the bell. */
 /** Stable filter (a new array each render would restart the listener). */
@@ -101,8 +106,13 @@ function useSoon(enabled: boolean): Notice[] {
 
 function useParticipantNotices(live: boolean): Notice[] {
   const { uid, hiddenMenus: h, grades, schedule, statuses, myActIds, release } = useSession();
-  const stored = useNotices(live ? uid : null, live ? 'participant' : null);
-  const ann = useAnnouncements(live && !h.announcements);
+  // Notices and announcements of every course I follow: those of another course carry it (opening one switches course).
+  const auth = useAuth();
+  const mySpaces = useMemo(() => new Set(enrolledCourses(auth.profile?.courses).map((c) => spaceOf(c.id))), [JSON.stringify(auth.profile?.courses)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const storedAll = useNotices(live ? uid : null, live ? 'participant' : null, true);
+  const stored = useMemo(() => storedAll.filter((n) => mySpaces.has(n.space ?? 'cdo')), [storedAll, mySpaces]);
+  const annAll = useAll<Announcement>('announcements', live && !h.announcements);
+  const ann = useMemo(() => annAll.filter((a) => mySpaces.has(a.space ?? 'cdo')), [annAll, mySpaces]);
   const soon = useSoon(live && !h.calendar);
   const exam = useOne<ExamCfg>(live ? cfgPath('exam') : null);
   const survey = useDoc<{ open?: boolean; openedAt?: Timestamp }>(cfgPath('survey'), live && !h.survey);
@@ -114,17 +124,20 @@ function useParticipantNotices(live: boolean): Notice[] {
     if (!live) return [];
     const now = Date.now();
     const out: Notice[] = [];
-    for (const a of ann.filter((x) => !x.hidden)) out.push({ id: `ann-${a.id}`, ms: ms(a.at) || now, kind: 'announcement', title: a.title, body: a.body.slice(0, 140), to: '/announcements' });
+    const here = space();
+    const courseOf = (sp?: string) => (sp ?? 'cdo') === here ? undefined : enrolledCourses(auth.profile?.courses).find((c) => spaceOf(c.id) === (sp ?? 'cdo'))?.id;
+    for (const a of ann.filter((x) => !x.hidden)) out.push({ id: `ann-${a.id}`, ms: ms(a.at) || now, kind: 'announcement', title: a.title, body: a.body.slice(0, 140), to: '/announcements', course: courseOf(a.space) });
     out.push(...soon);
     // Notices the professor's actions left (opened, reopened, corrections, grades, exam resets, enrolment).
     const storedGrades = new Map<string, number>();
     for (const n of stored) {
-      if (n.aid && !myActIds.has(n.aid)) continue;
-      if (n.uid === '*' && n.kind === 'opened' && n.aid && statuses[n.aid] === 'locked') continue;
+      const other = courseOf(n.space);
+      if (!other && n.aid && !myActIds.has(n.aid)) continue;
+      if (!other && n.uid === '*' && n.kind === 'opened' && n.aid && statuses[n.aid] === 'locked') continue;
       if ((n.kind === 'opened' || n.kind === 'access') && h.activities) continue;
       if ((n.kind === 'exam-reset') && h.exam) continue;
       if (n.kind === 'grade' && n.aid) storedGrades.set(n.aid, Math.max(storedGrades.get(n.aid) ?? 0, ms(n.at) || now));
-      out.push({ id: `n-${n.id}`, ms: ms(n.at) || now, kind: KIND_OF[n.kind] ?? 'announcement', title: n.text, body: n.aid ? actTitle(n.aid) : undefined, to: n.to });
+      out.push({ id: `n-${n.id}`, ms: ms(n.at) || now, kind: KIND_OF[n.kind] ?? 'announcement', title: n.text, body: n.aid ? activityIn(n.aid)?.title : undefined, to: n.to, course: n.kind === 'courses' ? undefined : other });
     }
     // Corrections released on a date.
     for (const a of activities.filter((x) => x.hasKey && myActIds.has(x.id) && release.rule?.[x.id] === 'date')) {
@@ -165,48 +178,79 @@ function useParticipantNotices(live: boolean): Notice[] {
     if (survey?.open && mySurvey && !mySurvey.submittedAt) out.push({ id: `survey-${ms(survey.openedAt)}`, ms: ms(survey.openedAt), kind: 'survey', title: { en: 'The course feedback survey is open', fr: 'Le questionnaire d’évaluation est ouvert' }, body: { en: 'About 3 minutes, anonymous.', fr: 'Environ 3 minutes, anonyme.' }, to: '/survey' });
     for (const c of certs) out.push({ id: `cert-${c.id}`, ms: ms(c.issuedAt), kind: 'certificate', title: { en: 'Your certificate is ready', fr: 'Votre certificat est prêt' }, to: '/certificate' });
     return out;
-  }, [live, ann, soon, grades, schedule, statuses, h, exam, attempts, results, survey, mySurvey, certs, myActIds, stored, release]);
+  }, [live, ann, soon, grades, schedule, statuses, h, exam, attempts, results, survey, mySurvey, certs, myActIds, stored, release, auth.profile?.courses]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** An id without its course prefix: 'fund.M1-1' → 'M1-1'. */
+const short = (id: string) => (id.includes('.') ? id.slice(id.indexOf('.') + 1) : id);
+
+/** Every document of a collection, unfiltered (the professor's bell covers all courses). */
+function useAll<T,>(coll: string, enabled: boolean): T[] {
+  const [v, setV] = useState<T[]>([]);
+  useEffect(() => {
+    if (!enabled) { setV([]); return; }
+    return onSnapshot(collection(db, coll), (s) => setV(s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T)), () => setV([]));
+  }, [coll, enabled]);
+  return v;
+}
+
+/** The professor's bell covers every course: each notice carries its course, and opening it switches to that course. */
 function useProfessorNotices(live: boolean): Notice[] {
-  const { submissions, grades, members } = useSession();
+  const { uid: me } = useSession();
   const pending = usePendingUsers(live);
   const soon = useSoon(live);
-  const attempts = useMine<Attempt>('attempts', live ? 'all' : null, true);
-  const results = useMine<Result>('results', live ? 'all' : null, true);
-  const answers = useAnswers(live);
-  const { uid: me } = useSession();
-  const stored = useNotices(live ? me : null, live ? 'professor' : null);
+  const members = useMembers(live);
+  const submissions = useAll<Submission>('submissions', live);
+  const grades = useAll<Grade>('grades', live);
+  const attempts = useAll<Attempt>('attempts', live);
+  const results = useAll<Result>('results', live);
+  const surveys = useAll<{ id: string; submittedAt?: Timestamp }>('surveys', live);
+  const stored = useNotices(live ? me : null, live ? 'professor' : null, true);
+  const { version: catalogVersion } = useCatalog();
   return useMemo(() => {
     if (!live) return [];
     const out: Notice[] = [];
     const name = (uid: string) => members.find((m) => m.id === uid)?.name ?? '';
+    // A participant who follows the course of this space (records of people who left a course stay quiet).
+    const inSp = (uid: string, sp: string) => members.some((m) => m.id === uid && enrolledCourses(m.courses).some((c) => spaceOf(c.id) === sp));
+    const courseOf = (sp: string) => courses.find((c) => spaceOf(c.id) === sp)?.id;
     // What participants did that leaves no other trace here: new attempts, exam retakes, requests, profile changes.
     for (const n of stored) {
       if (!n.from || !members.some((m) => m.id === n.from)) continue;
       const who = name(n.from);
-      out.push({ id: `n-${n.id}`, ms: ms(n.at), kind: KIND_OF[n.kind] ?? 'request', title: { en: `${who} ${n.text.en}`, fr: `${who} ${n.text.fr}` }, body: n.aid ? actTitle(n.aid) : undefined, to: n.to ?? PROF_TO[n.kind] });
+      out.push({ id: `n-${n.id}`, ms: ms(n.at), kind: KIND_OF[n.kind] ?? 'request', title: { en: `${who} ${n.text.en}`, fr: `${who} ${n.text.fr}` }, body: n.aid ? activityIn(n.aid)?.title : undefined, to: n.to ?? PROF_TO[n.kind], course: n.kind === 'profile' ? undefined : courseOf(n.space ?? 'cdo') });
     }
     for (const p of pending) out.push({ id: `reg-${p.id}`, ms: ms(p.createdAt), kind: 'registration', title: { en: `New registration: ${p.name}`, fr: `Nouvelle inscription : ${p.name}` }, body: { en: `${p.organisation ? `${p.organisation} · ` : ''}waiting for your approval`, fr: `${p.organisation ? `${p.organisation} · ` : ''}en attente de votre validation` }, to: '/admin/registrations' });
-    // Submitted work with no grade yet for that attempt.
+    // Submitted work: to grade (no grade yet for that attempt), or an interactive lab completed (labs are not graded).
     for (const s of submissions.filter((x) => x.status === 'submitted')) {
-      if (!members.some((m) => m.id === s.uid) || activityById(s.activityId)?.lab) continue;
+      const sp = spaceOfId(s.activityId), a = activityIn(s.activityId), course = courseOf(sp);
+      if (!a || !inSp(s.uid, sp)) continue;
+      if (a.lab) {
+        out.push({ id: `lab-${s.id}-${s.attempt ?? 1}-${ms(s.submittedAt)}`, ms: ms(s.submittedAt), kind: 'lab', title: { en: `${name(s.uid)} completed the lab ${short(s.activityId)}`, fr: `${name(s.uid)} a terminé le lab ${short(s.activityId)}` }, body: a.title, to: `/course/${course}/activity/${s.activityId}`, course });
+        continue;
+      }
       const g = grades.find((x) => x.id === s.id);
       if (gradeIsCurrent(g, s)) continue;
-      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}-${ms(s.submittedAt)}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${s.activityId}`, fr: `${name(s.uid)} a rendu ${s.activityId}` }, body: { en: 'To grade', fr: 'À noter' }, to: `/admin/grading?s=${encodeURIComponent(s.id)}` });
+      out.push({ id: `sub-${s.id}-${s.attempt ?? 1}-${ms(s.submittedAt)}`, ms: ms(s.submittedAt), kind: 'submission', title: { en: `${name(s.uid)} submitted ${short(s.activityId)}`, fr: `${name(s.uid)} a rendu ${short(s.activityId)}` }, body: { en: 'To grade', fr: 'À noter' }, to: `/admin/grading?s=${encodeURIComponent(s.id)}`, course });
     }
     for (const a of attempts.filter((x) => x.status === 'submitted' && !results.some((r) => r.id === x.id))) {
-      if (!members.some((m) => m.id === a.uid)) continue;
-      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${isFinal(a.examId) ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${isFinal(a.examId) ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: `/admin/exams?tab=mark&a=${encodeURIComponent(a.id)}` });
+      const sp = spaceOfId(a.examId);
+      if (!inSp(a.uid, sp)) continue;
+      out.push({ id: `att-${a.id}-${a.n ?? 1}`, ms: ms(a.submittedAt), kind: 'exam', title: { en: `${name(a.uid)} finished the ${isFinal(a.examId) ? 'final exam' : 'diagnostic'}`, fr: `${name(a.uid)} a terminé ${isFinal(a.examId) ? 'l’examen final' : 'le diagnostic'}` }, body: { en: 'To mark', fr: 'À corriger' }, to: `/admin/exams?tab=mark&a=${encodeURIComponent(a.id)}`, course: courseOf(sp) });
     }
-    for (const r of results.filter((x) => x.pending && members.some((m) => m.id === x.uid))) {
+    for (const r of results.filter((x) => x.pending && inSp(x.uid, spaceOfId(x.examId)))) {
       const at = attempts.find((x) => x.id === r.id);
-      out.push({ id: `rev-${r.id}-${r.n ?? 1}`, ms: ms(at?.submittedAt) || ms((r as { markedAt?: Timestamp }).markedAt), kind: 'exam', title: { en: `${name(r.uid)}: written answer to review`, fr: `${name(r.uid)} : réponse rédigée à relire` }, body: { en: 'Final exam', fr: 'Examen final' }, to: `/admin/exams?tab=mark&a=${encodeURIComponent(r.id)}` });
+      out.push({ id: `rev-${r.id}-${r.n ?? 1}`, ms: ms(at?.submittedAt) || ms((r as { markedAt?: Timestamp }).markedAt), kind: 'exam', title: { en: `${name(r.uid)}: written answer to review`, fr: `${name(r.uid)} : réponse rédigée à relire` }, body: { en: 'Final exam', fr: 'Examen final' }, to: `/admin/exams?tab=mark&a=${encodeURIComponent(r.id)}`, course: courseOf(spaceOfId(r.examId)) });
     }
-    for (const s of answers.filter((x) => members.some((m) => m.id === x.id))) out.push({ id: `srv-${s.id}`, ms: ms(s.submittedAt), kind: 'survey', title: { en: 'New course feedback answer', fr: 'Nouvelle réponse à l’évaluation' }, body: { en: 'Anonymous', fr: 'Anonyme' }, to: '/admin/survey' });
+    // Survey answers: surveys/{uid} (5-day program) or surveys/{space}.{uid}.
+    for (const s of surveys.filter((x) => x.submittedAt)) {
+      const sp = spaceOfId(s.id), uid = s.id.includes('.') ? s.id.slice(s.id.indexOf('.') + 1) : s.id;
+      if (!inSp(uid, sp)) continue;
+      out.push({ id: `srv-${s.id}`, ms: ms(s.submittedAt), kind: 'survey', title: { en: 'New course feedback answer', fr: 'Nouvelle réponse à l’évaluation' }, body: { en: 'Anonymous', fr: 'Anonyme' }, to: '/admin/survey', course: courseOf(sp) });
+    }
     out.push(...soon);
     return out;
-  }, [live, pending, submissions, grades, members, attempts, results, answers, soon, stored]);
+  }, [live, pending, submissions, grades, members, attempts, results, surveys, soon, stored, catalogVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 const SEEN = 'cdo-notif-seen';
@@ -216,6 +260,7 @@ const readSeen = (uid: string | null) => { try { return Number(localStorage.getI
 export function NotificationBell() {
   const { pick, lang } = useI18n();
   const { role, uid } = useSession();
+  const { course: current, choose } = useCourse();
   const live = !DEMO && !!uid;
   const { hiddenMenus } = useSession();
   const chatN = useChatNotices(live && !(role === 'participant' && hiddenMenus.messages));
@@ -272,9 +317,9 @@ export function NotificationBell() {
               const inner = <><span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-xl', c)}><I size={16} /></span>
                 <span className="min-w-0 flex-1"><span className={cx('block text-sm', isNew ? 'font-semibold' : 'text-ink/90')}>{text(n.title)}</span>
                   {n.body && <span className="mt-0.5 block truncate text-xs text-muted">{text(n.body)}</span>}
-                  <span className="mt-0.5 block text-[11px] text-muted">{n.daily ? pick({ en: 'Today', fr: 'Aujourd’hui' }) : when(n.ms)}</span></span>
+                  <span className="mt-0.5 block text-[11px] text-muted">{n.daily ? pick({ en: 'Today', fr: 'Aujourd’hui' }) : when(n.ms)}{n.course && n.course !== current && <span className="ml-1.5 rounded-full bg-raised px-1.5 py-px font-medium text-ink/80" data-notice-course>{pick(courseLabel(n.course))}</span>}</span></span>
                 {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" aria-label={pick({ en: 'new', fr: 'nouveau' })} />}</>;
-              return <li key={n.id}>{n.to && SAFE_TO.test(n.to) ? <Link to={n.to} onClick={() => { markRead(); setOpen(false); }} className="flex gap-3 px-4 py-3 hover:bg-raised">{inner}</Link> : <div className="flex gap-3 px-4 py-3">{inner}</div>}</li>;
+              return <li key={n.id}>{n.to && SAFE_TO.test(n.to) ? <Link to={n.to} onClick={() => { markRead(); setOpen(false); if (n.course && n.course !== current) choose(n.course); }} className="flex gap-3 px-4 py-3 hover:bg-raised">{inner}</Link> : <div className="flex gap-3 px-4 py-3">{inner}</div>}</li>;
             })}</ul>}
         </div>
       )}
