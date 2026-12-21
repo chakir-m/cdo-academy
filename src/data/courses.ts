@@ -195,3 +195,7 @@ export const enrolledCourses = (ids?: string[] | null) => (ids && ids.length ? c
 export const courseActivityIds = (cs: { schedule: { activityIds: string[] }[] }[]) => new Set(cs.flatMap((c) => c.schedule.flatMap((d) => d.activityIds)));
 export const COURSE_SHORT: Record<string, { en: string; fr: string }> = { 'cdo-5day': { en: '5-day program', fr: 'Programme 5 jours' }, 'cdo-exec': { en: '3-day executive certificate', fr: 'Certificat exécutif 3 jours' }, fund: { en: 'Cybersecurity Fundamentals (2 days)', fr: 'Fondamentaux de la cybersécurité (2 jours)' } };
 export const moduleById = (id: string) => modules.find((m) => m.id === id);
+/** Short name of a course for lists and labels (built-in short names, otherwise the course title). */
+export const courseLabel = (id: string): { en: string; fr?: string } => COURSE_SHORT[id] ?? courseById(id)?.title ?? { en: id };
+/** Built-in courses (written in the platform code). Courses made in the course builder live in the database (courses/). */
+export const BUILT_IN = ['cdo-5day', 'cdo-exec', 'fund'];

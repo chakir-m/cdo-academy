@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, AlertTriangle, EyeOff, Eye, ClipboardList, Gauge, Lock, Send as SendIcon, Sparkles, Unlock, Upload, Users as UsersIcon } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
-import { courseActivityIds, courseById, courses, enrolledCourses, modules } from '../../data/courses';
+import { courseActivityIds, courseById, enrolledCourses, modules } from '../../data/courses';
 import { activities, activitiesOf, activityById } from '../../data/activities';
 import { bankSummary } from '../../data/demo';
 import { copyCdoDocsToExec, archiveCohort, gradeIsCurrent, effectiveOpen, type LinkKind, MENU_IDS, setAccess, setMenuHidden, setSchedule, useKey, parseAnswers, releaseGrades, saveGrade, setKeyUrl, setRelease, statusOf, type Grade, type Member, type ReleaseRule, type Submission } from '../../lib/data';
@@ -74,25 +74,6 @@ export function AdminOverview() {
           <div className="mb-3 font-semibold">{t('hardest')}</div>
           <div className="space-y-3">{hardest.map((a) => <div key={a.id}><div className="mb-1 flex items-center gap-2 text-sm"><PartTile id={a.moduleId} size="sm" /><span className="font-mono font-semibold text-muted">{bare(a.id)}</span><span className="truncate">{pick(a.title)}</span></div><ProgressBar value={c.rate(a)} /></div>)}</div>
         </Card>
-      </div>
-    </>
-  );
-}
-
-export function AdminCourses() {
-  const { t, pick } = useI18n();
-  return (
-    <>
-      <PageHeader title={t('navAdminCourses')}>{t('editingSoon', { n: 3 })}</PageHeader>
-      <div className="space-y-4">{courses.map((c) => (
-        <Card key={c.id} className="p-5">
-          <div className="flex flex-wrap items-center gap-2"><Chip className="font-mono">{c.code}</Chip><span className="font-semibold">{pick(c.title)}</span></div>
-          <div className="mt-3 text-sm text-muted">{c.days ?? c.schedule.length} {t('statSessions')} · {c.moduleIds.length} {t('statModules')} · {c.exam.questions} {t('questions')} / {c.exam.minutes} min</div>
-        </Card>))}
-        <Card className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
-          <thead className="bg-raised text-left"><tr><th className="px-4 py-2">{t('part')}</th><th className="px-4 py-2">{t('name')}</th><th className="px-4 py-2">{t('slidesCol')}</th><th className="px-4 py-2">{t('moduleActivities')}</th></tr></thead>
-          <tbody>{modules.map((m) => <tr key={m.id} className="border-t border-line"><td className="px-4 py-2 font-mono font-semibold">{m.id}</td><td className="px-4 py-2">{pick(m.title)}</td><td className="px-4 py-2 tabular-nums">{m.slides}</td><td className="px-4 py-2">{m.activityIds.join(', ')}</td></tr>)}</tbody>
-        </table></Card>
       </div>
     </>
   );

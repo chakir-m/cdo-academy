@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Loader2, Search, UserMinus, UserPlus, X } from 'lucide-react';
-import { COURSE_SHORT, courseById, courses, enrolledCourses, spaceOf } from '../../data/courses';
+import { courseLabel, courseById, courses, enrolledCourses, spaceOf } from '../../data/courses';
 import { setJoinable, updateMember, useDoc, useMembers, type Member } from '../../lib/data';
 import { useCourse } from '../../lib/course';
 import { useI18n } from '../../lib/i18n';
@@ -13,7 +13,7 @@ import { Button, Card, Chip, PageHeader, cx } from '../../components/ui';
 // writes the list explicitly.
 
 const ids = (m: Member) => enrolledCourses(m.courses).map((c) => c.id);
-const label = (id: string) => COURSE_SHORT[id] ?? courseById(id)?.title ?? { en: id };
+const label = courseLabel;
 
 export function AdminEnrolment() {
   const { pick } = useI18n();

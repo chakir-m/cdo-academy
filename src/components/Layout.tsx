@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, UserPlus, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
-import { COURSE_SHORT, modules } from '../data/courses';
+import { courseLabel, modules } from '../data/courses';
 import { useCourse } from '../lib/course';
 import { activitiesOf } from '../data/activities';
 import { PartTile, cx } from './ui';
@@ -197,7 +197,7 @@ function CourseSwitch() {
     <label className="block px-1" data-course-switch>
       <span className="mb-1 block px-2 text-xs font-semibold uppercase tracking-wide text-muted">{pick({ en: 'Course', fr: 'Cours' })}</span>
       <select value={course} onChange={(e) => go(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold">
-        {available.map((c) => <option key={c.id} value={c.id}>{pick(COURSE_SHORT[c.id] ?? c.title)}</option>)}
+        {available.map((c) => <option key={c.id} value={c.id}>{pick(courseLabel(c.id))}</option>)}
       </select>
     </label>
   );

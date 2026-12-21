@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { COURSE_SHORT, courses } from '../data/courses';
+import { courseLabel, courses } from '../data/courses';
 import { ArrowRight, FlaskConical, GraduationCap, Loader2, ShieldCheck, Trophy, User } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
@@ -115,7 +115,7 @@ function AuthForms() {
             <fieldset className="text-sm" data-wanted>
               <legend className="font-medium">{pick({ en: 'Course(s) you want to follow', fr: 'Cours que vous souhaitez suivre' })} <span className="font-normal text-muted">({pick({ en: 'optional', fr: 'facultatif' })})</span></legend>
               <div className="mt-1 space-y-1">{courses.map((c) => (
-                <label key={c.id} className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-1 accent-[rgb(var(--accent))]" checked={wanted.includes(c.id)} onChange={(e) => setWanted(e.target.checked ? [...wanted, c.id] : wanted.filter((x) => x !== c.id))} /><span>{pick(COURSE_SHORT[c.id] ?? c.title)}</span></label>))}</div>
+                <label key={c.id} className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-1 accent-[rgb(var(--accent))]" checked={wanted.includes(c.id)} onChange={(e) => setWanted(e.target.checked ? [...wanted, c.id] : wanted.filter((x) => x !== c.id))} /><span>{pick(courseLabel(c.id))}</span></label>))}</div>
             </fieldset>
           </>}
           <label className="block text-sm font-medium">{t('email')}<input type="email" required value={f.email} onChange={set('email')} autoComplete={mode === 'register' ? 'email' : 'username'} className={input} /></label>

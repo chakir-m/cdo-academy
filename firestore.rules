@@ -98,6 +98,22 @@ service cloud.firestore {
       allow delete: if isProfessor();
     }
 
+    // courses/{courseId}: courses made in the course builder (title, modules, activities, program). Anyone may read
+    // a published one (the sign-up page lists courses); drafts are the professor's. The id is the course space, so
+    // it cannot take the name of a built-in course or space.
+    match /courses/{cid} {
+      allow read: if isProfessor() || resource.data.status == 'published';
+      allow create, update: if isProfessor()
+        && cid.matches('[a-z][a-z0-9-]{1,29}')
+        && !(cid in ['cdo', 'cdo-5day', 'cdo-exec', 'fund'])
+        && request.resource.data.keys().hasOnly(['status', 'course', 'modules', 'activities', 'updatedAt'])
+        && request.resource.data.status in ['draft', 'published']
+        && request.resource.data.course is map
+        && request.resource.data.modules is list
+        && request.resource.data.activities is list;
+      allow delete: if isProfessor();
+    }
+
     // config/activities and config/links: written by the professor, read by approved participants.
     match /config/{id} {
       allow read: if isProfessor() || isApproved();

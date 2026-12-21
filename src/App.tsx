@@ -13,6 +13,7 @@ import { DEMO, useSession } from './lib/session';
 import { AccountGate } from './pages/Account';
 import { AdminRegistrations } from './pages/admin/Registrations';
 import { AdminEnrolment } from './pages/admin/Enrolment';
+import { AdminCourses } from './pages/admin/Builder';
 import { Layout } from './components/Layout';
 import Login from './pages/Login';
 import { CoursePage, Courses, Dashboard, ModulePage, Programme } from './pages/Learn';
@@ -22,7 +23,7 @@ import { Exam, Results } from './pages/Exam';
 import Certificate, { VerifyPage } from './pages/Certificate';
 import { AdminCertificates, AdminExams } from './pages/admin/Exams';
 import { AdminAnalytics, ParticipantRecordPage } from './pages/admin/Analytics';
-import { AdminActivities, AdminLive, AdminBank, AdminCohorts, AdminCourses, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
+import { AdminActivities, AdminLive, AdminBank, AdminCohorts, AdminGrading, AdminOverview, AdminParticipants, AdminSettings } from './pages/admin/Admin';
 
 function Gate() {
   const { role, hiddenMenus } = useSession();

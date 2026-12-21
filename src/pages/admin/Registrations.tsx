@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, type Timestamp } from 'firebase/firestore';
 import { Archive, Check, KeyRound, Loader2, Pencil, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { courses, COURSE_SHORT, enrolledCourses } from '../../data/courses';
+import { courses, courseLabel, enrolledCourses } from '../../data/courses';
 import { deleteForever, updateMember, useDeletions } from '../../lib/data';
 import { auth, db, PROFESSOR_EMAIL } from '../../lib/firebase';
 import { useI18n } from '../../lib/i18n';
@@ -97,8 +97,8 @@ export function AdminRegistrations() {
             <div className="min-w-[12rem] flex-1">
               <div className="font-semibold">{r.name}{r.organisation && <span className="font-normal text-muted"> · {r.organisation}</span>}</div>
               <div className="text-sm text-muted">{r.email} · {pick({ en: 'registered', fr: 'inscrit le' })} {fmt(r.createdAt)}</div>
-              {r.status === 'approved' && <div className="mt-1 flex flex-wrap gap-1">{enrolledCourses(r.courses).map((c) => c.id).map((c) => <span key={c} className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{pick(COURSE_SHORT[c] ?? { en: c })}</span>)}</div>}
-              {r.status === 'pending' && !!r.wanted?.length && <div className="mt-1 text-xs text-muted" data-asked>{pick({ en: 'Asked for:', fr: 'A demandé :' })} {r.wanted.map((c) => pick(COURSE_SHORT[c] ?? { en: c })).join(', ')}</div>}
+              {r.status === 'approved' && <div className="mt-1 flex flex-wrap gap-1">{enrolledCourses(r.courses).map((c) => c.id).map((c) => <span key={c} className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{pick(courseLabel(c))}</span>)}</div>}
+              {r.status === 'pending' && !!r.wanted?.length && <div className="mt-1 text-xs text-muted" data-asked>{pick({ en: 'Asked for:', fr: 'A demandé :' })} {r.wanted.map((c) => pick(courseLabel(c))).join(', ')}</div>}
               {r.status === 'pending' && <CoursePicker value={chosen(r)} onChange={(v) => setPick2({ ...pick2, [r.id]: v })} />}
             </div>
             {busy === r.id ? <Loader2 size={18} className="animate-spin text-muted" /> : <div className="flex flex-wrap gap-2">
@@ -126,7 +126,7 @@ export function CoursePicker({ value, onChange }: { value: string[]; onChange: (
       {courses.map((c) => (
         <label key={c.id} className="flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" className="accent-[rgb(var(--accent))]" checked={value.includes(c.id)} onChange={(e) => onChange(e.target.checked ? [...value, c.id] : value.filter((x) => x !== c.id))} />
-          {pick(COURSE_SHORT[c.id] ?? c.title)}
+          {pick(courseLabel(c.id))}
         </label>))}
       {value.length === 0 && <span className="text-xs text-red-600">{pick({ en: 'Choose at least one course.', fr: 'Choisissez au moins un cours.' })}</span>}
     </fieldset>);

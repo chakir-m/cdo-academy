@@ -48,6 +48,8 @@ export interface Module {
   activityIds: string[];
   /** Optional rich page content written from the deck. */
   content?: Block[];
+  /** Course builder: the text the content was written in (see lib/markup.ts). */
+  source?: string;
 }
 
 export interface Activity {
@@ -66,6 +68,8 @@ export interface Activity {
   content?: Block[];
   /** Interactive game lab (public/labs/<lab>/), played in the page. */
   lab?: string;
+  /** Course builder: the text the content was written in (see lib/markup.ts). */
+  source?: string;
 }
 
 /** Content blocks rendered by ContentRenderer. Answers are never part of these blocks. */
