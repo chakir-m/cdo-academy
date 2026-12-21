@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { bare, cfgPath, courseNow, xid } from '../lib/space';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ChevronDown, LayoutList, ListCollapse, Rows3, ArrowRight, BookOpen, CalendarCheck, CalendarDays, CalendarRange, FlaskConical, Layers, ListOrdered, Presentation, Wrench } from 'lucide-react';
@@ -6,10 +7,12 @@ import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { AnnouncementsBanner, BadgesCard } from './Community';
 import { canStart, useOne, type Attempt, type ExamCfg, finalOf, diagOf } from '../lib/exam';
-import { courseActivityIds, moduleById, modules } from '../data/courses';
+import { courseActivityIds, courses, enrolledCourses, moduleById, modules } from '../data/courses';
+import { useAuth } from '../lib/auth';
+
 import { activities, activitiesOf, activityById } from '../data/activities';
 import type { Activity, L10n } from '../data/types';
-import { ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, ViewSwitch, cx } from '../components/ui';
+import { Button, ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, ViewSwitch, cx } from '../components/ui';
 import { toneOf } from '../lib/theme';
 import { gallery } from '../data/gallery';
 import { Gallery } from '../components/Gallery';
@@ -17,7 +20,7 @@ import { ExternalLink, FolderLock } from 'lucide-react';
 import { Award, CheckCheck, Hourglass, Sparkles, Timer } from 'lucide-react';
 import { ContentRenderer, tocOf } from '../components/Content';
 import { useSurveyOpen } from './Survey';
-import { useDoc } from '../lib/data';
+import { setWanted, useDoc } from '../lib/data';
 import { moduleProgress, overallProgress } from '../lib/progress';
 
 export function ActivityRow({ a, courseId = courseNow(), day }: { a: Activity; courseId?: string; day?: L10n }) {
@@ -201,7 +204,45 @@ export function Courses() {
             </div>
           </Card>);
       })}</div>
+      <OtherCourses />
     </>
+  );
+}
+
+/** Participant: the other courses of the platform, with a button to ask the professor to join one. */
+function OtherCourses() {
+  const { pick } = useI18n();
+  const { role } = useSession();
+  const a = useAuth();
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  if (DEMO || role !== 'participant' || !a.user || !a.profile) return null;
+  const mine = new Set(enrolledCourses(a.profile.courses).map((c) => c.id));
+  const others = courses.filter((c) => !mine.has(c.id));
+  if (!others.length) return null;
+  const wanted = a.profile.wanted ?? [];
+  const toggle = async (id: string) => {
+    setBusy(id); setErr('');
+    try { await setWanted(a.user!.uid, wanted.includes(id) ? wanted.filter((x) => x !== id) : [...wanted, id]); }
+    catch { setErr(pick({ en: 'This did not work. Try again later or write to the professor in Messages.', fr: 'Cela n’a pas fonctionné. Réessayez plus tard ou écrivez au professeur dans Messages.' })); }
+    setBusy('');
+  };
+  return (
+    <section className="mt-10" data-other-courses>
+      <h2 className="text-lg font-semibold">{pick({ en: 'Other courses', fr: 'Autres cours' })}</h2>
+      <p className="mt-1 max-w-read text-sm text-muted">{pick({ en: 'Ask to join a course: the professor accepts the request, then the course appears in the Course list at the top of the menu.', fr: 'Demandez à rejoindre un cours : le professeur accepte la demande, puis le cours apparaît dans la liste Cours en haut du menu.' })}</p>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">{others.map((c) => {
+        const asked = wanted.includes(c.id);
+        return (
+          <Card key={c.id} className="flex flex-wrap items-center gap-3 p-4">
+            <div className="w-full min-w-0 sm:w-auto sm:flex-1"><div className="font-semibold">{pick(c.title)}</div><div className="text-sm text-muted">{pick(c.duration)}</div></div>
+            {asked && <Chip className="text-warn">{pick({ en: 'Request sent', fr: 'Demande envoyée' })}</Chip>}
+            <Button variant={asked ? 'ghost' : 'secondary'} className="py-1.5" disabled={busy === c.id} onClick={() => void toggle(c.id)} data-ask={c.id}>
+              {asked ? pick({ en: 'Cancel the request', fr: 'Annuler la demande' }) : pick({ en: 'Ask to join', fr: 'Demander à rejoindre' })}</Button>
+          </Card>);
+      })}</div>
+      {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
+    </section>
   );
 }
 

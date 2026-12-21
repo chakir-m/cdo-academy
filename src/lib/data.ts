@@ -1,6 +1,6 @@
 import { cfgId, courseNow, ownSpace, tag, xid } from './space';
 import { useEffect, useState } from 'react';
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db, PROFESSOR_EMAIL } from './firebase';
 import type { ActivityStatus } from '../data/types';
 import type { Answers } from '../components/Content';
@@ -15,7 +15,7 @@ export interface Submission {
   id: string; uid: string; activityId: string; answersJson: string; status: 'draft' | 'submitted';
   updatedAt?: Timestamp; submittedAt?: Timestamp; attempt?: number;
 }
-export interface Member { id: string; name: string; email: string; organisation: string; status: string; createdAt?: Timestamp; courses?: string[] }
+export interface Member { id: string; name: string; email: string; organisation: string; status: string; createdAt?: Timestamp; courses?: string[]; wanted?: string[] }
 
 export function useDoc<T>(path: string, enabled: boolean): T | undefined {
   const [v, setV] = useState<T | undefined>(undefined);
@@ -142,13 +142,15 @@ export const setMenuHidden = (id: MenuId, hidden: boolean) => logged(
   setDoc(doc(db, 'config', cfgId('ui')), { hidden: { [id]: hidden } }, { merge: true }), 'menu', { details: `${id} ${hidden ? 'hidden' : 'shown'}` });
 
 /** Professor: change a participant's profile (name, organisation, enrolled courses) or approve them with their courses. */
-export const updateMember = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string }, details: string, before?: { courses?: string[] }) =>
+export const updateMember = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string; wanted?: string[] }, details: string, before?: { courses?: string[] }) =>
   updateMember0(uid, data, details).then((r) => {
     const was = (before?.courses ?? []).slice().sort().join(','), now = (data.courses ?? []).slice().sort().join(',');
     if (data.courses && data.status !== 'approved' && was !== now) void notify(uid, 'courses', { en: 'Your course enrolment was updated', fr: 'Votre inscription aux cours a été mise à jour' }, { to: '/courses' });
     return r;
   });
-const updateMember0 = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string }, details: string) =>
+/** Participant: ask to join other course(s) (users/{uid}.wanted). The professor accepts or declines on the Enrolment page. */
+export const setWanted = (uid: string, wanted: string[]) => updateDoc(doc(db, 'users', uid), { wanted });
+const updateMember0 = (uid: string, data: { name?: string; organisation?: string; courses?: string[]; status?: string; wanted?: string[] }, details: string) =>
   logged(setDoc(doc(db, 'users', uid), { ...data, ...(data.status ? { decidedAt: serverTimestamp() } : {}) }, { merge: true }), 'participant', { uid, details });
 
 // Document links: private/links { slides, docs, off: { slides: {id: true}, docs: {...} }, allOff } is the professor's master copy

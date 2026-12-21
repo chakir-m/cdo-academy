@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { COURSE_SHORT, courses } from '../data/courses';
 import { ArrowRight, FlaskConical, GraduationCap, Loader2, ShieldCheck, Trophy, User } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
@@ -76,6 +77,7 @@ function AuthForms() {
   const a = useAuth();
   const [mode, setMode] = useState<Mode>('signin');
   const [f, setF] = useState({ name: '', organisation: '', email: '', password: '', confirm: '' });
+  const [wanted, setWanted] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
@@ -92,7 +94,7 @@ function AuthForms() {
     setBusy(true);
     try {
       if (mode === 'signin') await a.signIn(f.email, f.password);
-      else if (mode === 'register') await a.register(f.name, f.organisation, f.email, f.password);
+      else if (mode === 'register') await a.register(f.name, f.organisation, f.email, f.password, wanted);
       else { await a.resetPassword(f.email); setInfo(pick({ en: 'If an account exists for this address, a reset link is on its way. Check your inbox and spam folder.', fr: 'Si un compte existe pour cette adresse, un lien de réinitialisation est en route. Vérifiez votre boîte de réception et vos spams.' })); }
     } catch (x) { setErr(authMessage((x as { code?: string }).code ?? String(x), lang)); }
     setBusy(false);
@@ -110,6 +112,11 @@ function AuthForms() {
           {mode === 'register' && <>
             <label className="block text-sm font-medium">{pick({ en: 'Full name', fr: 'Nom complet' })}<input required value={f.name} onChange={set('name')} autoComplete="name" className={input} /></label>
             <label className="block text-sm font-medium">{pick({ en: 'Organisation', fr: 'Organisation' })} <span className="font-normal text-muted">({pick({ en: 'optional', fr: 'facultatif' })})</span><input value={f.organisation} onChange={set('organisation')} autoComplete="organization" className={input} /></label>
+            <fieldset className="text-sm" data-wanted>
+              <legend className="font-medium">{pick({ en: 'Course(s) you want to follow', fr: 'Cours que vous souhaitez suivre' })} <span className="font-normal text-muted">({pick({ en: 'optional', fr: 'facultatif' })})</span></legend>
+              <div className="mt-1 space-y-1">{courses.map((c) => (
+                <label key={c.id} className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-1 accent-[rgb(var(--accent))]" checked={wanted.includes(c.id)} onChange={(e) => setWanted(e.target.checked ? [...wanted, c.id] : wanted.filter((x) => x !== c.id))} /><span>{pick(COURSE_SHORT[c.id] ?? c.title)}</span></label>))}</div>
+            </fieldset>
           </>}
           <label className="block text-sm font-medium">{t('email')}<input type="email" required value={f.email} onChange={set('email')} autoComplete={mode === 'register' ? 'email' : 'username'} className={input} /></label>
           {mode !== 'reset' && <label className="block text-sm font-medium">{t('password')}<input type="password" required value={f.password} onChange={set('password')} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} className={input} /></label>}

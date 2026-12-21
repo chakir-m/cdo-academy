@@ -13,7 +13,7 @@ export const PARTICIPANT_EMAIL_VERIFICATION = false;
 // A new participant starts as "pending" and can use the platform only after the professor approves the account.
 
 export type AccountStatus = 'pending' | 'approved' | 'rejected' | 'archived';
-export interface Profile { name: string; organisation: string; email: string; status: AccountStatus; courses?: string[] }
+export interface Profile { name: string; organisation: string; email: string; status: AccountStatus; courses?: string[]; wanted?: string[] }
 
 interface AuthState {
   ready: boolean;
@@ -25,7 +25,7 @@ interface AuthState {
   profileReady: boolean;
   createProfile: (name: string, organisation: string) => Promise<void>;
   isProfessor: boolean;
-  register: (name: string, organisation: string, email: string, password: string) => Promise<void>;
+  register: (name: string, organisation: string, email: string, password: string, wanted?: string[]) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   resendVerification: () => Promise<void>;
@@ -36,9 +36,13 @@ interface AuthState {
 const Ctx = createContext<AuthState | null>(null);
 
 // The security rules accept exactly these fields, with status "pending".
-const writeProfile = (u: User, name: string, organisation: string) => setDoc(doc(db, 'users', u.uid), {
-  name: name.trim(), organisation: organisation.trim(), email: u.email, status: 'pending', createdAt: serverTimestamp(),
-});
+// wanted: the course(s) the person asks to join (optional); the professor still chooses the enrolment when approving.
+const writeProfile = async (u: User, name: string, organisation: string, wanted: string[] = []) => {
+  const base = { name: name.trim(), organisation: organisation.trim(), email: u.email, status: 'pending', createdAt: serverTimestamp() };
+  if (!wanted.length) return setDoc(doc(db, 'users', u.uid), base);
+  // Rules published before course requests existed refuse the extra field: the account is then created without it.
+  try { await setDoc(doc(db, 'users', u.uid), { ...base, wanted }); } catch { await setDoc(doc(db, 'users', u.uid), base); }
+};
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -61,13 +65,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => ({
     ready, user, profile, profileError, profileReady,
     isProfessor: !!user && verified && user.email?.toLowerCase() === PROFESSOR_EMAIL,
-    register: async (name, organisation, email, password) => {
+    register: async (name, organisation, email, password, wanted) => {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(cred.user, { displayName: name.trim() });
       // Participants are not asked to verify their email: the professor approves each registration instead.
       // Set PARTICIPANT_EMAIL_VERIFICATION to true to send them the verification link again.
       if (PARTICIPANT_EMAIL_VERIFICATION || email.trim().toLowerCase() === PROFESSOR_EMAIL) await sendEmailVerification(cred.user).catch(() => undefined);
-      await writeProfile(cred.user, name, organisation);
+      await writeProfile(cred.user, name, organisation, wanted);
     },
     createProfile: async (name, organisation) => { if (auth.currentUser) await writeProfile(auth.currentUser, name, organisation); },
     signIn: async (email, password) => { await signInWithEmailAndPassword(auth, email.trim(), password); },

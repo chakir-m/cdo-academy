@@ -1,7 +1,7 @@
 import { courseNow } from '../lib/space';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, X } from 'lucide-react';
+import { MessagesSquare, LifeBuoy, CalendarRange, Megaphone, Trophy, History, MessageSquareHeart, ClipboardList, Radio, CheckCircle2, Award, BarChart3, BookOpen, CalendarDays, ClipboardCheck, Database, FileSpreadsheet, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu, Moon, RefreshCcw, Settings, Sun, Timer, UserCheck, Users, UserPlus, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { DEMO, useSession } from '../lib/session';
 import { COURSE_SHORT, modules } from '../data/courses';
@@ -81,6 +81,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/certificates', key: 'navAdminCertificates', Icon: Award },
   { to: '/admin/registrations', key: 'navAdminRegistrations', Icon: UserCheck },
   { to: '/admin/participants', key: 'navAdminParticipants', Icon: Users },
+  { to: '/admin/enrolment', key: 'navAdminEnrolment', Icon: UserPlus },
   { to: '/admin/bank', key: 'navAdminBank', Icon: Database },
   { to: '/admin/analytics', key: 'navAdminAnalytics', Icon: BarChart3 },
   { to: '/admin/cohorts', key: 'navAdminCohorts', Icon: RefreshCcw },

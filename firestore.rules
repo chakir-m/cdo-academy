@@ -56,6 +56,8 @@ service cloud.firestore {
 
     function validName(v) { return v is string && v.size() >= 2 && v.size() <= 100; }
     function validOrg(v) { return v is string && v.size() <= 120; }
+    // A list of course ids (enrolment or courses asked for). Courses are added by the professor, so any id is accepted.
+    function validCourseList(v) { return v is list && v.size() <= 20; }
 
     // users/{uid}: one profile per account. A participant creates it once, as "pending".
     // Only the professor can change the status (approve, reject, remove access).
@@ -63,7 +65,8 @@ service cloud.firestore {
       allow read: if isProfessor() || (signedIn() && request.auth.uid == uid);
 
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'organisation', 'email', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'organisation', 'email', 'status', 'createdAt', 'wanted'])
+        && (!('wanted' in request.resource.data) || validCourseList(request.resource.data.wanted))
         && request.resource.data.keys().hasAll(['name', 'organisation', 'email', 'status', 'createdAt'])
         && validName(request.resource.data.name)
         && validOrg(request.resource.data.organisation)
@@ -74,17 +77,18 @@ service cloud.firestore {
       allow update: if
         // The professor approves (with the courses the person is enrolled in), and can correct the name, organisation and courses.
         (isProfessor()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'name', 'organisation', 'courses'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'name', 'organisation', 'courses', 'wanted'])
           && request.resource.data.status in ['pending', 'approved', 'rejected', 'archived']
           && validName(request.resource.data.name)
           && validOrg(request.resource.data.organisation)
-          && (!('courses' in request.resource.data) || (request.resource.data.courses is list
-              && request.resource.data.courses.size() <= 10
-              && request.resource.data.courses.hasOnly(['cdo-5day', 'cdo-exec', 'fund']))))
+          && (!('courses' in request.resource.data) || validCourseList(request.resource.data.courses))
+          && (!('wanted' in request.resource.data) || validCourseList(request.resource.data.wanted)))
+        // The participant corrects their name and organisation, and asks to join courses (wanted); never their enrolment.
         || (signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'organisation', 'wanted'])
           && validName(request.resource.data.name)
-          && validOrg(request.resource.data.organisation));
+          && validOrg(request.resource.data.organisation)
+          && (!('wanted' in request.resource.data) || validCourseList(request.resource.data.wanted)));
 
       allow delete: if isProfessor();
     }
@@ -615,8 +619,11 @@ service cloud.firestore {
     // results/{uid}__{examId}: score and per-question explanation. Written by the professor; the participant reads
     // their own only once released.
     match /results/{rid} {
+      // A participant may also look for their own result before it exists (the page listens to it): without this the
+      // denied listener can break the database library in the browser.
       allow read: if isProfessor()
-        || (signedIn() && resource.data.uid == request.auth.uid && resource.data.released == true);
+        || (signedIn() && resource == null && rid.split('__')[0] == request.auth.uid)
+        || (signedIn() && resource != null && resource.data.uid == request.auth.uid && resource.data.released == true);
       allow write: if isProfessor();
       allow delete: if isApproved() && resource.data.uid == request.auth.uid && rid == request.auth.uid + '__final' && retaking(rid);
     }

@@ -66,6 +66,8 @@ const ICON: Record<Kind, { I: typeof Bell; c: string }> = {
   profile: { I: UserRound, c: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
 };
 /** A stored notice's kind as shown by the bell. */
+/** Stable filter (a new array each render would restart the listener). */
+const RELEASED: [string, unknown] = ['released', true];
 const KIND_OF: Record<NoticeDoc['kind'], Kind> = { opened: 'opens', access: 'opens', correction: 'correction', grade: 'grade', 'exam-reset': 'exam', courses: 'profile', attempt: 'attempt', retake: 'exam', profile: 'profile', request: 'request', report: 'request' };
 
 const DAY = 86_400_000;
@@ -105,7 +107,7 @@ function useParticipantNotices(live: boolean): Notice[] {
   const exam = useOne<ExamCfg>(live ? cfgPath('exam') : null);
   const survey = useDoc<{ open?: boolean; openedAt?: Timestamp }>(cfgPath('survey'), live && !h.survey);
   const mySurvey = useDoc<{ submittedAt?: unknown }>(`surveys/${uid ?? '_'}`, live && !h.survey && !!survey?.open);
-  const results = useMine<Result>('results', live && !h.exam && !h.results ? uid : null, false);
+  const results = useMine<Result>('results', live && !h.exam && !h.results ? uid : null, false, RELEASED); // only released results: the rules refuse any other list
   const attempts = useMine<Attempt>('attempts', live && !h.exam ? uid : null, false);
   const certs = useMine<Certificate>('certificates', live && !h.certificate ? uid : null, false);
   return useMemo(() => {

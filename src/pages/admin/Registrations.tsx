@@ -11,7 +11,7 @@ import { DEMO } from '../../lib/session';
 import { Button, Card, PageHeader, cx } from '../../components/ui';
 
 // Real registrations from Firestore (users collection). Only the professor can read and change them (see firestore.rules).
-interface Row { id: string; name: string; organisation: string; email: string; status: AccountStatus; createdAt?: Timestamp; decidedAt?: Timestamp; courses?: string[] }
+interface Row { id: string; name: string; organisation: string; email: string; status: AccountStatus; createdAt?: Timestamp; decidedAt?: Timestamp; courses?: string[]; wanted?: string[] }
 
 /** Number of registrations waiting for approval, for the menu badge. */
 export function usePendingCount(enabled: boolean): number {
@@ -47,11 +47,11 @@ export function AdminRegistrations() {
 
   const [pick2, setPick2] = useState<Record<string, string[]>>({});
   const [editing, setEditing] = useState('');
-  const chosen = (r: Row) => pick2[r.id] ?? r.courses ?? ['cdo-5day'];
+  const chosen = (r: Row) => pick2[r.id] ?? r.courses ?? (r.wanted?.length ? r.wanted.filter((x) => courses.some((c) => c.id === x)) : ['cdo-5day']);
   const decide = async (id: string, status: AccountStatus, withCourses?: string[]) => {
     setBusy(id);
     try {
-      if (withCourses) await updateMember(id, { status, courses: withCourses }, `approved, courses ${withCourses.join(' + ')}`);
+      if (withCourses) await updateMember(id, { status, courses: withCourses, ...(rows?.find((r) => r.id === id)?.wanted ? { wanted: [] } : {}) }, `approved, courses ${withCourses.join(' + ')}`);
       else await updateDoc(doc(db, 'users', id), { status, decidedAt: serverTimestamp() });
     } catch (e) { setErr(authMessage((e as { code?: string }).code ?? String(e), lang)); }
     setBusy('');
@@ -98,6 +98,7 @@ export function AdminRegistrations() {
               <div className="font-semibold">{r.name}{r.organisation && <span className="font-normal text-muted"> · {r.organisation}</span>}</div>
               <div className="text-sm text-muted">{r.email} · {pick({ en: 'registered', fr: 'inscrit le' })} {fmt(r.createdAt)}</div>
               {r.status === 'approved' && <div className="mt-1 flex flex-wrap gap-1">{enrolledCourses(r.courses).map((c) => c.id).map((c) => <span key={c} className="rounded-full bg-accent-soft px-2 text-xs font-semibold text-accent">{pick(COURSE_SHORT[c] ?? { en: c })}</span>)}</div>}
+              {r.status === 'pending' && !!r.wanted?.length && <div className="mt-1 text-xs text-muted" data-asked>{pick({ en: 'Asked for:', fr: 'A demandé :' })} {r.wanted.map((c) => pick(COURSE_SHORT[c] ?? { en: c })).join(', ')}</div>}
               {r.status === 'pending' && <CoursePicker value={chosen(r)} onChange={(v) => setPick2({ ...pick2, [r.id]: v })} />}
             </div>
             {busy === r.id ? <Loader2 size={18} className="animate-spin text-muted" /> : <div className="flex flex-wrap gap-2">

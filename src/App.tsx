@@ -12,6 +12,7 @@ import { PaperExamPage } from './pages/admin/PaperExam';
 import { DEMO, useSession } from './lib/session';
 import { AccountGate } from './pages/Account';
 import { AdminRegistrations } from './pages/admin/Registrations';
+import { AdminEnrolment } from './pages/admin/Enrolment';
 import { Layout } from './components/Layout';
 import Login from './pages/Login';
 import { CoursePage, Courses, Dashboard, ModulePage, Programme } from './pages/Learn';
@@ -69,6 +70,7 @@ function Gate() {
           <Route path="/admin/certificates" element={<AdminCertificates />} />
           <Route path="/admin/registrations" element={<AdminRegistrations />} />
           <Route path="/admin/participants" element={<AdminParticipants />} />
+          <Route path="/admin/enrolment" element={<AdminEnrolment />} />
           <Route path="/admin/bank" element={<AdminBank />} />
           <Route path="/admin/analytics" element={<AdminAnalytics />} />
           <Route path="/admin/cohorts" element={<AdminCohorts />} />
