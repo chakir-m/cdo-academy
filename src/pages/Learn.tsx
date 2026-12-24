@@ -11,7 +11,7 @@ import { courseActivityIds, courses, enrolledCourses, moduleById, modules } from
 import { useAuth } from '../lib/auth';
 
 import { activities, activitiesOf, activityById } from '../data/activities';
-import type { Activity, L10n } from '../data/types';
+import type { Activity, Course, L10n } from '../data/types';
 import { Button, ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, ProgressRing, StatusChip, ViewSwitch, cx } from '../components/ui';
 import { toneOf } from '../lib/theme';
 import { galleryOf } from '../data/gallery';
@@ -22,6 +22,9 @@ import { ContentRenderer, tocOf } from '../components/Content';
 import { useSurveyOpen } from './Survey';
 import { setWanted, useDoc } from '../lib/data';
 import { moduleProgress, overallProgress } from '../lib/progress';
+
+/** A course whose program is made of numbered sessions ("Session 1"…), not of days. */
+const bySession = (c: Course) => /^(session|week)\b/i.test(c.schedule[0]?.day.en ?? '');
 
 export function ActivityRow({ a, courseId = courseNow(), day }: { a: Activity; courseId?: string; day?: L10n }) {
   const { pick, t } = useI18n();
@@ -189,14 +192,14 @@ export function Courses() {
             <div className={cx('relative h-32 overflow-hidden bg-gradient-to-br', c.id === 'cdo-5day' ? 'from-orange-500 via-red-600 to-rose-800' : 'from-stone-800 via-stone-700 to-orange-600')}>
               <div className="grid-pattern absolute inset-0" />
               <span className="absolute left-5 top-5 rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold text-white backdrop-blur">{c.code}</span>
-              <span className="absolute -bottom-6 right-4 text-[88px] font-bold leading-none text-white/20">{c.days ?? c.schedule.length}{t('daysShort')}</span>
+              <span className="absolute -bottom-6 right-4 text-[88px] font-bold leading-none text-white/20">{c.days ?? c.schedule.length}{!bySession(c) && t('daysShort')}</span>
             </div>
             <div className="flex flex-1 flex-col p-5">
             <h2 className="text-xl font-semibold leading-snug">{pick(c.title)}</h2>
             <p className="mt-1 text-sm text-muted">{pick(c.tagline)}</p>
             <div className="mt-4 flex flex-wrap gap-4 text-sm text-muted">
               <span className="flex items-center gap-1.5"><Layers size={16} /> {c.moduleIds.length} {t('statModules')}</span>
-              <span className="flex items-center gap-1.5"><CalendarDays size={16} /> {c.days ?? c.schedule.length} {t('statSessions')}</span>
+              <span className="flex items-center gap-1.5"><CalendarDays size={16} /> {c.days ?? c.schedule.length} {bySession(c) ? pick({ en: 'sessions', fr: 'séances' }) : t('statSessions')}</span>
               <span className="flex items-center gap-1.5"><FlaskConical size={16} /> {labs} {t('statLabs')}</span>
             </div>
             <div className="mt-4"><ProgressBar value={overallProgress(statuses, new Set([...courseActivityIds([c])].filter((x) => myActIds.has(x))))} /></div>
@@ -265,7 +268,7 @@ export function CoursePage() {
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{pick(c.title)}</h1>
         <p className="mt-2 max-w-xl text-white/85">{pick(c.tagline)}</p>
         <div className="mt-6 flex flex-wrap gap-2 sm:max-w-xl">
-          {[[c.moduleIds.length, t('statModules')], [c.days ?? c.schedule.length, t('statSessions')], [n(['lab']), t('statLabs')], [n(['exercise', 'usecase', 'workshop']), t('statExercises')]].map(([v, l]) => (
+          {[[c.moduleIds.length, t('statModules')], [c.days ?? c.schedule.length, bySession(c) ? pick({ en: 'sessions', fr: 'séances' }) : t('statSessions')], [n(['lab']), t('statLabs')], [n(['exercise', 'usecase', 'workshop']), t('statExercises')]].map(([v, l]) => (
             <div key={String(l)} className="rounded-2xl bg-white/15 px-4 py-2 backdrop-blur"><span className="text-2xl font-semibold tabular-nums">{v}</span> <span className="text-sm text-white/85">{l}</span></div>))}
         </div>
         <div className="mt-6"><ButtonLink to={`/course/${c.id}/programme`} variant="secondary" className="border-white/0 bg-white text-slate-900 hover:bg-white/90"><CalendarDays size={16} /> {t('programme')}</ButtonLink></div>
@@ -287,7 +290,7 @@ export function CoursePage() {
                 <Link to={`/course/${c.id}/module/${id}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:text-accent">{pick(m.title)}</Link>
                 <span className="hidden w-24 sm:block"><ProgressBar value={moduleProgress(id, statuses)} /></span>
                 <span className="w-10 text-right text-xs tabular-nums text-muted">{done}/{as.length}</span>
-                {nx ? <Link to={`/course/${c.id}/activity/${nx.id}`} className="whitespace-nowrap rounded-lg bg-brand px-2 py-1 text-[11px] font-semibold text-white">{nx.id} <ArrowRight size={11} className="inline" /></Link> : <span className="w-12" />}
+                {nx ? <Link to={`/course/${c.id}/activity/${nx.id}`} className="whitespace-nowrap rounded-lg bg-brand px-2 py-1 text-[11px] font-semibold text-white">{bare(nx.id)} <ArrowRight size={11} className="inline" /></Link> : <span className="w-12" />}
               </div>); })}</Card>}
           {view === 'fold' && <div className="space-y-2" data-course-fold>{c.moduleIds.map((id, i) => { const m = moduleById(id)!; const as = acts.filter((a) => a.moduleId === id); return (
             <details key={id} open={i === 0} className="group rounded-2xl border border-line bg-surface">
@@ -328,15 +331,15 @@ export function Programme() {
   const open = (a: string) => myActIds.has(a) && ['available', 'in-progress'].includes(statuses[a]);
   const cur = Math.max(0, c.schedule.findIndex((d) => d.activityIds.some(open)));
   const mini = (a: string) => { const x = activityById(a)!; const st = statuses[a] ?? 'locked'; const locked = st === 'locked';
-    const inner = <><div className="font-mono text-[11px] font-semibold text-muted">{a}</div><div className="text-xs font-medium leading-snug">{pick(x.title)}</div><div className="mt-1"><StatusChip status={st} /></div></>;
+    const inner = <><div className="font-mono text-[11px] font-semibold text-muted">{bare(a)}</div><div className="text-xs font-medium leading-snug">{pick(x.title)}</div><div className="mt-1"><StatusChip status={st} /></div></>;
     return locked ? <div key={a} className="rounded-lg border border-dashed border-line p-2 opacity-60">{inner}</div> : <Link key={a} to={`/course/${c.id}/activity/${a}`} className="block rounded-lg border border-line bg-surface p-2 hover:border-accent/50">{inner}</Link>; };
   return (
     <>
       <PageHeader eyebrow={<Link to={`/course/${c.id}`} className="hover:text-accent">← {pick(c.title)}</Link>} title={t('programme')} />
       <div className="mb-5 flex justify-end"><ViewSwitch value={view} onChange={setView} label={pick({ en: 'View', fr: 'Affichage' })} options={[
         { id: 'timeline', label: pick({ en: 'Timeline', fr: 'Chronologie' }), Icon: ListOrdered },
-        { id: 'week', label: pick({ en: 'Week grid', fr: 'Semaine' }), Icon: CalendarRange },
-        { id: 'current', label: pick({ en: 'Current day', fr: 'Jour en cours' }), Icon: CalendarCheck }]} /></div>
+        { id: 'week', label: bySession(c) ? pick({ en: 'Grid', fr: 'Grille' }) : pick({ en: 'Week grid', fr: 'Semaine' }), Icon: CalendarRange },
+        { id: 'current', label: bySession(c) ? pick({ en: 'Current session', fr: 'Séance en cours' }) : pick({ en: 'Current day', fr: 'Jour en cours' }), Icon: CalendarCheck }]} /></div>
       {view === 'week' && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-week-grid>{c.schedule.map((d, i) => (
         <section key={i} className={cx('rounded-2xl border bg-surface p-3', i === cur ? 'border-accent ring-2 ring-accent/30' : 'border-line')} data-week-day={i}>
           <div className="flex items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">{i + 1}</span><span className="text-sm font-semibold text-brand">{pick(d.day)}</span>{i === cur && <span className="ml-auto rounded-full bg-accent-soft px-2 text-[10px] font-semibold text-accent">{pick({ en: 'now', fr: 'en cours' })}</span>}</div>
@@ -346,11 +349,11 @@ export function Programme() {
         </section>))}</div>}
       {view === 'current' && (() => { const d = c.schedule[cur]; return (
         <Card className="p-5" data-current-day>
-          <div className="text-sm font-semibold text-brand">{pick({ en: `Day ${cur + 1}`, fr: `Jour ${cur + 1}` })} · {pick(d.day)}</div>
+          <div className="text-sm font-semibold text-brand">{bySession(c) ? '' : `${pick({ en: `Day ${cur + 1}`, fr: `Jour ${cur + 1}` })} · `}{pick(d.day)}</div>
           <h2 className="text-lg font-semibold">{pick(d.title)}</h2>
           <div className="mt-2 flex flex-wrap gap-2">{d.moduleIds.map((m) => <Link key={m} to={`/course/${c.id}/module/${m}`}><Chip className={cx('border-transparent', toneOf(m).soft, toneOf(m).text)}><Presentation size={13} /> {m} · {pick(moduleById(m)!.title)}</Chip></Link>)}</div>
           <div className="mt-3 grid gap-2">{d.activityIds.filter((a) => myActIds.has(a)).map((a) => <ActivityRow key={a} a={activityById(a)!} courseId={c.id} />)}</div>
-          <p className="mt-3 text-xs text-muted">{pick({ en: 'The current day is the first day that still has open work for you.', fr: 'Le jour en cours est le premier jour où il vous reste du travail ouvert.' })}</p>
+          <p className="mt-3 text-xs text-muted">{bySession(c) ? pick({ en: 'The current session is the first one that still has open work for you.', fr: 'La séance en cours est la première où il vous reste du travail ouvert.' }) : pick({ en: 'The current day is the first day that still has open work for you.', fr: 'Le jour en cours est le premier jour où il vous reste du travail ouvert.' })}</p>
         </Card>); })()}
       {view === 'timeline' && <ol className="stagger relative ml-3 space-y-8 border-l-2 border-dashed border-line pl-8">{c.schedule.map((d, i) => (
         <li key={i} className="relative">
@@ -376,7 +379,7 @@ export function ModulePage() {
     <>
       <Link to={`/course/${courseId}`} className="mb-3 inline-block text-sm text-muted hover:text-accent">← {t('backToCourse')}</Link>
       <Hero tone={m.id}>
-        <div className="flex items-center gap-3"><span className="rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold backdrop-blur">{/^M\d/.test(m.id) ? 'Module' : t('part')} {m.number}</span><span className="flex items-center gap-1 text-sm text-white/85"><Presentation size={14} />{t('slides', { n: m.slides })}</span></div>
+        <div className="flex items-center gap-3"><span className="rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-bold backdrop-blur">{/^M\d/.test(m.id) ? 'Module' : t('part')} {m.number}</span>{m.slides > 0 && <span className="flex items-center gap-1 text-sm text-white/85"><Presentation size={14} />{t('slides', { n: m.slides })}</span>}</div>
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{pick(m.title)}</h1>
         <p className="mt-2 max-w-xl text-white/90">{pick(m.summary)}</p>
       </Hero>
@@ -415,6 +418,7 @@ function SlidesCard({ moduleId, total }: { moduleId: string; total: number }) {
   const raw = slideLinks[moduleId] ?? '';
   const hiddenNote = role === 'professor' && raw && !linkShared('slides', moduleId);
   const url = /^https:\/\//.test(raw) ? raw : '';
+  if (!total && !raw) return null; // a module without a deck (for example a final project)
   return (
     <Card className="mt-4 flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
       <span className={cx('grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white', toneOf(moduleId).grad)}><FolderLock size={22} /></span>

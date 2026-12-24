@@ -5,7 +5,7 @@ import { BUILT_IN, courses, enrolledCourses } from '../../data/courses';
 import type { Activity, ActivityKind, Course, L10n, Module } from '../../data/types';
 import { db } from '../../lib/firebase';
 import { useI18n } from '../../lib/i18n';
-import { parseMarkup, questionCount } from '../../lib/markup';
+import { parseMarkup, questionCount, withoutBlocks } from '../../lib/markup';
 import { audit, useMembers } from '../../lib/data';
 import { PROFESSOR_EMAIL } from '../../lib/firebase';
 import { useCatalog, type CourseDoc } from '../../lib/catalog';
@@ -25,8 +25,8 @@ const input = 'mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm
 const E = (en = ''): L10n => ({ en });
 const lines = (xs: L10n[]) => xs.map((x) => x.en).join('\n');
 const unlines = (s: string): L10n[] => s.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => ({ en: x }));
-/** Firestore refuses undefined values. */
-const clean = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+/** What is saved: the text of each page (not its blocks), and no undefined value, which Firestore refuses. */
+const clean = (x: CourseDoc): CourseDoc => JSON.parse(JSON.stringify({ ...x, modules: x.modules.map(withoutBlocks), activities: x.activities.map(withoutBlocks) }));
 
 function blankCourse(title: string): CourseDoc {
   return {
@@ -74,12 +74,15 @@ function PageEditor({ value, onChange, label }: { value: string; onChange: (src:
 A line of text        (a paragraph)
 - item  /  1. item    (a list)
 > tip: …              (also warning:, checkpoint:, note:)
-\`\`\`bash … \`\`\`        (a command with a copy button; \`\`\`output for its result)
+\`\`\`bash … \`\`\`        (a command with a copy button; \`\`\`output for its result;
+                      \`\`\`bash Kali = the title of the block)
 | a | b |             (a table, first row = heading)
-![description](https://link-to-picture)
+![description](https://link-to-picture "caption")
 ?? step 1: Title      (a numbered step; what follows goes inside)
 ? long: question      (also short:, evidence:)
 ? single: question | A | B | C   (multi: several answers)
+? table: question     (then a table: its empty cells become answer fields)
+? quiz: question | A | *B | C => why   (practice, * = right answer, not graded)
 **bold**  \`code\``}</pre></details>
     </div>);
 }

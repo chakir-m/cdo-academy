@@ -85,6 +85,8 @@ export type Block =
   /** A message the participant reads as evidence: email, call report, chat log. */
   | { type: 'message'; label: L10n; meta?: L10n; lines: L10n[] }
   | { type: 'step'; n: string; title: L10n; blocks: Block[] }
+  /** Practice question: the reader sees at once whether the choice is right. Nothing is saved or graded. */
+  | { type: 'quiz'; prompt: L10n; options: L10n[]; answer: number; why?: L10n }
   | { type: 'question'; q: Question };
 
 export type Question =
@@ -95,7 +97,7 @@ export type Question =
   | { id: string; kind: 'evidence'; prompt: L10n }
   /** One drop-down list per item; an option chosen for one item disappears from the other lists. The answer maps item n to option id. */
   | { id: string; kind: 'match'; prompt: L10n; items: { n: string; text: L10n; hint?: L10n }[]; options: { id: string; label: L10n }[]; example?: { n: string; text: L10n; answer: L10n } }
-  | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number; /** With rowLabels, columns[0] is the heading of the label column. */ rowLabels?: (string | L10n)[] };
+  | { id: string; kind: 'table'; prompt: L10n; columns: L10n[]; rows: number; /** With rowLabels, columns[0] is the heading of the label column. */ rowLabels?: (string | L10n)[]; /** Cells already filled in the handout (row, column): shown as text, not as a field. */ given?: string[][] };
 
 /** Exam question as a participant receives it: no answer field. */
 export interface PaperQuestion { id: string; part: number; stem: L10n; options: L10n[] }

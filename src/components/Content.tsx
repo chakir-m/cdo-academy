@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Block, L10n, Question } from '../data/types';
 import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -61,8 +62,31 @@ function BlockView({ b, ...x }: { b: Block } & Extra) {
         {b.blocks.map((y, i) => <BlockView key={i} b={y} {...x} />)}
       </section>
     );
+    case 'quiz': return <QuizBlock b={b} />;
     case 'question': return <QuestionBlock q={b.q} value={answers?.[b.q.id]} onChange={(v) => onAnswer?.(b.q.id, v)} readOnly={readOnly} correction={corrections?.[b.q.id]} verdict={verdicts?.[b.q.id]} />;
   }
+}
+
+/** Practice question of a module page: the answer shows at once, nothing is saved. */
+function QuizBlock({ b }: { b: Extract<Block, { type: 'quiz' }> }) {
+  const { pick } = useI18n();
+  const [got, setGot] = useState<number | null>(null);
+  const done = got !== null;
+  return (
+    <div className="my-4 rounded-xl border border-line bg-surface p-4" data-quiz={done ? (got === b.answer ? 'ok' : 'bad') : 'open'}>
+      <div className="mb-2 font-medium"><RichText text={pick(b.prompt)} /></div>
+      <div className="space-y-2">{b.options.map((o, i) => (
+        <button key={i} type="button" disabled={done} onClick={() => setGot(i)} data-quiz-option={i}
+          className={cx('flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left', !done ? 'border-line bg-bg hover:border-accent' : i === b.answer ? 'border-ok bg-ok-soft/60' : i === got ? 'border-red-500/60 bg-red-500/10' : 'border-line opacity-70')}>
+          <span className="flex-1"><RichText text={pick(o)} /></span>
+          {done && i === b.answer && <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-ok" aria-label={pick({ en: 'right answer', fr: 'bonne réponse' })} />}
+          {done && i === got && i !== b.answer && <XCircle size={18} className="mt-0.5 shrink-0 text-red-600" aria-label={pick({ en: 'wrong', fr: 'faux' })} />}
+        </button>))}</div>
+      {done && <div role="status" className="mt-3 text-[15px]">
+        <span className={cx('font-semibold', got === b.answer ? 'text-ok' : 'text-red-600')}>{got === b.answer ? pick({ en: 'Correct.', fr: 'Correct.' }) : pick({ en: 'Not correct.', fr: 'Incorrect.' })}</span>{b.why && <> <RichText text={pick(b.why)} /></>}
+        <button type="button" onClick={() => setGot(null)} className="ml-2 text-sm font-semibold text-accent">{pick({ en: 'Try again', fr: 'Réessayer' })}</button>
+      </div>}
+    </div>);
 }
 
 const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none disabled:opacity-70';
@@ -139,8 +163,9 @@ export function QuestionBlock({ q, value, onChange, readOnly, correction, verdic
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-raised"><tr>{q.columns.map((c, i) => <th key={i} className="px-2 py-2 text-left font-semibold">{pick(c)}</th>)}</tr></thead>
             <tbody>{Array.from({ length: q.rows }, (_, r) => (
-              <tr key={r} className="border-t border-line">{q.rowLabels && <td className="min-w-[7rem] px-3 py-1.5 text-sm font-semibold text-muted">{(() => { const l = q.rowLabels[r]; return typeof l === 'string' ? l : pick(l); })()}</td>}{q.columns.map((c, ci) => (q.rowLabels && ci === 0) ? null : (
-                <td key={ci} className="border-l border-line p-1 first:border-l-0"><input className="w-full rounded-md bg-transparent px-2 py-1.5 focus:bg-bg focus:outline-none focus:ring-1 focus:ring-accent" disabled={readOnly}
+              <tr key={r} className="border-t border-line">{q.rowLabels && <td className="sticky left-0 z-10 min-w-[7rem] max-w-[10rem] bg-surface px-3 py-1.5 text-sm font-semibold text-muted sm:static sm:max-w-none">{(() => { const l = q.rowLabels[r]; return typeof l === 'string' ? l : pick(l); })()}</td>}{q.columns.map((c, ci) => (q.rowLabels && ci === 0) ? null : (
+                q.given?.[r]?.[ci] ? <td key={ci} className="border-l border-line px-3 py-1.5 align-top text-muted first:border-l-0"><RichText text={q.given[r][ci]} /></td> :
+                <td key={ci} className="min-w-[7rem] border-l border-line p-1 align-top first:border-l-0"><input className="w-full rounded-md bg-transparent px-2 py-1.5 focus:bg-bg focus:outline-none focus:ring-1 focus:ring-accent" disabled={readOnly}
                   aria-label={`${pick(c)} ${r + 1}`} value={grid[r]?.[ci] ?? ''} onChange={(e) => set(r, ci, e.target.value)} /></td>))}</tr>))}
             </tbody>
           </table>

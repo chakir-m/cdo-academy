@@ -4,6 +4,7 @@ import { BUILT_IN, courses } from '../data/courses';
 import type { Activity, Course, Module } from '../data/types';
 import { db } from './firebase';
 import { registerSpace } from './space';
+import { withBlocks } from './markup';
 import { useAuth } from './auth';
 import { DEMO } from './session';
 
@@ -20,7 +21,7 @@ function install(docs: { id: string; data: CourseDoc }[]) {
   courses.splice(0, courses.length, ...courses.filter((c) => BUILT_IN.includes(c.id)));
   for (const { id, data } of docs) {
     if (BUILT_IN.includes(id) || !data?.course) continue;
-    registerSpace(id, { activities: data.activities ?? [], modules: data.modules ?? [] });
+    registerSpace(id, { activities: (data.activities ?? []).map(withBlocks), modules: (data.modules ?? []).map(withBlocks) });
     courses.push({ ...data.course, id, moduleIds: (data.modules ?? []).map((m) => m.id), schedule: data.course.schedule ?? [], prerequisites: data.course.prerequisites ?? [], outcomes: data.course.outcomes ?? [] });
   }
 }

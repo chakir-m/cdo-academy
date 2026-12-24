@@ -347,13 +347,13 @@ export function AdminGrading() {
       </div>
       {tab === 'sum' ? <MarksSummary /> : tab === 'cmp' ? <CompareAnswers /> : <>
       {parts.length > 1 && <div className="mb-4 flex flex-wrap gap-1.5 text-sm" data-grade-parts>
-        {['', ...parts].map((pp) => <button key={pp || 'all'} onClick={() => setPartF(pp)} aria-pressed={partF === pp} className={cx('rounded-full border px-3 py-1', partF === pp ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-raised')}>{pp || pick({ en: 'All Parts', fr: 'Toutes les Parties' })}</button>)}</div>}
+        {['', ...parts].map((pp) => <button key={pp || 'all'} onClick={() => setPartF(pp)} aria-pressed={partF === pp} className={cx('rounded-full border px-3 py-1', partF === pp ? 'border-accent bg-accent-soft font-semibold' : 'border-line hover:bg-raised')}>{(pp && bare(pp)) || pick({ en: 'All Parts', fr: 'Toutes les Parties' })}</button>)}</div>}
       {msg && <div className="mb-4 rounded-lg bg-ok-soft px-4 py-2 text-sm text-ok" role="status">{msg}</div>}
       {!item || !a ? <Card className="p-8 text-center text-muted">{tab === 'todo' ? pick({ en: 'No submission waiting. Submitted work appears here as soon as a participant clicks Submit.', fr: 'Aucun rendu en attente. Les travaux rendus apparaissent ici dès qu’un participant clique sur Soumettre.' }) : pick({ en: 'Nothing graded yet.', fr: 'Rien de noté pour le moment.' })}</Card> : (
       <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line" data-grade-list>{list.map((q, i) => { const g = gradeOf(q.id); const prev = list[i - 1]; const pa = q.activityId.split('-')[0]; const act = activityById(q.activityId); const mod = modules.find((m) => m.id === pa); return (
+        <Card className="h-fit overflow-hidden"><ul className="divide-y divide-line" data-grade-list>{list.map((q, i) => { const g = gradeOf(q.id); const prev = list[i - 1]; const pa = q.activityId.split('-')[0]; const act = activityById(q.activityId); const mod = modules.find((m) => m.id === bare(pa)); return (
           <li key={q.id}>
-            {(!prev || prev.activityId.split('-')[0] !== pa) && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted" data-grade-part={pa}>{pa}{mod ? ` · ${pick(mod.title)}` : ''}</div>}
+            {(!prev || prev.activityId.split('-')[0] !== pa) && <div className="bg-raised px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-muted" data-grade-part={pa}>{bare(pa)}{mod ? ` · ${pick(mod.title)}` : ''}</div>}
             {(!prev || prev.activityId !== q.activityId) && <div className="border-b border-line bg-raised/40 px-4 py-1.5 text-xs font-semibold"><span className="font-mono">{bare(q.activityId)}</span>{act ? ` · ${pick(act.title)}` : ''} <span className="font-normal text-muted">({list.filter((y) => y.activityId === q.activityId).length})</span></div>}
             <button data-grade-item={q.id} onClick={() => { setSelId(q.id); setMsg(''); }} className={cx('w-full px-4 py-3 text-left text-sm', q.id === item.id ? 'bg-accent-soft' : 'hover:bg-raised')}>
             <div className="flex items-center gap-2 font-semibold">{c.nameOf(q.uid)}{g && <span className="ml-auto tabular-nums">{g.grade}/20</span>}</div>

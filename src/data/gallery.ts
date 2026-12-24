@@ -29,5 +29,21 @@ Object.assign(gallery, {
   'fund.M10': [f('M10', 5, 'AI as a tool for attackers', 'L’IA comme outil pour les attaquants'), f('M10', 13, 'The specific risks of connected devices', 'Les risques spécifiques des objets connectés'), f('M10', 19, 'Current trends and their risks', 'Tendances actuelles et risques associés'), f('M10', 23, 'Prioritising your personal actions', 'Prioriser ses actions personnelles')],
 });
 
+// Network Security (a course of the course builder: its text lives in the database, its key slides here).
+const n = (m: string, i: number, en: string, fr: string) => ({ src: `img/slides/netsec/${m.toLowerCase()}-${String(i).padStart(3, '0')}.jpg`, slide: i, caption: { en, fr } });
+Object.assign(gallery, {
+  'netsec.M1': [n('M1', 8, 'The CIA triad', 'La triade CIA'), n('M1', 28, 'Vulnerabilities, layer by layer', 'Les vulnérabilités, couche par couche'), n('M1', 64, 'Insecure protocols and their secure replacements', 'Protocoles non sûrs et leurs remplaçants sûrs'), n('M1', 70, 'How an attack moves through the network', 'Comment une attaque avance dans le réseau')],
+  'netsec.M2': [n('M2', 3, 'Where can the attacker stand?', 'Où peut se placer l’attaquant ?'), n('M2', 19, 'ARP spoofing and man-in-the-middle', 'ARP spoofing et homme du milieu'), n('M2', 38, 'Layer 2 attacks and defences', 'Attaques et défenses de couche 2'), n('M2', 78, 'From attack to control in SecureCorp', 'De l’attaque au contrôle dans SecureCorp')],
+  'netsec.M3': [n('M3', 12, 'What the scanner can see', 'Ce que le scanner peut voir'), n('M3', 32, 'Four signals, one decision', 'Quatre signaux, une décision'), n('M3', 55, 'Traffic has a shape', 'Le trafic a une forme'), n('M3', 67, 'Finding a beacon', 'Trouver un beacon')],
+  'netsec.M4': [n('M4', 9, 'Hardening a server', 'Durcir un serveur'), n('M4', 18, 'Three planes of a device', 'Les trois plans d’un équipement'), n('M4', 33, 'Same work, safer protocol', 'Même travail, protocole plus sûr'), n('M4', 54, 'PKI: the chain of trust', 'PKI : la chaîne de confiance')],
+  'netsec.M5': [n('M5', 18, 'Stateless or stateful?', 'Sans état ou avec état ?'), n('M5', 27, 'One engine, many services', 'Un moteur, plusieurs services'), n('M5', 114, 'One infected laptop', 'Un portable infecté'), n('M5', 124, 'SecureCorp: zones and doors', 'SecureCorp : zones et portes')],
+  'netsec.M6': [n('M6', 13, 'What a VPN does and does not do', 'Ce qu’un VPN fait et ne fait pas'), n('M6', 16, 'The IPsec family', 'La famille IPsec'), n('M6', 59, 'Three VPNs compared', 'Trois VPN comparés'), n('M6', 76, 'SecureCorp: remote access', 'SecureCorp : accès à distance')],
+  'netsec.M7': [n('M7', 17, 'One family, three questions', 'Une famille, trois questions'), n('M7', 47, 'Four methods compared', 'Quatre méthodes comparées'), n('M7', 78, 'Four kinds of data', 'Quatre types de données'), n('M7', 107, 'The night of the incident', 'La nuit de l’incident')],
+  'netsec.M8': [n('M8', 6, 'The three A', 'Les trois A'), n('M8', 27, 'Compare the second factors', 'Comparer les seconds facteurs'), n('M8', 79, 'RADIUS or TACACS+?', 'RADIUS ou TACACS+ ?'), n('M8', 96, 'Three floors for administrators', 'Trois étages pour les administrateurs')],
+  'netsec.M9': [n('M9', 17, '802.1X: the port is closed', '802.1X : le port est fermé'), n('M9', 35, 'One socket, four rooms', 'Une prise, quatre pièces'), n('M9', 59, 'Twenty-five years of Wi-Fi security', 'Vingt-cinq ans de sécurité Wi-Fi'), n('M9', 83, 'Four false friends', 'Quatre faux amis')],
+  'netsec.M10': [n('M10', 5, 'The castle and the moat', 'Le château et ses douves'), n('M10', 47, 'A defensible network', 'Un réseau défendable'), n('M10', 68, 'The blast radius', 'Le rayon d’impact'), n('M10', 84, 'Zero Trust in one picture', 'Le Zero Trust en une image')],
+  'netsec.M11': [n('M11', 5, 'The same house, software walls', 'La même maison, des murs logiciels'), n('M11', 31, 'Bodyguard and barrier, side by side', 'Garde du corps et barrière, côte à côte'), n('M11', 34, 'The walls, from outside to inside', 'Les murs, de l’extérieur vers l’intérieur'), n('M11', 56, 'SDN: one big brain', 'SDN : un seul grand cerveau')],
+});
+
 /** Key slides of a module in the selected course (CDO keeps its plain P1…P7 keys). */
 export const galleryOf = (moduleId: string) => (isCdoSpace() ? gallery[moduleId] : gallery[`${space()}.${moduleId}`]);
