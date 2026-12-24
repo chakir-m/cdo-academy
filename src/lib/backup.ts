@@ -1,15 +1,17 @@
 import { collection, doc, getDoc, getDocs, query, where, Timestamp, type DocumentData } from 'firebase/firestore';
+import { courses } from '../data/courses';
 import { db } from './firebase';
 
-// Full backup for the professor: every document the professor is allowed to read, saved as one JSON file
-// on the professor's own computer. Read only: nothing is written to the database.
+// Backup for the professor: every document the professor is allowed to read, saved as one JSON file on the
+// professor's own computer. Read only: nothing is written to the database. lib/restore.ts keeps only some courses or one
+// cohort of it, and puts a file back.
 // Private messages between participants are not readable by the professor (by design) and are not in it.
 // Sign-in accounts (passwords) live in Firebase Authentication, not in the database, and are not in it either.
 
 export const BACKUP_COLLECTIONS = [
   'users', 'config', 'private', 'announcements', 'deletions', 'events', 'surveys', 'allowance', 'history', 'log',
   'attendance', 'access', 'submissions', 'grades', 'directory', 'notices', 'keys', 'bank', 'papers', 'attempts',
-  'examHistory', 'results', 'certificates',
+  'examHistory', 'results', 'certificates', 'courses', 'cohorts',
 ] as const;
 
 /** Firestore values to plain JSON; timestamps become {"__ts": milliseconds} so a restore can rebuild them. */
@@ -20,7 +22,9 @@ export function plain(v: unknown): unknown {
   return v;
 }
 
-export type Backup = { kind: 'cdo-backup'; version: 1; at: string; counts: Record<string, number>; skipped: string[]; data: Record<string, Record<string, unknown>> };
+export type BackupScope = { type: 'all' } | { type: 'courses'; courses: string[] } | { type: 'cohort'; id: string; name: string; course: string };
+/** Version 1 (before December 24, 2026) had no scope, builder courses, cohorts nor private links of the other courses. */
+export type Backup = { kind: 'cdo-backup'; version: 1 | 2; at: string; scope?: BackupScope; counts: Record<string, number>; skipped: string[]; data: Record<string, Record<string, unknown>> };
 
 export async function makeBackup(uid: string, onStep?: (name: string) => void): Promise<Backup> {
   const data: Backup['data'] = {};
@@ -28,9 +32,14 @@ export async function makeBackup(uid: string, onStep?: (name: string) => void): 
   const skipped: string[] = [];
   for (const name of BACKUP_COLLECTIONS) {
     onStep?.(name);
-    if (name === 'private') { // only private/links is readable, one document at a time
-      const d = await getDoc(doc(db, 'private', 'links')).catch(() => null);
-      data[name] = d?.exists() ? { links: plain(d.data()) } : {}; counts[name] = d?.exists() ? 1 : 0; continue;
+    if (name === 'private') { // one document per course (private/links, private/links.<course>): they cannot be listed
+      data[name] = {};
+      for (const id of ['links', ...courses.map((c) => c.id).filter((c) => c !== 'cdo-5day').map((c) => `links.${c}`)]) {
+        const d = await getDoc(doc(db, 'private', id)).catch(() => null);
+        if (!d) skipped.push(`private/${id}`);
+        if (d?.exists()) data[name][id] = plain(d.data());
+      }
+      counts[name] = Object.keys(data[name]).length; continue;
     }
     const snap = await getDocs(collection(db, name)).catch(() => null);
     if (!snap) { skipped.push(name); continue; }
@@ -56,7 +65,7 @@ export async function makeBackup(uid: string, onStep?: (name: string) => void): 
     data.chats[id] = { ...(plain(c) as object), __sub: sub };
   }
   counts.chats = seen.size; counts.chatMessages = msgs;
-  return { kind: 'cdo-backup', version: 1, at: new Date().toISOString(), counts, skipped, data };
+  return { kind: 'cdo-backup', version: 2, at: new Date().toISOString(), scope: { type: 'all' }, counts, skipped, data };
 }
 
 export function downloadJson(name: string, value: unknown) {

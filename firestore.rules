@@ -16,6 +16,12 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    // Restoring a backup (Admin → Backup and restore): the professor typed the password again less than 30 minutes ago.
+    // Only then can records that participants normally write themselves (accounts, answers, exam attempts) be put back.
+    function restoring() {
+      return isProfessor() && request.time.toMillis() - request.auth.token.auth_time * 1000 < 1800000;
+    }
+
     // A participant the professor approved.
     function isApproved() {
       return signedIn()
@@ -95,6 +101,13 @@ service cloud.firestore {
           && validOrg(request.resource.data.organisation)
           && (!('wanted' in request.resource.data) || validCourseList(request.resource.data.wanted)));
 
+      // Restoring a backup: an account's profile comes back (never the professor's own; the email of an account never changes).
+      allow create, update: if restoring() && uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['name', 'organisation', 'email', 'status', 'createdAt', 'decidedAt', 'courses', 'wanted'])
+        && request.resource.data.name is string && request.resource.data.email is string
+        && request.resource.data.status in ['pending', 'approved', 'rejected', 'archived']
+        && (resource == null || request.resource.data.email == resource.data.email);
+
       allow delete: if isProfessor();
     }
 
@@ -131,6 +144,14 @@ service cloud.firestore {
     match /config/{id} {
       allow read: if isProfessor() || (isApproved() && cfgReadable(id));
       allow write: if isProfessor() && cfgSpaceOk(id) && cfgName(id) in ['activities', 'links', 'release', 'exam', 'cohort', 'ui', 'survey', 'certificate', 'chat', 'catalog'];
+    }
+
+    // restores/{id}: one line per backup put back (when, which file, how much). Writing it is also the check that the
+    // password was just typed, before anything else changes.
+    match /restores/{id} {
+      allow read: if isProfessor();
+      allow create: if restoring() && request.resource.data.at == request.time;
+      allow update: if isProfessor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'written', 'endedAt', 'error']);
     }
 
     // private/{id}: the professor's own settings that participants must not read (private/links: every document link,
@@ -193,6 +214,7 @@ service cloud.firestore {
         && request.resource.data.nps is int && request.resource.data.nps >= 0 && request.resource.data.nps <= 10
         && request.resource.data.text is map && request.resource.data.text.size() <= 10
         && request.resource.data.submittedAt == request.time;
+      allow create, update: if restoring() && request.resource.data.keys().hasOnly(['ratings', 'nps', 'text', 'submittedAt']);
       allow delete: if isProfessor();
     }
 
@@ -217,6 +239,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'activityId', 'attempt', 'answersJson', 'status', 'submittedAt', 'grade', 'action', 'by', 'at'])
         && request.resource.data.action in ['new-attempt', 'reopen', 'reset', 'invalidate']
         && request.resource.data.at == request.time;
+      allow create: if restoring() && request.resource.data.uid is string && id.split('__')[0] == request.resource.data.uid;
       allow delete: if isProfessor(); // deleting a past cohort
     }
 
@@ -224,6 +247,8 @@ service cloud.firestore {
     match /log/{id} {
       allow read: if isProfessor();
       allow create: if isProfessor() && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['at', 'by', 'action', 'uid', 'activityId', 'details', 'space']);
+      allow create: if restoring() && request.resource.data.at is timestamp
         && request.resource.data.keys().hasOnly(['at', 'by', 'action', 'uid', 'activityId', 'details', 'space']);
     }
 
@@ -298,6 +323,10 @@ service cloud.firestore {
         || (isProfessor()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'draft');
+
+      allow create, update: if restoring()
+        && request.resource.data.keys().hasOnly(['uid', 'activityId', 'answersJson', 'status', 'updatedAt', 'submittedAt', 'attempt'])
+        && sid == request.resource.data.uid + '__' + request.resource.data.activityId;
 
       allow delete: if isProfessor();
     }
@@ -596,6 +625,10 @@ service cloud.firestore {
         && examRunning(resource.data.examId)
         && request.time < resource.data.startedAt
              + duration.value(get(paperPath(aid, resource.data.get('n', 1))).data.minutes + 1, 'm');
+
+      allow create, update: if restoring()
+        && request.resource.data.keys().hasOnly(['uid', 'examId', 'answers', 'status', 'startedAt', 'updatedAt', 'submittedAt', 'n'])
+        && aid == request.resource.data.uid + '__' + request.resource.data.examId;
 
       // Self-retake (final exam): the professor allows it, the released result did not pass, attempts are left,
       // the exam is open, the paper for the next attempt exists, and the old attempt and result are copied to

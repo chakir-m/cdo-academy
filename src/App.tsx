@@ -5,6 +5,7 @@ import { AdminSurvey, SurveyPage } from './pages/Survey';
 import { HelpPage } from './pages/Help';
 import { AdminAnnouncements, AdminCalendar, AnnouncementsPage, BadgesPage, CalendarPage } from './pages/Community';
 import { AdminLog } from './pages/admin/Attempts';
+import { AdminBackup } from './pages/admin/Backup';
 import { AdminAttendance, AttendanceSheet } from './pages/admin/Attendance';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ExamReportPage } from './pages/admin/ExamReport';
@@ -75,6 +76,7 @@ function Gate() {
           <Route path="/admin/bank" element={<AdminBank />} />
           <Route path="/admin/analytics" element={<AdminAnalytics />} />
           <Route path="/admin/cohorts" element={<AdminCohorts />} />
+          <Route path="/admin/backup" element={<AdminBackup />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
         </>}
         <Route path="*" element={<Navigate to={role === 'professor' ? '/admin' : '/'} replace />} />

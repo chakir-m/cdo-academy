@@ -21,9 +21,8 @@ import { PersonName } from './PersonPanel';
 import { AttemptsPanel } from './Attempts';
 import { MemberEditor } from './Registrations';
 import type { Activity } from '../../data/types';
-import { Button, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
+import { Button, ButtonLink, Card, Chip, Hero, PageHeader, PartTile, ProgressBar, Stat, StatusChip, cx } from '../../components/ui';
 import { DONE } from '../../lib/progress';
-import { downloadJson, makeBackup } from '../../lib/backup';
 import { checkOne, propose, questionsOf, type KeyItem, type Proposal } from '../../lib/autocheck';
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -792,28 +791,13 @@ function ShareSwitch({ on, onChange, disabled }: { on: boolean; onChange: (v: bo
 }
 
 /** Loads the private instructor file (question bank and per-question corrections) into Firestore. */
-/** Full backup to the professor's own computer (read only: nothing is written to the database). */
 function BackupCard() {
   const { pick } = useI18n();
-  const { uid } = useSession();
-  const [busy, setBusy] = useState('');
-  const [msg, setMsg] = useState('');
-  const go = async () => {
-    if (!uid) return;
-    setMsg(''); setBusy('…');
-    try {
-      const b = await makeBackup(uid, (n) => setBusy(n));
-      downloadJson(`cdo-backup-${b.at.slice(0, 16).replace(/[T:]/g, '-')}.json`, b);
-      const total = Object.entries(b.counts).filter(([k]) => k !== 'chatMessages').reduce((s, [, v]) => s + v, 0);
-      setMsg(pick({ en: `Backup saved: ${total} records (${b.counts.users ?? 0} accounts, ${b.counts.submissions ?? 0} submissions, ${b.counts.grades ?? 0} grades, ${b.counts.results ?? 0} exam results, ${b.counts.chatMessages} chat messages).${b.skipped.length ? ` Not readable: ${b.skipped.join(', ')}.` : ''}`, fr: `Sauvegarde enregistrée : ${total} enregistrements (${b.counts.users ?? 0} comptes, ${b.counts.submissions ?? 0} rendus, ${b.counts.grades ?? 0} notes, ${b.counts.results ?? 0} résultats d’examen, ${b.counts.chatMessages} messages).${b.skipped.length ? ` Non lisible : ${b.skipped.join(', ')}.` : ''}` }));
-    } catch (e) { setMsg(String((e as { code?: string }).code ?? e)); } finally { setBusy(''); }
-  };
   return (
-    <Card className="p-5" data-backup-card>
-      <div className="font-semibold">{pick({ en: 'Full backup', fr: 'Sauvegarde complète' })}</div>
-      <p className="mt-1 text-sm text-muted">{pick({ en: 'Downloads everything in the platform to one file on this computer: accounts, settings, submissions, grades, exams, results, certificates, announcements, attendance and your conversations. Keep it in a safe place: it contains personal data and the answer keys. Nothing is changed in the platform. Private messages between participants and passwords are not included.', fr: 'Télécharge tout le contenu de la plateforme dans un fichier sur cet ordinateur : comptes, réglages, rendus, notes, examens, résultats, certificats, annonces, présences et vos conversations. Gardez-le en lieu sûr : il contient des données personnelles et les corrigés. Rien n’est modifié dans la plateforme. Les messages privés entre participants et les mots de passe n’y sont pas.' })}</p>
-      <Button className="mt-3" onClick={go} disabled={!!busy} data-backup-go>{busy ? pick({ en: `Reading ${busy}…`, fr: `Lecture ${busy}…` }) : pick({ en: 'Download full backup', fr: 'Télécharger la sauvegarde complète' })}</Button>
-      {msg && <p role="status" className="mt-2 text-sm" data-backup-msg>{msg}</p>}
+    <Card className="p-5" data-backup-link>
+      <div className="font-semibold">{pick({ en: 'Backup and restore', fr: 'Sauvegarde et restauration' })}</div>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'Download everything, some courses or one cohort to a file on this computer, and put a file back when something was lost.', fr: 'Téléchargez tout, certains cours ou un groupe dans un fichier sur cet ordinateur, et remettez un fichier en place si quelque chose a été perdu.' })}</p>
+      <ButtonLink to="/admin/backup" className="mt-3">{pick({ en: 'Open Backup and restore', fr: 'Ouvrir Sauvegarde et restauration' })}</ButtonLink>
     </Card>
   );
 }
@@ -853,11 +837,11 @@ function ImportCard() {
   return (
     <Card className="p-5">
       <div className="font-semibold">{pick({ en: 'Answer keys and question bank', fr: 'Corrigés et banque de questions' })}</div>
-      <p className="mt-1 text-sm text-muted">{pick({ en: 'Load the private file cdo-import-….json. It holds the 159 exam questions with their answers, the final exam exercises with their corrections and the per-question corrections of the activities. It goes into the private database only; participants see a correction only once you release it (Activities page) and exam answers only in their released result. Loading it again replaces the previous version.', fr: 'Chargez le fichier privé cdo-import-….json. Il contient les 159 questions d’examen avec leurs réponses, les exercices de l’examen final avec leurs corrections et les corrections question par question des activités. Il va uniquement dans la base privée ; les participants ne voient une correction qu’une fois publiée (page Activités) et les réponses d’examen que dans leur résultat publié. Le recharger remplace la version précédente.' })}</p>
+      <p className="mt-1 text-sm text-muted">{pick({ en: 'Load the private import file of the course chosen in the Course list (for example cdo-import-….json or netsec-import-….json). It can hold exam questions with their answers, final exam exercises with their corrections, and the per-question corrections of the activities. It goes into the private database only; participants see a correction only once you release it (Activities page) and exam answers only in their released result. Loading it again replaces the previous version.', fr: 'Chargez le fichier d’import privé du cours choisi dans la liste Cours (par exemple cdo-import-….json ou netsec-import-….json). Il peut contenir des questions d’examen avec leurs réponses, des exercices d’examen final avec leurs corrections, et les corrections question par question des activités. Il va uniquement dans la base privée ; les participants ne voient une correction qu’une fois publiée (page Activités) et les réponses d’examen que dans leur résultat publié. Le recharger remplace la version précédente.' })}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white"><Upload size={16} /> {pick({ en: 'Choose the file', fr: 'Choisir le fichier' })}
           <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
-        <span className={cx('text-sm', bank.length ? 'text-ok' : 'text-muted')}>{bank.length ? pick({ en: `${bank.length} questions in the database`, fr: `${bank.length} questions dans la base` }) : pick({ en: 'Nothing imported yet', fr: 'Rien d’importé pour le moment' })}</span>
+        <span className={cx('text-sm', bank.length ? 'text-ok' : 'text-muted')}>{bank.length ? pick({ en: `${bank.length} exam questions in the database`, fr: `${bank.length} questions d’examen dans la base` }) : pick({ en: 'No exam questions for this course yet', fr: 'Pas encore de questions d’examen pour ce cours' })}</span>
       </div>
       {msg && <p className={cx('mt-2 text-sm', msg.ok ? 'text-ok' : 'text-red-600')} role="status">{msg.text}</p>}
     </Card>
