@@ -1,3 +1,4 @@
+import { DraftNotice } from './Enrolment';
 import { bare, cfgPath, courseNow, isCdoSpace, isExecSpace, isFinal, partTag, space } from '../../lib/space';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -180,6 +181,7 @@ export function AdminActivities() {
   return (
     <>
       <PageHeader title={t('navAdminActivities')}>{pick({ en: 'Open an activity to let every approved participant answer it. A closed activity stays visible to them, greyed out, and still counts in their progress. "Remove from course" hides an activity from participants completely and leaves it out of their progress and certificate count; work already submitted stays and comes back if you add the activity again.', fr: 'Ouvrez une activité pour que chaque participant validé puisse y répondre. Une activité fermée reste visible pour eux, grisée, et compte toujours dans leur progression. « Retirer du cours » cache complètement une activité aux participants et la sort de leur progression et du calcul du certificat ; le travail déjà rendu est conservé et revient si vous remettez l’activité.' })}</PageHeader>
+      <DraftNotice />
       <CohortSummary />
       {err && <Card className="mb-4 p-4 text-sm text-red-600" ><span role="alert">{err}</span></Card>}
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-4">

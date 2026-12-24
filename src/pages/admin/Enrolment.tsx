@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, Loader2, Search, UserMinus, UserPlus, X } from 'lucide-react';
 import { courseLabel, courseById, courses, enrolledCourses, spaceOf } from '../../data/courses';
 import { setJoinable, updateMember, useDoc, useMembers, type Member } from '../../lib/data';
+import { useCatalog } from '../../lib/catalog';
 import { useCourse } from '../../lib/course';
 import { useI18n } from '../../lib/i18n';
 import { DEMO } from '../../lib/session';
@@ -15,10 +17,25 @@ import { Button, Card, Chip, PageHeader, cx } from '../../components/ui';
 const ids = (m: Member) => enrolledCourses(m.courses).map((c) => c.id);
 const label = courseLabel;
 
+/** Shown while the chosen course is a draft: enrolled participants cannot see it before it is published. */
+export function DraftNotice() {
+  const { pick } = useI18n();
+  const { course } = useCourse();
+  const { drafts } = useCatalog();
+  if (!drafts.includes(course)) return null;
+  return (
+    <Card className="mb-4 p-4" data-draft-notice>
+      <div className="font-semibold text-warn">{pick({ en: 'This course is still a draft', fr: 'Ce cours est encore un brouillon' })}</div>
+      <p className="mt-1 max-w-read text-sm">{pick({ en: 'Participants can’t see it yet, even if they are enrolled and its activities are open. To give them access: Courses and modules → open the course → Publish → Save and publish.', fr: 'Les participants ne le voient pas encore, même s’ils sont inscrits et que ses activités sont ouvertes. Pour leur donner accès : Cours et modules → ouvrez le cours → Publication → Enregistrer et publier.' })}</p>
+      <Link to="/admin/courses" className="mt-2 inline-block text-sm font-semibold text-accent">{pick({ en: 'Go to Courses and modules', fr: 'Aller à Cours et modules' })} →</Link>
+    </Card>);
+}
+
 export function AdminEnrolment() {
   const { pick } = useI18n();
   const { course } = useCourse();
   const c = courseById(course);
+  const draft = useCatalog().drafts.includes(course);
   const members = useMembers(!DEMO);
   const [q, setQ] = useState('');
   const [addQ, setAddQ] = useState('');
@@ -43,7 +60,7 @@ export function AdminEnrolment() {
     try {
       await Promise.all(list.map((m) => updateMember(m.id, { courses: [...ids(m), course], ...(m.wanted ? { wanted: m.wanted.filter((x) => x !== course) } : {}) }, `enrolled in ${course}`, { courses: m.courses })));
       setSel([]);
-      setMsg({ ok: true, t: pick({ en: `${list.length} participant(s) enrolled. They see the course at once in their Course list.`, fr: `${list.length} participant(s) inscrit(s). Le cours apparaît aussitôt dans leur liste Cours.` }) });
+      setMsg({ ok: true, t: pick({ en: `${list.length} participant(s) enrolled. ${draft ? 'They will see the course when you publish it.' : 'They see the course at once in their Course list.'}`, fr: `${list.length} participant(s) inscrit(s). ${draft ? 'Le cours apparaîtra quand vous le publierez.' : 'Le cours apparaît aussitôt dans leur liste Cours.'}` }) });
     } catch (e) { fail(e); }
     setBusy('');
   };
@@ -68,6 +85,7 @@ export function AdminEnrolment() {
       <PageHeader title={pick({ en: 'Course enrolment', fr: 'Inscriptions aux cours' })}>
         {pick({ en: `Who follows ${pick(c.title)}. Choose another course in the Course list at the top of the menu to manage its enrolment. A participant sees only the courses they are enrolled in.`, fr: `Qui suit ${pick(c.title)}. Choisissez un autre cours dans la liste Cours en haut du menu pour gérer ses inscriptions. Un participant ne voit que les cours auxquels il est inscrit.` })}
       </PageHeader>
+      <DraftNotice />
       {shared.length > 0 && <p className="-mt-2 mb-4 max-w-read text-sm text-muted">{pick({ en: `This course shares its activities, exams and grades with ${shared.map((x) => pick(label(x.id))).join(', ')}.`, fr: `Ce cours partage ses activités, examens et notes avec ${shared.map((x) => pick(label(x.id))).join(', ')}.` })}</p>}
       <label className="mb-4 flex max-w-read cursor-pointer items-start gap-2 text-sm" data-joinable>
         <input type="checkbox" className="mt-1 accent-[rgb(var(--accent))]" checked={joinable} onChange={(e) => { setMsg(null); setJoinable(course, e.target.checked).catch(fail); }} />

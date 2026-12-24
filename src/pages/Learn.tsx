@@ -107,6 +107,11 @@ export function Dashboard() {
       </Hero>
       <AnnouncementsBanner />
       <SurveyBanner />
+      {role === 'participant' && myCourses.length === 0 && (
+        <Card className="mb-4 p-5" data-course-not-open>
+          <div className="text-lg font-semibold">{pick({ en: 'Your course is not open yet', fr: 'Votre cours n’est pas encore ouvert' })}</div>
+          <p className="mt-1 max-w-read text-muted">{pick({ en: 'Your account is approved and you are enrolled. The course appears here by itself as soon as your professor publishes it.', fr: 'Votre compte est validé et vous êtes inscrit. Le cours apparaîtra ici tout seul dès que votre professeur le publiera.' })}</p>
+        </Card>)}
       {examStep && (
         <Card className="card-hover relative mb-4 overflow-hidden p-5" data-next-step="exam">
           <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-orange-500 to-amber-500" />
